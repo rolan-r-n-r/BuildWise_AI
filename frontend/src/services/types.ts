@@ -272,6 +272,8 @@ export interface AnalysisResponse {
   ai_metadata: {
     provider_requested?: string;
     provider_used?: string;
+    execution_mode?: string;
+    fallback_used?: boolean;
     generation_time_ms?: string;
     fallback_reason?: string;
     parameter_reflection?: string;
@@ -1113,7 +1115,7 @@ export interface ExtractedClientConstraints {
   orientation_preferences: OrientationPreferenceConstraint[];
   explicit_exclusions: string[];
   raw_notes?: string;
-  extraction_source?: 'groq_llm' | 'gemini_llm' | 'regex_fallback';
+  extraction_source?: 'groq_llm' | 'gemini_llm' | 'openai_llm' | 'anthropic_llm' | 'ollama_llm' | 'regex_fallback';
 }
 
 export interface FloorPlanRequest {
@@ -1128,6 +1130,7 @@ export interface FloorPlanRequest {
   ground_coverage_ratio?: number;
   client_notes?: string;
   ai_provider?: string;
+  ai_model?: string;
   room_program?: RoomProgram;
   solar_axis_degrees?: number;
   prevailing_wind_direction_degrees?: number;
@@ -1190,6 +1193,7 @@ export interface FloorPlanParamsSnapshot {
   built_up_area_sqft?: number;
   client_notes?: string;
   ai_provider?: string;
+  ai_model?: string;
   shape_type?: string;
   plot_polygon?: PlotPolygon;
   quality_grade?: string;
@@ -1241,6 +1245,7 @@ export interface FloorPlanResponse {
   client_constraints?: ExtractedClientConstraints;
   generated_at?: number;
   generation_id?: string;
+  seed?: string;
   unmet_requirements?: UnmetRequirement[];
   params_snapshot?: FloorPlanParamsSnapshot;
   mathematical_certificate?: MathematicalValidityCertificate;

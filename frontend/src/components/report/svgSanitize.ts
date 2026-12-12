@@ -100,36 +100,242 @@ export function sanitizeBlueprintSvg(
   return result;
 }
 
-function sanitizeBlueprintSvgUncached(
-  activeSvg: string | null | undefined,
-  ghostVisible: boolean
-): string {
-  if (!activeSvg) return '';
-  const cleaned = activeSvg
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/on\w+\s*=\s*["'][^"']*["']/gi, '');
+function sanitizeCssText(css: string): string {
+  const lowered = css.toLowerCase();
+  if (
+    lowered.includes('javascript:') ||
+    lowered.includes('vbscript:') ||
+    lowered.includes('expression(') ||
+    lowered.includes('@import')
+  ) {
+    // Strip dangerous CSS directives/protocols line-by-line rather than passing executable payloads
+    return css
+      .split(/\r?\n/)
+      .filter((line) => {
+        const l = line.toLowerCase();
+        return (
+          !l.includes('javascript:') &&
+          !l.includes('vbscript:') &&
+          !l.includes('expression(') &&
+          !l.includes('@import') &&
+          !/url\s*\(\s*['"]?\s*(?!#)/i.test(l)
+        );
+      })
+      .join('\n');
+  }
+  return css.replace(/url\s*\(\s*['"]?\s*(?!#)[^)]*\)/gi, 'none');
+}
 
-  // Sheets are authored at a fixed pixel size (a portrait site plan runs ~2500px
-  // tall); the preview box and the modal are both shorter than that, so the lower
-  // half of a tall sheet used to be cut off even at the smallest zoom. Constrain
-  // the sheet to its container instead: it scales down to fit and the ratio holds.
-  //
-  // The reveal rules are inert unless the viewer puts `data-bw-reveal="run"` on
-  // the root (startSheetReveal owns that switch). The `sheet` group — title
-  // block, spec legend, validation gate and status stamp — is explicitly
-  // excluded: the authoritative verdict must never fade in with the drawing.
-  // Delays come from blueprintReveal.ts so the JS bound and the CSS cannot drift.
-  // The delay selector needs at least the specificity of the shorthand above:
-  // `[data-bw-reveal] [data-bw-phase]:not(...)` is (0,3,0), so a two-attribute
-  // delay rule lost and the shorthand's `animation-delay: 0s` won. Every phase
-  // then faded at once. Repeating both attributes on the delay rule makes the
-  // intended stagger win deterministically.
+const ALLOWED_SVG_TAGS = new Map<string, string>(
+  [
+    'svg',
+    'g',
+    'rect',
+    'circle',
+    'ellipse',
+    'line',
+    'polyline',
+    'polygon',
+    'path',
+    'text',
+    'tspan',
+    'defs',
+    'pattern',
+    'marker',
+    'clipPath',
+    'linearGradient',
+    'radialGradient',
+    'stop',
+    'style',
+    'title',
+    'desc',
+    'symbol',
+    'use',
+  ].map((t) => [t.toLowerCase(), t])
+);
+
+const DROP_SUBTREE_TAGS = new Set([
+  'script',
+  'foreignobject',
+  'iframe',
+  'object',
+  'embed',
+  'applet',
+  'audio',
+  'video',
+  'canvas',
+  'form',
+  'input',
+  'textarea',
+  'button',
+  'a',
+  'animate',
+  'animatemotion',
+  'animatetransform',
+  'set',
+  'mpath',
+  'image',
+  'handler',
+  'listener',
+]);
+
+const ALLOWED_SVG_ATTRS = new Set([
+  'id',
+  'class',
+  'xmlns',
+  'viewbox',
+  'width',
+  'height',
+  'preserveaspectratio',
+  'x',
+  'y',
+  'x1',
+  'y1',
+  'x2',
+  'y2',
+  'cx',
+  'cy',
+  'r',
+  'rx',
+  'ry',
+  'd',
+  'points',
+  'transform',
+  'fill',
+  'fill-opacity',
+  'fill-rule',
+  'stroke',
+  'stroke-width',
+  'stroke-opacity',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-miterlimit',
+  'opacity',
+  'display',
+  'visibility',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'letter-spacing',
+  'word-spacing',
+  'text-anchor',
+  'text-decoration',
+  'dominant-baseline',
+  'alignment-baseline',
+  'dx',
+  'dy',
+  'patternunits',
+  'patterntransform',
+  'patterncontentunits',
+  'markerwidth',
+  'markerheight',
+  'refx',
+  'refy',
+  'orient',
+  'markerunits',
+  'marker-end',
+  'marker-start',
+  'marker-mid',
+  'clip-path',
+  'clippathunits',
+  'clip-rule',
+  'offset',
+  'stop-color',
+  'stop-opacity',
+  'gradientunits',
+  'gradienttransform',
+  'spreadmethod',
+  'fx',
+  'fy',
+  'style',
+  'role',
+  'tabindex',
+  'aria-label',
+  'aria-hidden',
+  'aria-labelledby',
+  'aria-describedby',
+  'href',
+  'xlink:href',
+  'vector-effect',
+  'pointer-events',
+  'shape-rendering',
+  'dominant-baseline',
+  'xml:space',
+]);
+
+const LOCAL_FRAGMENT_RE = /^#[A-Za-z_][A-Za-z0-9_.:-]*$/;
+const DANGEROUS_VALUE_RE = /(?:javascript|vbscript|data\s*:\s*text\/html|data\s*:\s*image\/svg\+xml)/i;
+
+function stripControlChars(input: string): string {
+  let out = '';
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if ((code >= 0x20 && code !== 0x7f)) {
+      out += input[i];
+    }
+  }
+  return out;
+}
+
+function isAttributeAllowed(rawName: string, rawValue: string): string | null {
+  const name = rawName.trim();
+  const lower = name.toLowerCase();
+  // Block ALL event handlers (including obfuscated whitespace) & unknown XMLNS bindings
+  if (!name || /^on/i.test(lower) || /^xmlns:(?!xlink$)/i.test(lower)) {
+    return null;
+  }
+  const isDataAttr = /^data-[a-z0-9-]+$/i.test(lower);
+  if (!isDataAttr && !ALLOWED_SVG_ATTRS.has(lower)) {
+    return null;
+  }
+
+  const val = stripControlChars(rawValue).trim();
+  if (DANGEROUS_VALUE_RE.test(val)) {
+    return null;
+  }
+
+  if (lower === 'href' || lower === 'xlink:href') {
+    // Only local #fragment references (never external URLs, //, or data URIs)
+    return LOCAL_FRAGMENT_RE.test(val) ? val : null;
+  }
+
+  if (lower === 'style') {
+    const cleanStyle = sanitizeCssText(val);
+    return cleanStyle.trim() ? cleanStyle : null;
+  }
+
+  // Presentation attrs referencing url(...) must only reference local #id defs
+  if (/url\s*\(/i.test(val)) {
+    const stripped = val.replace(/url\s*\(\s*['"]?\s*(?!#)[^)]*\)/gi, 'none');
+    if (!stripped || stripped === 'none') return null;
+    return stripped;
+  }
+
+  return rawValue;
+}
+
+function escapeXmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeXmlText(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function buildInjectedStyleCss(ghostVisible: boolean): string {
   const phaseDelayCss = BLUEPRINT_REVEAL_PHASES.map(
     (phase) =>
       `        [data-bw-reveal="run"] [data-bw-phase]:not([data-bw-phase="sheet"])[data-bw-phase="${phase}"] { animation-delay: ${BLUEPRINT_PHASE_DELAY_MS[phase]}ms; }`
   ).join('\n');
-  const styleInjection = `
-      <style>
+
+  return `
         ${ghostVisible ? GHOST_CSS_VISIBLE : GHOST_CSS_HIDDEN}
         .bw-sheet-fit { max-width: 100%; max-height: 100%; width: auto; height: auto; }
         /* Fit Width: the viewport width becomes the sheet width and the top of
@@ -160,14 +366,193 @@ ${phaseDelayCss}
           .bw-room-fill { transition: none; }
           [data-bw-reveal="run"] [data-bw-phase] { opacity: 1; animation: none; }
         }
-      </style>
-    `;
+      `;
+}
 
-  if (cleaned.includes('<svg')) {
-    return cleaned.replace(
-      /<svg\b([^>]*)>/i,
-      `<svg $1 class="bw-sheet-fit" data-ghost-overlay="${ghostVisible ? 'true' : 'false'}">${styleInjection}`
-    );
+/** Browser DOMParser-based allowlist sanitization (primary path in DOM runtimes). */
+function sanitizeSvgWithDomParser(rawSvg: string, ghostVisible: boolean): string | null {
+  if (typeof DOMParser === 'undefined' || typeof XMLSerializer === 'undefined') {
+    return null;
   }
-  return cleaned;
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawSvg, 'image/svg+xml');
+  if (doc.querySelector('parsererror')) {
+    return null;
+  }
+  const root = doc.documentElement;
+  if (!root || root.localName.toLowerCase() !== 'svg') {
+    return null;
+  }
+
+  const walk = (el: Element): void => {
+    const children = Array.from(el.children);
+    for (const child of children) {
+      const lowerTag = child.localName.toLowerCase();
+      if (DROP_SUBTREE_TAGS.has(lowerTag) || !ALLOWED_SVG_TAGS.has(lowerTag)) {
+        child.remove();
+        continue;
+      }
+      if (lowerTag === 'style') {
+        child.textContent = sanitizeCssText(child.textContent || '');
+      }
+      // Filter attributes against allowlist
+      for (const attr of Array.from(child.attributes)) {
+        const cleanVal = isAttributeAllowed(attr.name, attr.value);
+        if (cleanVal === null) {
+          child.removeAttribute(attr.name);
+        } else if (cleanVal !== attr.value) {
+          child.setAttribute(attr.name, cleanVal);
+        }
+      }
+      walk(child);
+    }
+  };
+
+  for (const attr of Array.from(root.attributes)) {
+    const cleanVal = isAttributeAllowed(attr.name, attr.value);
+    if (cleanVal === null) {
+      root.removeAttribute(attr.name);
+    } else if (cleanVal !== attr.value) {
+      root.setAttribute(attr.name, cleanVal);
+    }
+  }
+  walk(root);
+
+  const existingClass = root.getAttribute('class') || '';
+  if (!existingClass.split(/\s+/).includes('bw-sheet-fit')) {
+    root.setAttribute('class', existingClass ? `${existingClass} bw-sheet-fit` : 'bw-sheet-fit');
+  }
+  root.setAttribute('data-ghost-overlay', ghostVisible ? 'true' : 'false');
+
+  const styleEl = doc.createElementNS('http://www.w3.org/2000/svg', 'style');
+  styleEl.textContent = buildInjectedStyleCss(ghostVisible);
+  root.insertBefore(styleEl, root.firstChild);
+
+  return new XMLSerializer().serializeToString(root);
+}
+
+/** Pure TypeScript XML/SVG tokenizer allowlist fallback (used in Node/SSR or loose fragments). */
+function sanitizeSvgTokenTree(rawSvg: string, ghostVisible: boolean): string {
+  const tokenRe = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/?[A-Za-z][A-Za-z0-9:-]*(?:\s+[^<>]*)?\/?>|[^<]+/g;
+  const attrRe = /([A-Za-z_:][A-Za-z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+  const dropStack: string[] = [];
+  const openStack: string[] = [];
+  const out: string[] = [];
+  let inStyle = false;
+  let injectedStyle = false;
+  const styleCss = `<style>${buildInjectedStyleCss(ghostVisible)}</style>`;
+
+  let match: RegExpExecArray | null;
+  while ((match = tokenRe.exec(rawSvg)) !== null) {
+    const tok = match[0];
+    if (tok.startsWith('<!--') || tok.startsWith('<?')) {
+      continue;
+    }
+    if (tok.startsWith('<![CDATA[')) {
+      if (dropStack.length === 0) {
+        const inner = tok.slice(9, -3);
+        out.push(inStyle ? sanitizeCssText(inner) : escapeXmlText(inner));
+      }
+      continue;
+    }
+    if (!tok.startsWith('<')) {
+      if (dropStack.length === 0) {
+        out.push(inStyle ? sanitizeCssText(tok) : escapeXmlText(tok));
+      }
+      continue;
+    }
+
+    const isClosing = tok.startsWith('</');
+    const isSelfClosing = tok.endsWith('/>');
+    const nameMatch = /^<\/?([A-Za-z][A-Za-z0-9:-]*)/.exec(tok);
+    if (!nameMatch) continue;
+    const rawTag = nameMatch[1];
+    const lowerTag = rawTag.toLowerCase();
+
+    if (isClosing) {
+      if (dropStack.length > 0) {
+        if (dropStack[dropStack.length - 1] === lowerTag) {
+          dropStack.pop();
+        }
+        continue;
+      }
+      const canonical = ALLOWED_SVG_TAGS.get(lowerTag);
+      if (canonical && openStack[openStack.length - 1] === canonical) {
+        openStack.pop();
+        if (canonical === 'style') inStyle = false;
+        out.push(`</${canonical}>`);
+      }
+      continue;
+    }
+
+    if (dropStack.length > 0) {
+      if (!isSelfClosing) dropStack.push(lowerTag);
+      continue;
+    }
+
+    const canonical = ALLOWED_SVG_TAGS.get(lowerTag);
+    if (DROP_SUBTREE_TAGS.has(lowerTag) || !canonical) {
+      if (!isSelfClosing) dropStack.push(lowerTag);
+      continue;
+    }
+
+    const attrPart = tok.slice(nameMatch[0].length, isSelfClosing ? -2 : -1);
+    const attrs: Array<[string, string]> = [];
+    let aMatch: RegExpExecArray | null;
+    attrRe.lastIndex = 0;
+    while ((aMatch = attrRe.exec(attrPart)) !== null) {
+      const aName = aMatch[1];
+      const aVal = aMatch[2] ?? aMatch[3] ?? aMatch[4] ?? '';
+      const cleanVal = isAttributeAllowed(aName, aVal);
+      if (cleanVal !== null) {
+        attrs.push([aName, cleanVal]);
+      }
+    }
+
+    if (canonical === 'svg') {
+      const idxClass = attrs.findIndex(([k]) => k.toLowerCase() === 'class');
+      if (idxClass >= 0) {
+        if (!attrs[idxClass][1].split(/\s+/).includes('bw-sheet-fit')) {
+          attrs[idxClass][1] = `${attrs[idxClass][1]} bw-sheet-fit`.trim();
+        }
+      } else {
+        attrs.push(['class', 'bw-sheet-fit']);
+      }
+      const idxGhost = attrs.findIndex(([k]) => k.toLowerCase() === 'data-ghost-overlay');
+      if (idxGhost >= 0) {
+        attrs[idxGhost][1] = ghostVisible ? 'true' : 'false';
+      } else {
+        attrs.push(['data-ghost-overlay', ghostVisible ? 'true' : 'false']);
+      }
+    }
+
+    const attrStr = attrs.map(([k, v]) => ` ${k}="${escapeXmlAttr(v)}"`).join('');
+    out.push(`<${canonical}${attrStr}${isSelfClosing ? '/>' : '>'}`);
+    if (!isSelfClosing) {
+      openStack.push(canonical);
+      if (canonical === 'style') inStyle = true;
+      if (canonical === 'svg' && !injectedStyle) {
+        injectedStyle = true;
+        out.push(styleCss);
+      }
+    }
+  }
+
+  while (openStack.length > 0) {
+    out.push(`</${openStack.pop()}>`);
+  }
+  return out.join('');
+}
+
+function sanitizeBlueprintSvgUncached(
+  activeSvg: string | null | undefined,
+  ghostVisible: boolean
+): string {
+  if (!activeSvg) return '';
+  const domResult = sanitizeSvgWithDomParser(activeSvg, ghostVisible);
+  if (domResult !== null) {
+    return domResult;
+  }
+  return sanitizeSvgTokenTree(activeSvg, ghostVisible);
 }

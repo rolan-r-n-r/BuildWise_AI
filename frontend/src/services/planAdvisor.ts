@@ -229,6 +229,8 @@ export function buildAdvisoryRequest(
   planVerdict: string,
   report: WarningReport,
   options: RemediationOption[],
+  provider?: string,
+  model?: string,
 ) {
   const counts = warningSummary(report);
   const reasons = blockingReasons(report);
@@ -251,5 +253,7 @@ export function buildAdvisoryRequest(
       title: option.title,
       effect_line: effectLine(option),
     })),
+    ...(provider ? { provider } : {}),
+    ...(model ? { model } : {}),
   };
 }

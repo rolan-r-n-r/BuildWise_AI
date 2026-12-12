@@ -381,7 +381,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           <span>&copy; {new Date().getFullYear()} BuildWise AI · Intelligent Construction Planning</span>
           <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-3)]">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            Argon2id & Scrypt Constant-Time Security · Private Tenant Isolation
+            Scrypt Constant-Time Security · Private Tenant Isolation
           </span>
         </p>
       </footer>

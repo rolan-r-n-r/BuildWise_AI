@@ -346,7 +346,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
                 {structuredNarrative.recommended_next_steps.map((step, idx) => (
                   <div key={idx} className="flex items-start gap-2">
                     <span className="text-[var(--accent-ink)] font-semibold shrink-0">Step {idx + 1}:</span>
-                    <span>{step.replace(/^\d+[\.\)]\s*/, '')}</span>
+                    <span>{step.replace(/^\d+[.)]\s*/, '')}</span>
                   </div>
                 ))}
               </div>

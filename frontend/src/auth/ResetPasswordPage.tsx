@@ -22,7 +22,7 @@ export const ResetPasswordPage: React.FC = () => {
 
   // Resend cooldown timer
   const [resendCooldown, setResendCooldown] = useState(60);
-  const [canResend, setCanResend] = useState(false);
+  const canResend = resendCooldown <= 0;
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -37,12 +37,9 @@ export const ResetPasswordPage: React.FC = () => {
 
   // Countdown timer effect
   useEffect(() => {
-    if (resendCooldown <= 0) {
-      setCanResend(true);
-      return;
-    }
+    if (resendCooldown <= 0) return;
     const timer = setInterval(() => {
-      setResendCooldown((prev) => prev - 1);
+      setResendCooldown((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => clearInterval(timer);
   }, [resendCooldown]);
@@ -90,7 +87,6 @@ export const ResetPasswordPage: React.FC = () => {
         type: 'forget-password',
       });
       setResendCooldown(60);
-      setCanResend(false);
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Failed to resend code. Please wait before trying again.';
@@ -222,7 +218,10 @@ export const ResetPasswordPage: React.FC = () => {
             required
             autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setResendCooldown(0);
+            }}
             disabled={isLoading || Boolean(initialEmail)}
             className="w-full h-11 px-3.5 rounded-[12px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[13.5px] text-[var(--text-1)] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors disabled:opacity-75"
           />

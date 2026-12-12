@@ -1,34 +1,7 @@
 import type { AnalysisRequest, AnalysisResponse } from './types';
 import { env } from '../config/env';
-
-export interface BackendStatus {
-  status: string;
-  groq: boolean;
-  gemini: boolean;
-  openai?: boolean;
-  anthropic?: boolean;
-  ollama?: boolean;
-  default_provider: string;
-  deterministic_engine?: boolean;
-  byok_supported?: boolean;
-  user_configured_providers?: string[];
-  user_preferred_provider?: string;
-  user_preferred_model?: string;
-  configured_models?: Record<string, string>;
-}
-
-/**
- * Checks server health and which LLM providers have API keys configured
- */
-export async function fetchBackendStatus(): Promise<BackendStatus> {
-  const resp = await fetch(`${env.VITE_API_URL}/api/status`, {
-    credentials: 'include',
-  });
-  if (!resp.ok) {
-    throw new Error(`Failed to fetch backend status: ${resp.status}`);
-  }
-  return resp.json();
-}
+import { apiErrorFromResponse } from './api';
+export { fetchBackendStatus, type BackendStatus } from './backendStatus';
 
 export interface FeasibilityResult {
   data: AnalysisResponse;
@@ -62,18 +35,21 @@ export async function generateFeasibilityReport(
   }
 
   if (!resp.ok) {
-    const errorData = await resp.json().catch(() => ({}));
-    const is50x = resp.status === 502 || resp.status === 503 || resp.status === 504;
-    const fallbackMsg = is50x
-      ? 'BuildWise backend is temporarily unavailable (sleeping on free tier or restarting).'
-      : `Analysis request failed with status: ${resp.status}`;
-    throw new Error(errorData.detail || fallbackMsg);
+    throw await apiErrorFromResponse(resp, `Analysis request failed with status: ${resp.status}`);
   }
 
   const data: AnalysisResponse = await resp.json();
-  const providerUsed = data.ai_metadata?.provider_used || '';
-  const fallbackTriggered =
-    request.ai_provider !== 'mock' && providerUsed.includes('mock_fallback');
+  const providerUsed = String(data.ai_metadata?.provider_used || '').toLowerCase();
+  const executionMode = String(data.ai_metadata?.execution_mode || '').toLowerCase();
+  const isDeterministicRequest =
+    !request.ai_provider || request.ai_provider === 'mock' || request.ai_provider === 'deterministic';
+  const fallbackTriggered = Boolean(
+    data.ai_metadata?.fallback_used ||
+    (!isDeterministicRequest &&
+      (providerUsed.includes('mock_fallback') ||
+        providerUsed.includes('deterministic_fallback') ||
+        executionMode === 'deterministic'))
+  );
   const fallbackReason = data.ai_metadata?.fallback_reason;
 
   return {

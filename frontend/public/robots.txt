@@ -6,6 +6,11 @@ Allow: /
 Disallow: /app
 Disallow: /app/
 Disallow: /preview/
+Disallow: /sign-in
+Disallow: /sign-up
+Disallow: /verify-email
+Disallow: /forgot-password
+Disallow: /reset-password
 Disallow: /api/
 
 # Sitemaps

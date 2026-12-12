@@ -116,7 +116,7 @@ export const ForgotPasswordPage: React.FC = () => {
         <div className="p-3 rounded-[10px] bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60 flex items-start gap-2.5 text-[11.5px] text-[var(--text-2)] leading-relaxed">
           <Icon name="info" size={14} className="shrink-0 mt-0.5 text-slate-400" />
           <span>
-            Verification codes are valid for 10 minutes and automatically invalidate after 5 consecutive incorrect attempts for account security.
+            Verification codes are valid for 5 minutes and automatically invalidate after 5 consecutive incorrect attempts for account security.
           </span>
         </div>
 

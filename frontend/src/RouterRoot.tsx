@@ -48,33 +48,51 @@ const PREVIEW_ENABLED = import.meta.env.DEV || import.meta.env.VITE_PREVIEW_PROT
 const PreviewTrace = PREVIEW_ENABLED
   ? lazy(() => import('./preview/PreviewTrace').then((m) => ({ default: m.PreviewTrace })))
   : null;
+const NotFoundPage = lazy(() =>
+  import('./components/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+);
 
 const APP_TITLE = 'BuildWise — AI Construction Planner & Analysis Tool';
 const LANDING_TITLE = 'BuildWise — AI-Powered Construction Planning & Blueprint Generation Platform';
 
-/** Updates route-level SEO metadata (title, robots directive, and canonical link). */
+/** Updates route-level SEO metadata (title, robots/googlebot directives, and canonical link). */
 function updateDocumentSEO(title: string, isPublicIndexable: boolean, canonicalPath: string) {
   document.title = title;
 
-  // Manage <meta name="robots">
-  let robotsMeta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
-  if (!robotsMeta) {
-    robotsMeta = document.createElement('meta');
-    robotsMeta.name = 'robots';
-    document.head.appendChild(robotsMeta);
-  }
-  robotsMeta.content = isPublicIndexable
+  const robotsDirective = isPublicIndexable
     ? 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
     : 'noindex, nofollow';
 
-  // Manage <link rel="canonical">
-  let canonicalLink = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
-  if (!canonicalLink) {
-    canonicalLink = document.createElement('link');
-    canonicalLink.rel = 'canonical';
-    document.head.appendChild(canonicalLink);
+  for (const metaName of ['robots', 'googlebot']) {
+    let meta = document.querySelector(`meta[name="${metaName}"]`) as HTMLMetaElement | null;
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = metaName;
+      document.head.appendChild(meta);
+    }
+    meta.content = robotsDirective;
   }
-  canonicalLink.href = `https://buildwise-studio.vercel.app${canonicalPath === '/' ? '/' : canonicalPath}`;
+
+  const canonicalUrl = `https://buildwise-studio.vercel.app${canonicalPath === '/' ? '/' : canonicalPath}`;
+  const ogUrl = document.querySelector('meta[property="og:url"]') as HTMLMetaElement | null;
+  if (ogUrl) {
+    ogUrl.content = canonicalUrl;
+  }
+
+  // Manage <link rel="canonical">: keep on indexable pages, remove on non-indexable/404 pages
+  const existingCanonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+  if (isPublicIndexable) {
+    if (existingCanonical) {
+      existingCanonical.href = canonicalUrl;
+    } else {
+      const link = document.createElement('link');
+      link.rel = 'canonical';
+      link.href = canonicalUrl;
+      document.head.appendChild(link);
+    }
+  } else if (existingCanonical) {
+    existingCanonical.remove();
+  }
 }
 
 /** Route-level loading placeholder. */
@@ -140,6 +158,8 @@ const ProtectedApp: React.FC = () => {
 
 export function RouterRoot() {
   const path = usePathname();
+  const normalizedPath = path.replace(/\/+$/, '') || '/';
+  const isLanding = normalizedPath === '/' || normalizedPath === '/index.html';
   const isApp = path === APP_PATH || path.startsWith(`${APP_PATH}/`);
   const isPreview = path === PREVIEW_PREFIX || path.startsWith(`${PREVIEW_PREFIX}/`);
   const isSignIn = path === SIGN_IN_PATH || path.startsWith(`${SIGN_IN_PATH}/`);
@@ -168,12 +188,24 @@ export function RouterRoot() {
         false,
         isForgotPassword ? FORGOT_PASSWORD_PATH : RESET_PASSWORD_PATH
       );
-    } else if (isPreview) {
+    } else if (isPreview && PreviewTrace) {
       updateDocumentSEO('Trace stage — centrepiece prototype', false, PREVIEW_PREFIX);
-    } else {
+    } else if (isLanding) {
       updateDocumentSEO(LANDING_TITLE, true, '/');
+    } else {
+      updateDocumentSEO('Page Not Found — BuildWise AI', false, normalizedPath);
     }
-  }, [isApp, isSignIn, isSignUp, isVerifyEmail, isForgotPassword, isResetPassword, isPreview]);
+  }, [
+    isLanding,
+    isApp,
+    isSignIn,
+    isSignUp,
+    isVerifyEmail,
+    isForgotPassword,
+    isResetPassword,
+    isPreview,
+    normalizedPath,
+  ]);
 
   return (
     <Suspense fallback={<RouteFallback />}>
@@ -191,8 +223,10 @@ export function RouterRoot() {
         <ResetPasswordPage />
       ) : isApp ? (
         <ProtectedApp />
-      ) : (
+      ) : isLanding ? (
         <LandingPage />
+      ) : (
+        <NotFoundPage />
       )}
     </Suspense>
   );

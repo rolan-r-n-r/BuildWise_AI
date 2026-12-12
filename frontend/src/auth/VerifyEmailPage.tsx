@@ -24,7 +24,7 @@ export const VerifyEmailPage: React.FC = () => {
 
   // Resend cooldown timer (60 seconds)
   const [resendCooldown, setResendCooldown] = useState(60);
-  const [canResend, setCanResend] = useState(false);
+  const canResend = resendCooldown <= 0;
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Focus the first empty digit box on mount
@@ -36,12 +36,9 @@ export const VerifyEmailPage: React.FC = () => {
 
   // Resend countdown timer interval
   useEffect(() => {
-    if (resendCooldown <= 0) {
-      setCanResend(true);
-      return;
-    }
+    if (resendCooldown <= 0) return;
     const timer = setInterval(() => {
-      setResendCooldown((prev) => prev - 1);
+      setResendCooldown((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => clearInterval(timer);
   }, [resendCooldown]);
@@ -133,7 +130,6 @@ export const VerifyEmailPage: React.FC = () => {
       } else {
         setResendSuccess('A fresh 6-digit verification code has been dispatched to your email.');
         setResendCooldown(60);
-        setCanResend(false);
       }
     } catch (err: unknown) {
       const message =
@@ -255,7 +251,11 @@ export const VerifyEmailPage: React.FC = () => {
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setResendCooldown(0);
+                  setResendSuccess(null);
+                }}
                 placeholder="name@company.com"
                 className="flex-1 h-9 px-3 rounded-[8px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[13px] text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30"
               />

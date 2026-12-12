@@ -180,7 +180,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onO
           <div className="flex items-center justify-between text-[12px]">
             <span className="text-[var(--text-2)] font-medium">Cryptographic Standard</span>
             <span className="font-mono text-[11px] text-[var(--text-1)]">
-              Argon2id + scrypt
+              Scrypt + HMAC-SHA256
             </span>
           </div>
 

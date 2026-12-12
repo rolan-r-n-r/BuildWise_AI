@@ -71,7 +71,7 @@ export function parseApiErrorDetail(detail: unknown, fallback: string): {
   return { message: fallback, issues: [fallback] };
 }
 
-async function apiErrorFromResponse(resp: Response, fallback: string): Promise<ApiRequestError> {
+export async function apiErrorFromResponse(resp: Response, fallback: string): Promise<ApiRequestError> {
   let contextualFallback = fallback;
   if (resp.status === 502 || resp.status === 503 || resp.status === 504) {
     contextualFallback = resp.status === 504
@@ -116,14 +116,10 @@ export async function downloadFloorplanDossier(
   });
 
   if (!resp.ok) {
-    let errorDetail = `PDF dossier export failed with status: ${resp.status}`;
-    try {
-      const errData = await resp.json();
-      if (errData?.detail) errorDetail = errData.detail;
-    } catch {
-      // ignore
-    }
-    throw new Error(errorDetail);
+    throw await apiErrorFromResponse(
+      resp,
+      `PDF dossier export failed with status: ${resp.status}`,
+    );
   }
 
   const blob = await resp.blob();
@@ -275,8 +271,10 @@ export async function fetchPlanAdvisory(
     signal,
   });
   if (!resp.ok) {
-    const errorData = await resp.json().catch(() => ({}));
-    throw new Error(errorData.detail || `Advisor unavailable (HTTP ${resp.status})`);
+    throw await apiErrorFromResponse(
+      resp,
+      `Advisor unavailable (HTTP ${resp.status})`,
+    );
   }
   return resp.json();
 }
@@ -311,14 +309,10 @@ export async function downloadPdfReport(
   });
 
   if (!resp.ok) {
-    let errorDetail = `Report generation failed with status: ${resp.status}`;
-    try {
-      const errData = await resp.json();
-      if (errData?.detail) errorDetail = errData.detail;
-    } catch {
-      // ignore json parse error
-    }
-    throw new Error(errorDetail);
+    throw await apiErrorFromResponse(
+      resp,
+      `Report generation failed with status: ${resp.status}`,
+    );
   }
 
   const blob = await resp.blob();
@@ -425,7 +419,8 @@ export function parseRequirementsClientFallback(text: string): ExtractedClientCo
  * and provides prioritized action recommendations.
  */
 export async function fetchBlueprintAIAnalysis(
-  payload: BlueprintAIAnalysisRequest
+  payload: BlueprintAIAnalysisRequest,
+  signal?: AbortSignal,
 ): Promise<BlueprintAIAnalysisResponse> {
   const url = `${API_BASE_URL}/api/floorplan/ai-analysis`;
   const response = await fetch(url, {
@@ -433,6 +428,7 @@ export async function fetchBlueprintAIAnalysis(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
     credentials: 'include',
+    signal,
   });
 
   if (!response.ok) {
