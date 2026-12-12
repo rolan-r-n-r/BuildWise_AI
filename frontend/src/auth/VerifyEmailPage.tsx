@@ -212,9 +212,9 @@ export const VerifyEmailPage: React.FC = () => {
         {resendSuccess && (
           <div
             role="status"
-            className="p-3.5 rounded-[12px] bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[12px] flex items-start gap-2.5 animate-in fade-in duration-150"
+            className="p-3.5 rounded-[9px] bg-[var(--semantic-green)]/10 border border-[var(--semantic-green)]/30 text-[var(--semantic-green-ink)] text-[12px] flex items-start gap-2.5 animate-in fade-in duration-150"
           >
-            <Icon name="check" size={15} className="shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+            <Icon name="check" size={15} className="shrink-0 mt-0.5 text-[var(--semantic-green-ink)]" />
             <span className="flex-1 leading-relaxed font-medium">{resendSuccess}</span>
           </div>
         )}
@@ -223,9 +223,9 @@ export const VerifyEmailPage: React.FC = () => {
         {isVerified && (
           <div
             role="status"
-            className="p-3.5 rounded-[12px] bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[12px] flex items-center gap-2.5 animate-in fade-in duration-150"
+            className="p-3.5 rounded-[9px] bg-[var(--semantic-green)]/10 border border-[var(--semantic-green)]/30 text-[var(--semantic-green-ink)] text-[12px] flex items-center gap-2.5 animate-in fade-in duration-150"
           >
-            <span className="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0" />
+            <span className="w-4 h-4 border-2 border-[var(--semantic-green)] border-t-transparent rounded-full animate-spin shrink-0" />
             <span className="flex-1 leading-relaxed font-medium">
               Email verified successfully! Establishing authenticated session...
             </span>
@@ -233,14 +233,14 @@ export const VerifyEmailPage: React.FC = () => {
         )}
 
         {/* Masked Email Banner with Change Email Option */}
-        <div className="p-3.5 rounded-[12px] bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
+        <div className="p-3.5 rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)]">
           <div className="flex items-center justify-between text-[11.5px] text-[var(--text-3)] mb-1">
             <span>Code sent to:</span>
             {!isEditingEmail && (
               <button
                 type="button"
                 onClick={() => setIsEditingEmail(true)}
-                className="text-[var(--accent)] hover:underline font-medium cursor-pointer"
+                className="text-[var(--accent-ink)] hover:underline font-medium cursor-pointer"
               >
                 Change email
               </button>
@@ -257,12 +257,12 @@ export const VerifyEmailPage: React.FC = () => {
                   setResendSuccess(null);
                 }}
                 placeholder="name@company.com"
-                className="flex-1 h-9 px-3 rounded-[8px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[13px] text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30"
+                className="flex-1 h-9 px-3 rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[13px] text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30"
               />
               <button
                 type="button"
                 onClick={() => setIsEditingEmail(false)}
-                className="h-9 px-3 rounded-[8px] bg-slate-200 dark:bg-slate-700 text-[12px] font-semibold text-[var(--text-1)] hover:bg-slate-300 dark:hover:bg-slate-600 transition-colors cursor-pointer"
+                className="h-9 px-3 rounded-[9px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] text-[12px] font-semibold text-[var(--text-1)] hover:bg-[var(--fill-hover)] transition-colors cursor-pointer"
               >
                 Done
               </button>
@@ -272,7 +272,7 @@ export const VerifyEmailPage: React.FC = () => {
               <span className="font-mono text-[13.5px] font-semibold text-[var(--text-1)] tracking-tight">
                 {maskedEmail}
               </span>
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
             </div>
           )}
         </div>
@@ -300,7 +300,7 @@ export const VerifyEmailPage: React.FC = () => {
                 onChange={(e) => handleOtpChange(idx, e.target.value)}
                 onKeyDown={(e) => handleOtpKeyDown(idx, e)}
                 onPaste={handleOtpPaste}
-                className="w-11 h-13 sm:w-12 sm:h-14 text-center font-mono text-[20px] font-bold rounded-[12px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 focus:border-[var(--accent)] transition-[color,background-color,border-color,box-shadow] shadow-2xs"
+                className="w-11 h-12 sm:w-12 sm:h-13 text-center font-mono text-[20px] font-bold rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 focus:border-[var(--accent)] transition-[color,background-color,border-color,box-shadow]"
               />
             ))}
           </div>
@@ -314,7 +314,7 @@ export const VerifyEmailPage: React.FC = () => {
         <button
           type="submit"
           disabled={!isComplete || isLoading || isVerified}
-          className="w-full h-11 mt-2 rounded-[12px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] text-white text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-[background-color,transform,opacity] shadow-md active:scale-99 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="w-full h-10 mt-2 rounded-[9px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] text-white text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-[background-color,transform,opacity] active:scale-99 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {isLoading ? (
             <>

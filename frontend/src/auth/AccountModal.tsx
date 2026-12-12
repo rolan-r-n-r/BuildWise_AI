@@ -109,38 +109,38 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onO
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 select-none"
+      className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/55 select-none"
     >
       <div
         ref={modalRef}
         tabIndex={-1}
-        className="w-full max-w-[440px] bg-white dark:bg-slate-900 rounded-[20px] border border-slate-200/90 dark:border-slate-800 bw-glass-dialog shadow-2xl p-6 relative overflow-hidden animate-in fade-in zoom-in-95 duration-150 outline-none"
+        className="w-full max-w-[440px] vibrancy-panel rounded-[16px] border border-[var(--panel-border-color)] shadow-2xl p-6 relative overflow-hidden animate-in fade-in zoom-in-95 duration-150 outline-none"
       >
         {/* Close Button */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Close Account Dialog"
-          className="absolute top-4 right-4 w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+          className="absolute top-4 right-4 w-8 h-8 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[var(--text-2)] hover:text-[var(--text-1)] hover:bg-[var(--fill-hover)] flex items-center justify-center transition-colors cursor-pointer"
         >
           <Icon name="x" size={16} />
         </button>
 
         {/* User Identity Header */}
         <div className="flex items-center gap-4 mb-6">
-          <div className="w-14 h-14 rounded-full bg-blue-50 dark:bg-blue-950/70 text-[var(--accent)] border border-blue-200 dark:border-blue-900/80 flex items-center justify-center text-[18px] font-bold shrink-0 shadow-xs">
+          <div className="w-12 h-12 rounded-[12px] bg-[var(--accent-tint)] text-[var(--accent-ink)] border border-[var(--accent)]/25 flex items-center justify-center text-[17px] font-bold shrink-0">
             {initials}
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[17px] font-bold text-[var(--text-1)] truncate">
+            <h2 className="text-[16px] font-bold text-[var(--text-1)] truncate">
               {isPending ? 'Loading profile...' : user?.name || 'Authenticated User'}
             </h2>
             <p className="text-[12px] text-[var(--text-2)] truncate">
               {isPending ? '...' : user?.email || 'No email detected'}
             </p>
             <div className="mt-1 flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10px] font-semibold bg-[var(--semantic-green)]/12 text-[var(--semantic-green-ink)] border border-[var(--semantic-green)]/25">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--semantic-green)]" />
                 Verified Active Tenant
               </span>
             </div>
@@ -148,12 +148,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onO
         </div>
 
         {/* Account Details Box */}
-        <div className="bg-slate-50 dark:bg-slate-800/60 rounded-[14px] p-4 border border-slate-200/80 dark:border-slate-700/60 space-y-3 mb-6">
+        <div className="bg-[var(--surface-secondary)] rounded-[12px] p-4 border border-[var(--hairline)] space-y-3 mb-6">
           {/* User ID with Copy Action */}
           <div className="flex items-center justify-between text-[12px]">
             <span className="text-[var(--text-2)] font-medium">Tenant ID</span>
             <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[11px] text-[var(--text-1)] bg-slate-200/60 dark:bg-slate-700/60 px-2 py-0.5 rounded">
+              <span className="font-mono text-[11px] text-[var(--text-1)] bg-[var(--fill)] border border-[var(--hairline)] px-2 py-0.5 rounded-[6px]">
                 {user?.id ? `${user.id.slice(0, 10)}...` : '—'}
               </span>
               {user?.id && (
@@ -162,7 +162,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onO
                   onClick={() => handleCopyId(user.id)}
                   title="Copy full User ID"
                   aria-label="Copy full User ID"
-                  className="p-1 rounded text-slate-400 hover:text-[var(--text-1)] hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                  className="p-1 rounded-[6px] text-[var(--text-3)] hover:text-[var(--text-1)] hover:bg-[var(--fill-hover)] transition-colors cursor-pointer"
                 >
                   <Icon name={copiedId ? 'check' : 'copy'} size={13} />
                 </button>
@@ -172,7 +172,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onO
 
           <div className="flex items-center justify-between text-[12px]">
             <span className="text-[var(--text-2)] font-medium">Multi-User Isolation</span>
-            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+            <span className="font-semibold text-[var(--semantic-green-ink)]">
               Private Tenant Active
             </span>
           </div>
@@ -199,7 +199,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onO
                 onClose();
                 onOpenAIProviders();
               }}
-              className="w-full h-11 rounded-[12px] bg-blue-50 hover:bg-blue-100 active:bg-blue-150 dark:bg-blue-950/40 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-300 border border-blue-200 dark:border-blue-900/50 text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full h-10 rounded-[9px] bg-[var(--accent-tint)] hover:brightness-95 text-[var(--accent-ink)] border border-[var(--accent)]/30 text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Icon name="key" size={14} />
               <span>AI Providers &amp; BYOK Settings</span>
@@ -210,11 +210,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onO
             type="button"
             onClick={handleSignOut}
             disabled={isSigningOut}
-            className="w-full h-11 rounded-[12px] bg-red-50 hover:bg-red-100 active:bg-red-150 dark:bg-red-950/40 dark:hover:bg-red-900/60 text-red-600 dark:text-red-300 border border-red-200 dark:border-red-900/50 text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+            className="w-full h-10 rounded-[9px] bg-[var(--semantic-red)]/10 hover:bg-[var(--semantic-red)]/15 text-[var(--semantic-red-ink)] border border-[var(--semantic-red)]/30 text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
           >
             {isSigningOut ? (
               <>
-                <span className="w-3.5 h-3.5 border-2 border-red-500/30 border-t-red-600 rounded-full animate-spin" />
+                <span className="w-3.5 h-3.5 border-2 border-[var(--semantic-red)]/30 border-t-[var(--semantic-red)] rounded-full animate-spin" />
                 <span>Signing out and clearing session...</span>
               </>
             ) : (
@@ -228,7 +228,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, onO
           <button
             type="button"
             onClick={onClose}
-            className="w-full h-10 rounded-[12px] bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-[var(--text-1)] text-[13px] font-medium transition-colors cursor-pointer"
+            className="w-full h-9 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[13px] font-medium transition-colors cursor-pointer"
           >
             Close Settings
           </button>

@@ -159,23 +159,23 @@ export const ResetPasswordPage: React.FC = () => {
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {/* Visual 3-step Recovery Progress Bar */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 text-[11px] font-medium text-[var(--text-3)]">
-          <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
-            <span className="w-5 h-5 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-900/80 flex items-center justify-center text-[10px]">
-              <Icon name="check" size={10} className="text-emerald-600 dark:text-emerald-400" />
+        <div className="flex items-center justify-between pb-3 border-b border-[var(--hairline)] text-[11px] font-medium text-[var(--text-3)]">
+          <div className="flex items-center gap-1.5 text-[var(--semantic-green-ink)] font-semibold">
+            <span className="w-5 h-5 rounded-[6px] bg-[var(--semantic-green)]/12 border border-[var(--semantic-green)]/25 flex items-center justify-center text-[10px]">
+              <Icon name="check" size={10} className="text-[var(--semantic-green-ink)]" />
             </span>
             <span>Request</span>
           </div>
-          <span className="h-px w-6 bg-emerald-500" />
-          <div className="flex items-center gap-1.5 text-[var(--accent)] font-semibold">
-            <span className="w-5 h-5 rounded-full bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-900/80 flex items-center justify-center text-[10px]">
+          <span className="h-px w-6 bg-[var(--semantic-green)]" />
+          <div className="flex items-center gap-1.5 text-[var(--accent-ink)] font-semibold">
+            <span className="w-5 h-5 rounded-[6px] bg-[var(--accent-tint)] border border-[var(--accent)]/25 flex items-center justify-center text-[10px]">
               2
             </span>
             <span>Verify OTP</span>
           </div>
-          <span className="h-px w-6 bg-slate-200 dark:bg-slate-700" />
-          <div className="flex items-center gap-1.5 text-[var(--accent)] font-semibold">
-            <span className="w-5 h-5 rounded-full bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-900/80 flex items-center justify-center text-[10px]">
+          <span className="h-px w-6 bg-[var(--hairline)]" />
+          <div className="flex items-center gap-1.5 text-[var(--accent-ink)] font-semibold">
+            <span className="w-5 h-5 rounded-[6px] bg-[var(--accent-tint)] border border-[var(--accent)]/25 flex items-center justify-center text-[10px]">
               3
             </span>
             <span>Set Password</span>
@@ -186,9 +186,9 @@ export const ResetPasswordPage: React.FC = () => {
         {successMessage && (
           <div
             role="alert"
-            className="p-3.5 rounded-[12px] bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[12px] flex items-start gap-2.5 animate-in fade-in duration-150"
+            className="p-3.5 rounded-[9px] bg-[var(--semantic-green)]/10 border border-[var(--semantic-green)]/30 text-[var(--semantic-green-ink)] text-[12px] flex items-start gap-2.5 animate-in fade-in duration-150"
           >
-            <Icon name="check" size={15} className="shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+            <Icon name="check" size={15} className="shrink-0 mt-0.5 text-[var(--semantic-green-ink)]" />
             <span className="flex-1 leading-relaxed font-semibold">{successMessage}</span>
           </div>
         )}
@@ -197,9 +197,9 @@ export const ResetPasswordPage: React.FC = () => {
         {errorMessage && (
           <div
             role="alert"
-            className="p-3.5 rounded-[12px] bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-[12px] flex items-start gap-2.5 animate-in fade-in duration-150"
+            className="p-3.5 rounded-[9px] bg-[var(--semantic-red)]/10 border border-[var(--semantic-red)]/30 text-[var(--semantic-red-ink)] text-[12px] flex items-start gap-2.5 animate-in fade-in duration-150"
           >
-            <Icon name="alert-triangle" size={15} className="shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+            <Icon name="alert-triangle" size={15} className="shrink-0 mt-0.5 text-[var(--semantic-red-ink)]" />
             <span className="flex-1 leading-relaxed font-medium">{errorMessage}</span>
           </div>
         )}
@@ -223,7 +223,7 @@ export const ResetPasswordPage: React.FC = () => {
               setResendCooldown(0);
             }}
             disabled={isLoading || Boolean(initialEmail)}
-            className="w-full h-11 px-3.5 rounded-[12px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[13.5px] text-[var(--text-1)] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors disabled:opacity-75"
+            className="w-full h-10 px-3.5 rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[13.5px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors disabled:opacity-75"
           />
         </div>
 
@@ -240,7 +240,7 @@ export const ResetPasswordPage: React.FC = () => {
               type="button"
               onClick={handleResendOtp}
               disabled={!canResend || isLoading}
-              className="text-[11.5px] font-medium text-[var(--accent)] hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
+              className="text-[11.5px] font-medium text-[var(--accent-ink)] hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
             >
               {canResend ? 'Resend code now' : `Resend in ${resendCooldown}s`}
             </button>
@@ -264,7 +264,7 @@ export const ResetPasswordPage: React.FC = () => {
                 onPaste={handleOtpPaste}
                 disabled={isLoading}
                 aria-label={`Digit ${index + 1} of 6`}
-                className="flex-1 min-w-0 max-w-[48px] h-11 xs:h-12 text-center font-mono text-[18px] xs:text-[20px] font-bold rounded-[10px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 focus:border-[var(--accent)] transition-colors shadow-xs"
+                className="flex-1 min-w-0 max-w-[48px] h-11 xs:h-12 text-center font-mono text-[18px] xs:text-[20px] font-bold rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 focus:border-[var(--accent)] transition-colors"
               />
             ))}
           </div>
@@ -288,7 +288,7 @@ export const ResetPasswordPage: React.FC = () => {
               onChange={(e) => setNewPassword(e.target.value)}
               disabled={isLoading}
               placeholder="••••••••••••"
-              className="w-full h-11 pl-3.5 pr-11 rounded-[10px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[13.5px] text-[var(--text-1)] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
+              className="w-full h-10 pl-3.5 pr-11 rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[13.5px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
             />
             <button
               type="button"
@@ -296,7 +296,7 @@ export const ResetPasswordPage: React.FC = () => {
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
               aria-controls="reset-new-password"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[var(--text-1)] p-2 rounded-md transition-colors cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-3)] hover:text-[var(--text-1)] p-2 rounded-md transition-colors cursor-pointer"
             >
               <Icon name={showPassword ? 'eye-off' : 'eye'} size={16} />
             </button>
@@ -315,7 +315,7 @@ export const ResetPasswordPage: React.FC = () => {
             {confirmPassword && (
               <span
                 className={`text-[11px] font-medium flex items-center gap-1 ${
-                  passwordsMatch ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'
+                  passwordsMatch ? 'text-[var(--semantic-green-ink)]' : 'text-[var(--semantic-red-ink)]'
                 }`}
               >
                 <Icon name={passwordsMatch ? 'check' : 'x'} size={12} />
@@ -332,7 +332,7 @@ export const ResetPasswordPage: React.FC = () => {
             onChange={(e) => setConfirmPassword(e.target.value)}
             disabled={isLoading}
             placeholder="••••••••••••"
-            className="w-full h-11 px-3.5 rounded-[10px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[13.5px] text-[var(--text-1)] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
+            className="w-full h-10 px-3.5 rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[13.5px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
           />
         </div>
 
@@ -340,7 +340,7 @@ export const ResetPasswordPage: React.FC = () => {
         <button
           type="submit"
           disabled={isLoading || Boolean(successMessage)}
-          className="w-full h-11 mt-2 rounded-[12px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] text-white text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-[background-color,transform,opacity] shadow-md active:scale-99 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="w-full h-10 mt-2 rounded-[9px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] text-white text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-[background-color,transform,opacity] active:scale-99 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {isLoading ? (
             <>

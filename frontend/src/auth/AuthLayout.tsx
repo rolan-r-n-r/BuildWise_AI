@@ -49,13 +49,13 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-between bg-slate-50 dark:bg-slate-950 text-[var(--text-1)] select-none relative overflow-x-hidden transition-colors duration-200">
+    <div className="min-h-screen w-full flex flex-col justify-between bg-[var(--bg-page)] text-[var(--text-1)] select-none relative overflow-x-hidden transition-colors duration-200">
       {/* Background technical architectural grid pattern */}
       <div
-        className="fixed inset-0 pointer-events-none opacity-40 dark:opacity-15"
+        className="fixed inset-0 pointer-events-none opacity-45 dark:opacity-20"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 1px 1px, rgba(100, 116, 139, 0.2) 1px, transparent 0)',
+            'radial-gradient(circle at 1px 1px, var(--hairline-strong) 1px, transparent 0)',
           backgroundSize: '24px 24px',
         }}
       />
@@ -68,7 +68,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           className="flex items-center gap-2.5 group cursor-pointer transition-transform duration-150 active:scale-98"
           title="Return to BuildWise Overview"
         >
-          <div className="w-8 h-8 rounded-[10px] bg-white dark:bg-slate-900 flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="w-8 h-8 rounded-[6px] bg-[var(--card-bg-subtle)] flex items-center justify-center shrink-0 border border-[var(--hairline)] overflow-hidden shadow-xs">
             <img
               src="/brand/BuildWise_logo_square.png"
               alt="BuildWise Logo"
@@ -90,14 +90,14 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           </div>
         </button>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {/* Light / Dark Mode Toggle */}
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
             title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-            className="w-9 h-9 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer shadow-xs hover:border-slate-300 dark:hover:border-slate-700"
+            className="w-8 h-8 rounded-[9px] bg-[var(--card-bg-subtle)] border border-[var(--hairline)] text-[var(--text-2)] hover:text-[var(--text-1)] hover:border-[var(--hairline-strong)] flex items-center justify-center transition-colors cursor-pointer shadow-xs"
           >
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={15} />
           </button>
@@ -106,7 +106,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           <button
             type="button"
             onClick={() => navigate(LANDING_PATH)}
-            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)] px-3.5 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer shadow-xs"
+            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)] h-8 px-3 rounded-[9px] bg-[var(--card-bg-subtle)] border border-[var(--hairline)] hover:border-[var(--hairline-strong)] transition-colors cursor-pointer shadow-xs"
           >
             <span aria-hidden className="text-[var(--text-3)]">
               &larr;
@@ -123,8 +123,8 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
           <div className="hidden lg:flex lg:col-span-6 flex-col justify-between space-y-6 select-none pr-4">
             {/* Top Credibility Tag */}
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900/60 text-blue-700 dark:text-blue-300 text-[11px] font-semibold tracking-wide uppercase mb-4">
-                <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 animate-pulse" />
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[6px] bg-[var(--accent-tint)] border border-[var(--accent)]/25 text-[var(--accent-ink)] text-[11px] font-semibold tracking-wide uppercase mb-4">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
                 <span>Deterministic Civil Engineering Core</span>
               </div>
               <h2 className="text-[26px] xl:text-[28px] font-bold text-[var(--text-1)] tracking-tight leading-snug">
@@ -137,11 +137,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
             </div>
 
             {/* Interactive Vector Blueprint Cadastral Preview */}
-            <div className="relative rounded-[16px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 bw-glass-dialog shadow-lg overflow-hidden">
+            <div className="relative rounded-[12px] bg-[var(--card-bg-subtle)] border border-[var(--hairline)] p-5 shadow-md overflow-hidden">
               {/* Header Bar */}
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-3">
+              <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-3 mb-3">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
                   <span className="text-[12px] font-mono font-semibold text-[var(--text-1)]">
                     SITE-2026-BLR-048
                   </span>
@@ -154,20 +154,20 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
               </div>
 
               {/* Architectural CAD Schematic drawing */}
-              <div className="relative w-full h-[190px] bg-slate-50 dark:bg-slate-950 rounded-[10px] border border-slate-200/60 dark:border-slate-800/80 p-3 flex flex-col justify-between overflow-hidden">
+              <div className="relative w-full h-[190px] bg-[var(--surface-secondary)] rounded-[9px] border border-[var(--hairline)] p-3 flex flex-col justify-between overflow-hidden">
                 {/* Blueprint grid lines */}
                 <div
                   className="absolute inset-0 opacity-20 pointer-events-none"
                   style={{
                     backgroundImage:
-                      'linear-gradient(to right, rgba(59, 130, 246, 0.3) 1px, transparent 1px), linear-gradient(to bottom, rgba(59, 130, 246, 0.3) 1px, transparent 1px)',
+                      'linear-gradient(to right, rgba(34, 87, 214, 0.25) 1px, transparent 1px), linear-gradient(to bottom, rgba(34, 87, 214, 0.25) 1px, transparent 1px)',
                     backgroundSize: '16px 16px',
                   }}
                 />
 
                 {/* SVG Floorplan Geometry */}
                 <svg
-                  className="w-full h-full text-slate-400 dark:text-slate-600 relative z-10"
+                  className="w-full h-full text-[var(--text-3)] relative z-10"
                   viewBox="0 0 360 160"
                   fill="none"
                   xmlns="http://www.w3.org/2000/svg"
@@ -212,7 +212,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                     fontSize="9"
                     fontWeight="600"
                     fill="currentColor"
-                    className="text-slate-700 dark:text-slate-300"
+                    className="text-[var(--text-1)]"
                   >
                     Living Room
                   </text>
@@ -236,7 +236,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                     fontSize="9"
                     fontWeight="600"
                     fill="currentColor"
-                    className="text-slate-700 dark:text-slate-300"
+                    className="text-[var(--text-1)]"
                   >
                     Kitchen & Dining
                   </text>
@@ -260,7 +260,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                     fontSize="9"
                     fontWeight="600"
                     fill="currentColor"
-                    className="text-slate-700 dark:text-slate-300"
+                    className="text-[var(--text-1)]"
                   >
                     Master Suite
                   </text>
@@ -284,7 +284,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                     fontSize="9"
                     fontWeight="600"
                     fill="currentColor"
-                    className="text-slate-700 dark:text-slate-300"
+                    className="text-[var(--text-1)]"
                   >
                     Open Courtyard
                   </text>
@@ -309,32 +309,32 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 {/* Corner Status Pill */}
                 <div className="flex items-center justify-between text-[10px] text-[var(--text-3)] font-mono z-10 pt-1">
                   <span>SCALE 1:100</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1">
-                    <Icon name="check" size={10} className="text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-[var(--semantic-green-ink)] font-semibold inline-flex items-center gap-1">
+                    <Icon name="check" size={10} className="text-[var(--semantic-green-ink)]" />
                     <span>PASS: NBC 2016 SETBACKS</span>
                   </span>
                 </div>
               </div>
 
               {/* Compliance Chip Bar */}
-              <div className="grid grid-cols-3 gap-2 mt-3 pt-2 text-[11px]">
-                <div className="p-2 rounded-[8px] bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-center">
+              <div className="grid grid-cols-3 gap-px bg-[var(--hairline)] border border-[var(--hairline)] rounded-[9px] overflow-hidden mt-3 text-[11px]">
+                <div className="p-2 bg-[var(--surface-secondary)] text-center">
                   <span className="block text-[10px] text-[var(--text-3)] uppercase font-semibold">
                     Seismic
                   </span>
                   <span className="font-bold text-[var(--text-1)]">IS 1893 Zone III</span>
                 </div>
-                <div className="p-2 rounded-[8px] bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-center">
+                <div className="p-2 bg-[var(--surface-secondary)] text-center">
                   <span className="block text-[10px] text-[var(--text-3)] uppercase font-semibold">
                     CPWD Rate
                   </span>
                   <span className="font-bold text-[var(--text-1)]">₹2,450 / sq.ft</span>
                 </div>
-                <div className="p-2 rounded-[8px] bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-center">
+                <div className="p-2 bg-[var(--surface-secondary)] text-center">
                   <span className="block text-[10px] text-[var(--text-3)] uppercase font-semibold">
                     Vastu Score
                   </span>
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">88 / 100</span>
+                  <span className="font-bold text-[var(--semantic-green-ink)]">88 / 100</span>
                 </div>
               </div>
             </div>
@@ -354,11 +354,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
 
           {/* ---------------- Right Authentication Form Column ---------------- */}
           <div className="w-full lg:col-span-6 flex justify-center min-w-0">
-            <div className="w-full max-w-[440px] bg-white dark:bg-slate-900 rounded-[20px] p-6 sm:p-8 bw-glass-dialog shadow-xl border border-slate-200/90 dark:border-slate-800 transition-colors min-w-0">
+            <div className="w-full max-w-[440px] bg-[var(--card-bg-subtle)] rounded-[14px] p-6 sm:p-8 shadow-lg border border-[var(--hairline)] transition-colors min-w-0">
               {/* Header */}
               <div className="mb-6 text-left">
                 {badge && (
-                  <span className="inline-block text-[11px] font-semibold text-[var(--accent)] uppercase tracking-wider mb-1.5">
+                  <span className="inline-block text-[11px] font-semibold text-[var(--accent-ink)] uppercase tracking-wider mb-1.5">
                     {badge}
                   </span>
                 )}
@@ -376,11 +376,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 py-5 text-center text-[12px] text-[var(--text-3)] border-t border-slate-200/60 dark:border-slate-800/80">
+      <footer className="relative z-10 py-5 text-center text-[12px] text-[var(--text-3)] border-t border-[var(--hairline)]">
         <p className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>&copy; {new Date().getFullYear()} BuildWise AI · Intelligent Construction Planning</span>
           <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-3)]">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--semantic-green)]" />
             Scrypt Constant-Time Security · Private Tenant Isolation
           </span>
         </p>

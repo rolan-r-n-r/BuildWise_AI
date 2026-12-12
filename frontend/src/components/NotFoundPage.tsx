@@ -11,8 +11,8 @@ export const NotFoundPage: React.FC = () => {
       role="main"
       className="min-h-screen flex items-center justify-center px-6 py-16 bg-[var(--bg-page)] text-[var(--text-1)]"
     >
-      <div className="max-w-md w-full rounded-[20px] p-8 bg-[var(--surface-overlay)] border border-[var(--hairline)] shadow-lg text-center space-y-5">
-        <div className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-[0.08em] bg-[var(--fill)] text-[var(--text-2)]">
+            <div className="max-w-md w-full rounded-[12px] p-8 bg-[var(--card-bg-subtle)] border border-[var(--hairline)] shadow-md text-center space-y-5">
+        <div className="inline-flex items-center px-2.5 py-0.5 rounded-[6px] border border-[var(--hairline)] text-[11px] font-semibold uppercase tracking-[0.08em] bg-[var(--surface-secondary)] text-[var(--text-2)]">
           404 · Page Not Found
         </div>
         <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-1)]">
@@ -28,7 +28,7 @@ export const NotFoundPage: React.FC = () => {
               e.preventDefault();
               navigate(LANDING_PATH);
             }}
-            className="w-full sm:w-auto px-5 h-10 rounded-[12px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] text-white text-[13px] font-semibold inline-flex items-center justify-center transition-colors"
+            className="w-full sm:w-auto px-5 h-10 rounded-[9px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] text-white text-[13px] font-semibold inline-flex items-center justify-center transition-colors"
           >
             Back to Home
           </a>
@@ -38,7 +38,7 @@ export const NotFoundPage: React.FC = () => {
               e.preventDefault();
               navigate(APP_PATH);
             }}
-            className="w-full sm:w-auto px-5 h-10 rounded-[12px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[13px] font-medium inline-flex items-center justify-center transition-colors"
+            className="w-full sm:w-auto px-5 h-10 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[13px] font-medium inline-flex items-center justify-center transition-colors"
           >
             Open Planner
           </a>

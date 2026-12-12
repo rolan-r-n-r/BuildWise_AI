@@ -149,7 +149,7 @@ export const SignInPage: React.FC = () => {
               onChange={(e) => setEmail(e.target.value)}
               disabled={isLoading}
               placeholder="architect@studio.com"
-              className="w-full h-11 px-3.5 rounded-[12px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[13.5px] text-[var(--text-1)] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
+              className="w-full h-10 px-3.5 rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[13.5px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
             />
           </div>
         </div>
@@ -166,7 +166,7 @@ export const SignInPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate(FORGOT_PASSWORD_PATH)}
-              className="text-[11.5px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+              className="text-[11.5px] font-medium text-[var(--accent-ink)] hover:underline cursor-pointer"
             >
               Forgot password?
             </button>
@@ -183,7 +183,7 @@ export const SignInPage: React.FC = () => {
               onKeyUp={handleKeyDown}
               disabled={isLoading}
               placeholder="••••••••••••"
-              className="w-full h-11 pl-3.5 pr-11 rounded-[12px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[13.5px] text-[var(--text-1)] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
+              className="w-full h-10 pl-3.5 pr-11 rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[13.5px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
             />
             <button
               type="button"
@@ -191,7 +191,7 @@ export const SignInPage: React.FC = () => {
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
               aria-controls="signin-password"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[var(--text-1)] p-2 rounded-md transition-colors cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-3)] hover:text-[var(--text-1)] p-2 rounded-md transition-colors cursor-pointer"
             >
               <Icon name={showPassword ? 'eye-off' : 'eye'} size={16} />
             </button>
@@ -202,7 +202,7 @@ export const SignInPage: React.FC = () => {
             <p
               role="status"
               aria-live="polite"
-              className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1"
+              className="mt-1.5 text-[11px] text-[var(--semantic-amber-ink)] flex items-center gap-1"
             >
               <Icon name="alert-triangle" size={12} />
               <span>Caps Lock is ON</span>
@@ -218,7 +218,7 @@ export const SignInPage: React.FC = () => {
             checked={rememberMe}
             onChange={(e) => setRememberMe(e.target.checked)}
             disabled={isLoading}
-            className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-[var(--accent)] focus:ring-[var(--accent)] cursor-pointer"
+            className="w-4 h-4 rounded border-[var(--hairline-strong)] text-[var(--accent)] focus:ring-[var(--accent)] cursor-pointer"
           />
           <label htmlFor="remember-me" className="text-[12.5px] text-[var(--text-2)] cursor-pointer">
             Remember this session on this computer (7 days)
@@ -229,7 +229,7 @@ export const SignInPage: React.FC = () => {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full h-11 mt-2 rounded-[12px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] text-white text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-[background-color,transform,opacity] shadow-md active:scale-99 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="w-full h-10 mt-2 rounded-[9px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] text-white text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-[background-color,transform,opacity] active:scale-99 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {isLoading ? (
             <>
@@ -245,7 +245,7 @@ export const SignInPage: React.FC = () => {
         </button>
 
         {/* Switch to Sign Up */}
-        <div className="pt-4 text-center border-t border-slate-200/80 dark:border-slate-800/80">
+        <div className="pt-4 text-center border-t border-[var(--hairline)]">
           <p className="text-[12.5px] text-[var(--text-2)]">
             Don&apos;t have an account?{' '}
             <button

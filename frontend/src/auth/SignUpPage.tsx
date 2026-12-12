@@ -123,12 +123,12 @@ export const SignUpPage: React.FC = () => {
   // Color bar styling based on password strength score
   const getStrengthBarColor = (index: number) => {
     if (index >= passwordCriteria.score) {
-      return 'bg-slate-200 dark:bg-slate-700';
+      return 'bg-[var(--fill)]';
     }
-    if (passwordCriteria.score === 1) return 'bg-red-500';
-    if (passwordCriteria.score === 2) return 'bg-amber-500';
-    if (passwordCriteria.score === 3) return 'bg-blue-500';
-    return 'bg-emerald-500';
+    if (passwordCriteria.score === 1) return 'bg-[var(--semantic-red)]';
+    if (passwordCriteria.score === 2) return 'bg-[var(--semantic-amber)]';
+    if (passwordCriteria.score === 3) return 'bg-[var(--accent)]';
+    return 'bg-[var(--semantic-green)]';
   };
 
   return (
@@ -142,9 +142,9 @@ export const SignUpPage: React.FC = () => {
         {errorMessage && (
           <div
             role="alert"
-            className="p-3.5 rounded-[12px] bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-[12px] flex items-start gap-2.5 animate-in fade-in duration-150"
+            className="p-3.5 rounded-[9px] bg-[var(--semantic-red)]/10 border border-[var(--semantic-red)]/30 text-[var(--semantic-red-ink)] text-[12px] flex items-start gap-2.5 animate-in fade-in duration-150"
           >
-            <Icon name="alert-triangle" size={15} className="shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+            <Icon name="alert-triangle" size={15} className="shrink-0 mt-0.5 text-[var(--semantic-red-ink)]" />
             <span className="flex-1 leading-relaxed font-medium">{errorMessage}</span>
           </div>
         )}
@@ -166,7 +166,7 @@ export const SignUpPage: React.FC = () => {
             onChange={(e) => setName(e.target.value)}
             disabled={isLoading}
             placeholder="Sarah Jenkins, Architect"
-            className="w-full h-11 px-3.5 rounded-[12px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[13.5px] text-[var(--text-1)] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
+            className="w-full h-10 px-3.5 rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[13.5px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
           />
         </div>
 
@@ -187,7 +187,7 @@ export const SignUpPage: React.FC = () => {
             onChange={(e) => setEmail(e.target.value)}
             disabled={isLoading}
             placeholder="architect@buildwise.ai"
-            className="w-full h-11 px-3.5 rounded-[12px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[13.5px] text-[var(--text-1)] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
+            className="w-full h-10 px-3.5 rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[13.5px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
           />
         </div>
 
@@ -211,7 +211,7 @@ export const SignUpPage: React.FC = () => {
               onKeyUp={handleKeyDown}
               disabled={isLoading}
               placeholder="••••••••••••"
-              className="w-full h-11 pl-3.5 pr-11 rounded-[12px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[13.5px] text-[var(--text-1)] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
+              className="w-full h-10 pl-3.5 pr-11 rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[13.5px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
             />
             <button
               type="button"
@@ -219,7 +219,7 @@ export const SignUpPage: React.FC = () => {
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
               aria-controls="signup-password"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[var(--text-1)] p-2 rounded-md transition-colors cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-3)] hover:text-[var(--text-1)] p-2 rounded-md transition-colors cursor-pointer"
             >
               <Icon name={showPassword ? 'eye-off' : 'eye'} size={16} />
             </button>
@@ -230,7 +230,7 @@ export const SignUpPage: React.FC = () => {
             <p
               role="status"
               aria-live="polite"
-              className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1"
+              className="mt-1.5 text-[11px] text-[var(--semantic-amber-ink)] flex items-center gap-1"
             >
               <Icon name="alert-triangle" size={12} />
               <span>Caps Lock is ON</span>
@@ -251,35 +251,35 @@ export const SignUpPage: React.FC = () => {
 
               {/* Requirement Checklist Badges */}
               <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
-                <div className={`flex items-center gap-1.5 ${passwordCriteria.hasMinLength ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+                <div className={`flex items-center gap-1.5 ${passwordCriteria.hasMinLength ? 'text-[var(--semantic-green-ink)]' : 'text-[var(--text-3)]'}`}>
                   {passwordCriteria.hasMinLength ? (
                     <Icon name="check" size={11} strokeWidth={2.4} />
                   ) : (
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 inline-block" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--hairline-strong)] inline-block" />
                   )}
                   <span>8+ characters</span>
                 </div>
-                <div className={`flex items-center gap-1.5 ${passwordCriteria.hasMixedCase ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+                <div className={`flex items-center gap-1.5 ${passwordCriteria.hasMixedCase ? 'text-[var(--semantic-green-ink)]' : 'text-[var(--text-3)]'}`}>
                   {passwordCriteria.hasMixedCase ? (
                     <Icon name="check" size={11} strokeWidth={2.4} />
                   ) : (
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 inline-block" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--hairline-strong)] inline-block" />
                   )}
                   <span>Upper & lowercase</span>
                 </div>
-                <div className={`flex items-center gap-1.5 ${passwordCriteria.hasNumberOrSymbol ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+                <div className={`flex items-center gap-1.5 ${passwordCriteria.hasNumberOrSymbol ? 'text-[var(--semantic-green-ink)]' : 'text-[var(--text-3)]'}`}>
                   {passwordCriteria.hasNumberOrSymbol ? (
                     <Icon name="check" size={11} strokeWidth={2.4} />
                   ) : (
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 inline-block" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--hairline-strong)] inline-block" />
                   )}
                   <span>Number or symbol</span>
                 </div>
-                <div className={`flex items-center gap-1.5 ${passwordCriteria.isMatching ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+                <div className={`flex items-center gap-1.5 ${passwordCriteria.isMatching ? 'text-[var(--semantic-green-ink)]' : 'text-[var(--text-3)]'}`}>
                   {passwordCriteria.isMatching ? (
                     <Icon name="check" size={11} strokeWidth={2.4} />
                   ) : (
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 inline-block" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--hairline-strong)] inline-block" />
                   )}
                   <span>Passwords match</span>
                 </div>
@@ -305,7 +305,7 @@ export const SignUpPage: React.FC = () => {
             onChange={(e) => setConfirmPassword(e.target.value)}
             disabled={isLoading}
             placeholder="••••••••••••"
-            className="w-full h-11 px-3.5 rounded-[12px] bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-[13.5px] text-[var(--text-1)] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
+            className="w-full h-10 px-3.5 rounded-[9px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] text-[13.5px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
           />
         </div>
 
@@ -320,7 +320,7 @@ export const SignUpPage: React.FC = () => {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full h-11 mt-2 rounded-[12px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] text-white text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-[background-color,transform,opacity] shadow-md active:scale-99 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="w-full h-10 mt-2 rounded-[9px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] text-white text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-[background-color,transform,opacity] active:scale-99 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {isLoading ? (
             <>
