@@ -13,7 +13,7 @@ function StatusPill({ status }: { status: AnnotationStatus }) {
   const badge = ANNOTATION_BADGE[status];
   return (
     <span
-      className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold tracking-[0.06em] ${badge.className}`}
+      className={`px-1.5 py-0.5 rounded-[4px] text-[10px] font-semibold tracking-[0.06em] ${badge.className}`}
       title={`Annotation status: ${status}`}
     >
       {badge.label}
@@ -56,7 +56,7 @@ export const SitePreviewHUD: React.FC<SitePreviewHUDProps> = ({
       role="status"
       aria-label="Site preview measurements"
     >
-      <div className="vibrancy-panel rounded-[14px] shadow-lg border border-[var(--panel-border-color)] px-2.5 sm:px-3 py-1.5 sm:py-2 pointer-events-auto w-fit max-w-full min-w-0">
+      <div className="vibrancy-panel rounded-[12px] shadow-md px-2.5 sm:px-3 py-1.5 sm:py-2 pointer-events-auto w-fit max-w-full min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-1)] shrink-0">
             <Icon name="layers" size={13} className="text-[var(--accent-ink)]" />
@@ -65,9 +65,9 @@ export const SitePreviewHUD: React.FC<SitePreviewHUDProps> = ({
 
           {loading && (
             <div className="flex items-center gap-2" aria-live="polite">
-              <span className="h-4 w-16 rounded-full bg-[var(--fill)] animate-pulse" />
-              <span className="h-4 w-20 rounded-full bg-[var(--fill)] animate-pulse" />
-              <span className="h-4 w-14 rounded-full bg-[var(--fill)] animate-pulse" />
+              <span className="h-4 w-16 rounded-[4px] bg-[var(--fill)] animate-pulse" />
+              <span className="h-4 w-20 rounded-[4px] bg-[var(--fill)] animate-pulse" />
+              <span className="h-4 w-14 rounded-[4px] bg-[var(--fill)] animate-pulse" />
             </div>
           )}
 
@@ -83,15 +83,15 @@ export const SitePreviewHUD: React.FC<SitePreviewHUDProps> = ({
 
           {!loading && !error && preview && preview.ok && (
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="px-2 py-0.5 rounded-full bg-[var(--fill)] text-[10.5px] ui-font-tabular text-[var(--text-1)]">
+              <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[10.5px] ui-font-tabular text-[var(--text-1)]">
                 {preview.plot.area_sqm.toFixed(0)} m² plot
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[var(--fill)] text-[10.5px] ui-font-tabular text-[var(--text-1)]">
+              <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[10.5px] ui-font-tabular text-[var(--text-1)]">
                 {preview.footprint.area_sqm.toFixed(0)} m² footprint
               </span>
               {typeof cert.ground_coverage_actual_pct === 'number' && (
                 <span
-                  className="px-2 py-0.5 rounded-full bg-[var(--fill)] text-[10.5px] ui-font-tabular text-[var(--text-1)]"
+                  className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[10.5px] ui-font-tabular text-[var(--text-1)]"
                   title={
                     typeof cert.ground_coverage_limit_pct === 'number'
                       ? `Footprint covers ${cert.ground_coverage_actual_pct.toFixed(1)}% of the plot; the max envelope coverage is ${cert.ground_coverage_limit_pct.toFixed(0)}%`
@@ -105,24 +105,24 @@ export const SitePreviewHUD: React.FC<SitePreviewHUDProps> = ({
                   max envelope coverage
                 </span>
               )}
-              <span className="px-2 py-0.5 rounded-full bg-[var(--fill)] text-[10.5px] ui-font-tabular text-[var(--text-2)]">
+              <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[10.5px] ui-font-tabular text-[var(--text-2)]">
                 SB {String(setbacks.front_m ?? '–')}/{String(setbacks.rear_m ?? '–')}/{String(setbacks.left_m ?? '–')} m
               </span>
               {typeof preview.parking.provided_ecs === 'number' && (
-                <span className="px-2 py-0.5 rounded-full bg-[var(--fill)] text-[10.5px] ui-font-tabular text-[var(--text-1)]">
+                <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[10.5px] ui-font-tabular text-[var(--text-1)]">
                   ECS {preview.parking.provided_ecs}/{preview.parking.required_ecs}
                 </span>
               )}
               {preview.frontage && (
                 <span className="flex items-center gap-1">
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--fill)] text-[10.5px] ui-font-tabular text-[var(--text-1)]">
+                  <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[10.5px] ui-font-tabular text-[var(--text-1)]">
                     Frontage P{preview.frontage.edge_index + 1}
                   </span>
                   <StatusPill status={preview.frontage.status} />
                 </span>
               )}
               {preview.cached && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--fill)] text-[var(--text-3)]" title="Served from the deterministic hash cache">
+                <span className="px-1.5 py-0.5 rounded-[6px] border border-[var(--hairline)] text-[10px] font-mono font-medium bg-[var(--surface-secondary)] text-[var(--text-3)]" title="Served from the deterministic hash cache">
                   CACHED
                 </span>
               )}
@@ -134,7 +134,7 @@ export const SitePreviewHUD: React.FC<SitePreviewHUDProps> = ({
               <button
                 type="button"
                 onClick={onEditBoundary}
-                className="bw-touch-target w-6 h-6 rounded-[6px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center cursor-pointer"
+                className="bw-touch-target w-6 h-6 rounded-[9px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center cursor-pointer"
                 title="Edit boundary on map"
                 aria-label="Edit boundary on map"
               >

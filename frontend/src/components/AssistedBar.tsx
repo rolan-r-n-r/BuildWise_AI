@@ -49,7 +49,7 @@ export const AssistedBar: React.FC<AssistedBarProps> = ({
               beside it, which read as unfinished chrome on a phone. */}
           <span
             aria-hidden="true"
-            className="w-7 h-7 rounded-[9px] bg-[var(--accent-tint)] text-[var(--accent-ink)] flex items-center justify-center shrink-0"
+            className="w-7 h-7 rounded-[6px] bg-[var(--accent-tint)] text-[var(--accent-ink)] flex items-center justify-center shrink-0"
           >
             <Icon name="info" size={14} />
           </span>
@@ -65,7 +65,7 @@ export const AssistedBar: React.FC<AssistedBarProps> = ({
             type="button"
             data-testid="assisted-continue"
             onClick={onContinue}
-            className="bw-touch-target relative shrink-0 h-9 px-3 rounded-[10px] bg-[var(--fill)] text-[12.5px] font-semibold text-[var(--text-1)] hover:bg-[var(--fill-hover)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-transform cursor-pointer select-none"
+            className="bw-touch-target relative shrink-0 h-9 px-3 rounded-[9px] bg-[var(--fill)] text-[12.5px] font-semibold text-[var(--text-1)] hover:bg-[var(--fill-hover)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-transform cursor-pointer select-none"
           >
             Continue
           </button>
@@ -77,7 +77,7 @@ export const AssistedBar: React.FC<AssistedBarProps> = ({
         aria-label="Copy site link"
         title="Copy a shareable link to this site"
         onClick={onCopyLink}
-        className="bw-touch-target relative pointer-events-auto shrink-0 h-10 w-10 rounded-full vibrancy-pill border border-[var(--panel-border-color)] shadow-lg text-[var(--text-1)] flex items-center justify-center hover:bg-[var(--fill)] active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-transform cursor-pointer select-none"
+        className="bw-touch-target relative pointer-events-auto shrink-0 h-10 w-10 rounded-[12px] vibrancy-pill border border-[var(--panel-border-color)] shadow-lg text-[var(--text-1)] flex items-center justify-center hover:bg-[var(--fill)] active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-transform cursor-pointer select-none"
       >
         <Icon name="copy" size={16} aria-hidden="true" />
       </button>

@@ -36,7 +36,7 @@ export const ConfirmResetDialog: React.FC<ConfirmResetDialogProps> = ({
           type="button"
           data-testid="reset-cancel"
           onClick={onCancel}
-          className="h-9 px-3.5 rounded-[10px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[12.5px] font-medium text-[var(--text-1)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="h-9 px-3.5 rounded-[9px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[12.5px] font-medium text-[var(--text-1)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         >
           Keep session
         </button>
@@ -44,7 +44,7 @@ export const ConfirmResetDialog: React.FC<ConfirmResetDialogProps> = ({
           type="button"
           data-testid="reset-confirm"
           onClick={onConfirm}
-          className="h-9 px-3.5 rounded-[10px] bg-[var(--semantic-red)] hover:brightness-95 text-[12.5px] font-semibold text-white transition-[filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--semantic-red)]/40"
+          className="h-9 px-3.5 rounded-[9px] bg-[var(--semantic-red)] hover:brightness-95 text-[12.5px] font-semibold text-white transition-[filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--semantic-red)]/40"
         >
           Reset session
         </button>

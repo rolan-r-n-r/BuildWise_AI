@@ -100,9 +100,9 @@ export const CaptureHUD: React.FC<CaptureHUDProps> = ({
       data-testid="capture-hud"
       role="status"
       aria-live="polite"
-      className="absolute top-[168px] left-2 sm:left-3 lg:top-[186px] lg:left-[364px] z-[990] pointer-events-none animate-fade-in"
+      className="absolute top-[154px] left-2 sm:left-3 lg:top-[174px] lg:left-[364px] z-[990] pointer-events-none animate-fade-in"
     >
-      <div className="vibrancy-panel rounded-[14px] px-3 py-2.5 shadow-lg w-[232px] select-none">
+      <div className="vibrancy-panel rounded-[12px] px-3 py-2.5 shadow-md w-[232px] select-none">
         <div className="flex items-center gap-1.5 pb-1.5 mb-1.5 border-b border-[var(--hairline)]">
           <Icon name="crosshair" size={12} className="text-[var(--accent-ink)] shrink-0" />
           <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)]">
@@ -185,7 +185,7 @@ export const CaptureHUD: React.FC<CaptureHUDProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-[12px] font-semibold text-[var(--text-1)] flex items-center gap-1.5">
-                  <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-white text-[9px] font-bold flex items-center justify-center shrink-0">
+                  <span className="w-4 h-4 rounded-[4px] bg-[var(--accent)] text-white text-[9px] font-bold flex items-center justify-center shrink-0">
                     {order.indexOf(activeStep) + 1}
                   </span>
                   {COACH_STEPS.find((s) => s.id === activeStep)?.title}
@@ -220,7 +220,7 @@ export const CaptureHUD: React.FC<CaptureHUDProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-[12px] font-semibold text-[var(--text-1)] flex items-center gap-1.5">
-                  <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-white text-[9px] font-bold flex items-center justify-center shrink-0">2</span>
+                  <span className="w-4 h-4 rounded-[4px] bg-[var(--accent)] text-white text-[9px] font-bold flex items-center justify-center shrink-0">2</span>
                   {COACH_STEPS[1].title}
                 </div>
                 <p className="mt-1 text-[11px] leading-[1.45] text-[var(--text-2)]">{COACH_STEPS[1].body}</p>
@@ -244,7 +244,7 @@ export const CaptureHUD: React.FC<CaptureHUDProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-[12px] font-semibold text-[var(--text-1)] flex items-center gap-1.5">
-                  <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-white text-[9px] font-bold flex items-center justify-center shrink-0">3</span>
+                  <span className="w-4 h-4 rounded-[4px] bg-[var(--accent)] text-white text-[9px] font-bold flex items-center justify-center shrink-0">3</span>
                   {COACH_STEPS[2].title}
                 </div>
                 <p className="mt-1 text-[11px] leading-[1.45] text-[var(--text-2)]">{COACH_STEPS[2].body}</p>

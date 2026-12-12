@@ -23,7 +23,7 @@ export const TelemetryStrip: React.FC<TelemetryStripProps> = ({
   return (
     <div
       role="status"
-      className="vibrancy-panel rounded-[12px] border border-[var(--panel-border-color)] text-[var(--semantic-amber-ink)] px-3.5 py-2 text-[12px] flex items-center justify-between gap-3 shrink-0 z-[1000]"
+      className="vibrancy-panel rounded-[12px] border border-[var(--panel-border-color)] shadow-md text-[var(--semantic-amber-ink)] px-3.5 py-2 text-[12px] flex items-center justify-between gap-3 shrink-0 z-[1000]"
     >
       <div className="flex items-center gap-2 min-w-0 flex-1">
         <Icon name="alert-triangle" size={14} className="text-[var(--semantic-amber-ink)] shrink-0" />
@@ -140,7 +140,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
   return (
     <div
       role="alert"
-      className="bg-[var(--fill)] border border-[var(--hairline)] text-[var(--text-1)] p-3 rounded-[12px] text-[12px] flex items-start justify-between gap-3 shadow-sm"
+      className="bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[var(--text-1)] p-3 rounded-[12px] text-[12px] flex items-start justify-between gap-3 shadow-sm"
     >
       <div className="flex items-start gap-2.5 flex-1 min-w-0">
         <Icon name="shield-alert" size={15} className="text-[var(--semantic-red-ink)] mt-0.5 shrink-0" />
@@ -171,7 +171,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
                   type="button"
                   onClick={handleWakeUp}
                   disabled={waking}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-semibold transition-transform active:scale-95 disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[9px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-medium transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   {waking ? (
                     <>
@@ -189,7 +189,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
                   <button
                     type="button"
                     onClick={onRetry}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--surface-overlay)] border border-[var(--panel-border-color)] text-[var(--text-1)] text-[11px] font-medium transition-colors hover:bg-[var(--fill-hover)] active:scale-95 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[9px] bg-[var(--card-bg-subtle)] border border-[var(--hairline)] text-[var(--text-1)] text-[11px] font-medium transition-colors hover:bg-[var(--fill-hover)] cursor-pointer"
                   >
                     <Icon name="refresh" size={11} />
                     <span>Retry</span>

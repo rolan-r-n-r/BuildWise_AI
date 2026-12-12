@@ -130,7 +130,7 @@ export const PresetMenu: React.FC<PresetMenuProps> = ({ open, onClose, widthM, d
             onClose();
           }}
           title={`${p.name} — ${widthM} x ${depthM} m${rotationDeg ? ` at ${rotationDeg} deg` : ''}`}
-          className="w-full flex items-center gap-2.5 rounded-[10px] px-2 py-1.5 text-left hover:bg-[var(--fill)] active:bg-[var(--fill-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
+          className="w-full flex items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left hover:bg-[var(--fill)] active:bg-[var(--fill-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
         >
           <Thumb id={p.id} />
           <span className="min-w-0">

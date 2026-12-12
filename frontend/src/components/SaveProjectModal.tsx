@@ -178,12 +178,12 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
         aria-modal="true"
         aria-label="Save Project Feasibility Study"
         style={{ backgroundColor: 'var(--card-bg-subtle)' }}
-        className="relative z-10 w-full max-w-md bg-[var(--card-bg-subtle)] text-[var(--text-1)] rounded-2xl border border-[var(--panel-border-color)] bw-glass-dialog shadow-2xl p-5 sm:p-6 space-y-4 select-text"
+        className="relative z-10 w-full max-w-md vibrancy-panel text-[var(--text-1)] rounded-[16px] border border-[var(--panel-border-color)] shadow-2xl p-5 sm:p-6 space-y-4 select-text"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-3">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[var(--fill)] flex items-center justify-center text-[var(--accent)]">
+            <div className="w-8 h-8 rounded-[9px] border border-[var(--accent)]/20 bg-[var(--accent-tint)] flex items-center justify-center text-[var(--accent-ink)]">
               <Icon name="bookmark" size={16} />
             </div>
             <div>
@@ -200,16 +200,16 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-[var(--text-3)] hover:text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors cursor-pointer"
+            className="p-1.5 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[var(--text-3)] hover:text-[var(--text-1)] hover:bg-[var(--fill-hover)] transition-colors cursor-pointer"
             aria-label="Close save dialog"
           >
-            <Icon name="x" size={16} />
+            <Icon name="x" size={15} />
           </button>
         </div>
 
         {/* Existing project badge notice */}
         {session.activeProjectId ? (
-          <div className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--fill)] border border-[var(--hairline)] text-[11px]">
+          <div className="flex items-center justify-between p-2.5 rounded-[12px] bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[11px]">
             <span className="text-[var(--text-2)] truncate">
               {hasExistingStudy ? (
                 <>
@@ -219,7 +219,7 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
                 <>Saving as a new copy</>
               )}
             </span>
-            <label className="flex items-center gap-1.5 cursor-pointer select-none shrink-0 font-medium text-[var(--accent)] hover:underline ml-2">
+            <label className="flex items-center gap-1.5 cursor-pointer select-none shrink-0 font-medium text-[var(--accent-ink)] hover:underline ml-2">
               <input
                 type="checkbox"
                 data-testid="save-as-copy-checkbox"
@@ -233,13 +233,13 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
         ) : null}
 
         {/* Study Context Summary */}
-        <div className="bg-[var(--fill)] rounded-xl p-3 text-[12px] space-y-1.5 border border-[var(--hairline)]">
+        <div className="bg-[var(--surface-secondary)] rounded-[12px] p-3 text-[12px] space-y-1.5 border border-[var(--hairline)]">
           <div className="flex items-center justify-between text-[var(--text-2)]">
             <span className="font-medium text-[var(--text-1)] truncate max-w-[240px]">
               {formattedAddress || `${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E`}
             </span>
             {compositeScore !== undefined && compositeScore !== null ? (
-              <span className="font-semibold px-2 py-0.5 rounded-full text-[10px] tabular-nums bg-[var(--accent-tint)] text-[var(--accent)]">
+              <span className="font-semibold px-2 py-0.5 rounded-[6px] text-[10px] tabular-nums bg-[var(--accent-tint)] text-[var(--accent-ink)]">
                 Score: {compositeScore}/100
               </span>
             ) : null}
@@ -272,7 +272,7 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
                 setErrorMessage(null);
               }}
               placeholder="e.g. Whitefield Villa Feasibility"
-              className="w-full px-3 py-2 text-[13px] bg-[var(--fill)] border border-[var(--hairline)] rounded-xl text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
+              className="w-full px-3 py-2 text-[13px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] rounded-[9px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors"
             />
           </div>
 
@@ -286,7 +286,7 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g. Client requested Vastu-compliant master bedroom in SW corner"
-              className="w-full px-3 py-2 text-[12px] bg-[var(--fill)] border border-[var(--hairline)] rounded-xl text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors resize-none"
+              className="w-full px-3 py-2 text-[12px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] rounded-[9px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] transition-colors resize-none"
             />
           </div>
 
@@ -302,9 +302,9 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
 
           {/* Conflict or Error Notification */}
           {errorMessage ? (
-            <div className="p-3 rounded-xl bg-[var(--semantic-red)]/10 text-[var(--semantic-red-ink)] text-[12px] space-y-2 border border-[var(--semantic-red)]/20">
+            <div className="p-3 rounded-[9px] bg-[var(--semantic-red)]/10 text-[var(--semantic-red-ink)] text-[12px] space-y-2 border border-[var(--semantic-red)]/25">
               <div className="flex items-start gap-2">
-                <Icon name="alert-triangle" size={14} className="shrink-0 mt-0.5 text-[var(--semantic-red)]" />
+                <Icon name="alert-triangle" size={14} className="shrink-0 mt-0.5 text-[var(--semantic-red-ink)]" />
                 <span className="leading-snug">{errorMessage}</span>
               </div>
               {conflictExistingId ? (
@@ -314,7 +314,7 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
                     data-testid="overwrite-study-btn"
                     onClick={() => executeSave(conflictExistingId)}
                     disabled={isSubmitting}
-                    className="px-3 py-1 rounded-lg text-[11px] font-semibold bg-[var(--accent)] text-white hover:brightness-105 transition-[filter] cursor-pointer"
+                    className="px-3 py-1 rounded-[9px] text-[11px] font-semibold bg-[var(--accent)] text-white hover:brightness-105 transition-[filter] cursor-pointer"
                   >
                     Overwrite Existing Study
                   </button>
@@ -329,14 +329,14 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-3.5 py-1.5 rounded-xl text-[12px] font-medium text-[var(--text-2)] hover:bg-[var(--fill)] transition-colors cursor-pointer"
+              className="px-3.5 h-8 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[12px] font-medium text-[var(--text-2)] hover:bg-[var(--fill-hover)] transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-1.5 rounded-xl text-[12px] font-semibold bg-[var(--accent)] text-white hover:brightness-105 active:brightness-95 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-4 h-8 rounded-[9px] text-[12px] font-semibold bg-[var(--accent)] text-white hover:brightness-105 active:brightness-95 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>

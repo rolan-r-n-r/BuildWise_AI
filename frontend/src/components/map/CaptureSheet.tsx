@@ -1521,7 +1521,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
               <span className="opacity-90 text-[10px]">({vertices.length} vertices)</span>
             </div>
           ) : liveEdgeInfo ? (
-            <div className="vibrancy-pill px-2.5 py-1 rounded-[8px] shadow-lg border border-[var(--panel-border-color)] bg-[var(--surface-overlay)] text-[var(--text-1)] text-[11px] font-medium flex items-center gap-2 backdrop-blur-md">
+            <div className="vibrancy-pill px-2.5 py-1 rounded-[9px] shadow-lg border border-[var(--panel-border-color)] bg-[var(--surface-overlay)] text-[var(--text-1)] text-[11px] font-medium flex items-center gap-2 backdrop-blur-md">
               <span className="font-semibold ui-font-tabular text-[var(--accent-ink)]">
                 {liveEdgeInfo.len.toFixed(2)} m
               </span>
@@ -1557,7 +1557,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
         >
           <span
             data-testid="frontage-hover-badge"
-            className="inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ui-font-tabular border border-[var(--accent)] bg-[var(--accent)] text-white shadow-sm"
+            className="inline-block whitespace-nowrap rounded-[6px] px-2 py-0.5 text-[10px] font-semibold ui-font-tabular border border-[var(--accent)] bg-[var(--accent)] text-white shadow-sm"
           >
             {edgeRows[hoveredEdge].label}
           </span>
@@ -1566,7 +1566,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
 
       {/* Stepped capture panel */}
       <div
-        className="absolute bottom-12 sm:bottom-14 left-2 sm:left-3 lg:left-[364px] z-[1000] pointer-events-auto w-[320px] max-w-[calc(100vw-16px)] vibrancy-panel rounded-[16px] shadow-2xl border border-[var(--panel-border-color)] pb-[var(--safe-area-bottom)]"
+        className="absolute bottom-12 sm:bottom-14 left-2 sm:left-3 lg:left-[364px] z-[1000] pointer-events-auto w-[320px] max-w-[calc(100vw-16px)] vibrancy-panel rounded-[16px] shadow-xl pb-[var(--safe-area-bottom)]"
         data-testid="capture-sheet"
       >
         {/* Step rail */}
@@ -1576,7 +1576,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
               <button
                 type="button"
                 onClick={() => i <= stepIndex && onStepChange(s)}
-                className={`bw-touch-target w-6 h-6 rounded-full text-[11px] font-semibold flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                className={`bw-touch-target w-6 h-6 rounded-[6px] text-[11px] font-mono font-semibold flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                   i === stepIndex
                     ? 'bg-[var(--accent)] text-white'
                     : i < stepIndex
@@ -1625,7 +1625,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                 <button
                   type="button"
                   onClick={onCancel}
-                  className="text-[12px] font-medium px-3 py-1.5 min-h-[34px] rounded-[8px] text-[var(--text-2)] hover:text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors active:scale-95 cursor-pointer"
+                  className="text-[12px] font-medium px-3 py-1.5 min-h-[34px] rounded-[9px] text-[var(--text-2)] hover:text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors active:scale-95 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1634,7 +1634,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                   onClick={() => onStepChange('trace')}
                   disabled={!pin}
                   title={pin ? undefined : 'Place the pin on the map first'}
-                  className="text-[12px] font-semibold px-3.5 py-1.5 min-h-[34px] rounded-[8px] bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:hover:bg-[var(--accent)] active:scale-95 transition-colors shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:brightness-100 disabled:active:scale-100"
+                  className="text-[12px] font-medium px-3.5 py-1.5 min-h-[34px] rounded-[9px] bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:hover:bg-[var(--accent)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Trace boundary
                 </button>
@@ -1647,7 +1647,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
             <>
               <div className="flex items-center justify-between">
                 <div className="text-[13px] font-semibold text-[var(--text-1)]">Trace the boundary</div>
-                <div className="flex items-center rounded-[8px] bg-[var(--fill)] p-[2px]" title="Press Tab to cycle snap mode (Free / Ortho / Parallel)">
+                <div className="flex items-center rounded-[10px] bg-[var(--fill)] p-[2px]" title="Press Tab to cycle snap mode (Free / Ortho / Parallel)">
                   {(['FREE', 'ORTHOGONAL', 'PARALLEL'] as SnapMode[]).map((m) => (
                     <button
                       key={m}
@@ -1655,7 +1655,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                       onClick={() => setSnapMode(m)}
                       title={m === 'ORTHOGONAL' ? 'Orthogonal snapping' : `${m.charAt(0)}${m.slice(1).toLowerCase()} snapping`}
                       data-testid={`snap-${m.toLowerCase()}`}
-                      className={`px-1.5 py-0.5 rounded-[6px] text-[10px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                      className={`px-1.5 py-0.5 rounded-[8px] text-[10px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                         snapMode === m ? 'bg-[var(--segmented-active-bg)] text-[var(--segmented-active-label)] shadow-sm' : 'text-[var(--text-2)]'
                       }`}
                     >
@@ -1724,7 +1724,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                       value={rectWInput}
                       onChange={(e) => setRectWInput(e.target.value)}
                       onBlur={() => setRectWInput(String(clampDim(rectWInput, 6, 60, 12)))}
-                      className="w-16 h-7 rounded-[6px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]"
+                      className="w-16 h-7 rounded-[9px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]"
                     />
                   </div>
                   <div className="flex flex-col gap-0.5">
@@ -1741,7 +1741,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                       value={rectDInput}
                       onChange={(e) => setRectDInput(e.target.value)}
                       onBlur={() => setRectDInput(String(clampDim(rectDInput, 6, 60, 18)))}
-                      className="w-16 h-7 rounded-[6px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]"
+                      className="w-16 h-7 rounded-[9px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]"
                     />
                   </div>
                   <div className="flex flex-col gap-0.5">
@@ -1758,7 +1758,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                       value={rectRotInput}
                       onChange={(e) => setRectRotInput(e.target.value)}
                       onBlur={() => setRectRotInput(String(clampDim(rectRotInput, 0, 359, 0)))}
-                      className="w-16 h-7 rounded-[6px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]"
+                      className="w-16 h-7 rounded-[9px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]"
                     />
                   </div>
                 </div>
@@ -1780,10 +1780,10 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                   value={importText}
                   onChange={(e) => setImportText(e.target.value)}
                   placeholder='{"type":"Polygon",...} or <kml>...'
-                  className="mt-1.5 w-full text-[11px] font-mono p-2 rounded-[6px] bg-[var(--fill)] border border-[var(--hairline)] text-[var(--text-1)] outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  className="mt-1.5 w-full text-[11px] font-mono p-2 rounded-[9px] bg-[var(--fill)] border border-[var(--hairline)] text-[var(--text-1)] outline-none focus:ring-1 focus:ring-[var(--accent)]"
                 />
                 {importError && <div className="text-[11px] text-[var(--semantic-red-ink)] mt-1">{importError}</div>}
-                <button type="button" onClick={handleImport} title="Import the pasted GeoJSON or KML boundary" className="mt-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-[6px] bg-[var(--accent-tint)] text-[var(--accent-ink)] inline-flex items-center gap-1.5">
+                <button type="button" onClick={handleImport} title="Import the pasted GeoJSON or KML boundary" className="mt-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-[9px] bg-[var(--accent-tint)] text-[var(--accent-ink)] inline-flex items-center gap-1.5">
                   <Icon name="upload" size={12} />
                   Import
                 </button>
@@ -1796,7 +1796,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                     onClick={undoVertex}
                     disabled={vertices.length === 0}
                     title="Undo last placed vertex (Backspace / Delete / Ctrl+Z)"
-                    className="text-[11px] font-medium px-2.5 py-1 min-h-[32px] rounded-[6px] bg-[var(--fill)] text-[var(--text-1)] hover:bg-[var(--fill-hover)] disabled:opacity-40 active:scale-95 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5"
+                    className="text-[11px] font-medium px-2.5 py-1 min-h-[32px] rounded-[9px] bg-[var(--fill)] text-[var(--text-1)] hover:bg-[var(--fill-hover)] disabled:opacity-40 active:scale-95 transition-colors cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5"
                   >
                     <Icon name="undo2" size={12} className="shrink-0" />
                     <span>Undo</span>
@@ -1805,7 +1805,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                     type="button"
                     onClick={resetTrace}
                     title="Clear the boundary and start over"
-                    className="text-[11px] font-medium px-2.5 py-1 min-h-[32px] rounded-[6px] bg-[var(--fill)] text-[var(--text-1)] hover:bg-[var(--fill-hover)] active:scale-95 transition-colors cursor-pointer whitespace-nowrap"
+                    className="text-[11px] font-medium px-2.5 py-1 min-h-[32px] rounded-[9px] bg-[var(--fill)] text-[var(--text-1)] hover:bg-[var(--fill-hover)] active:scale-95 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     Clear
                   </button>
@@ -1815,7 +1815,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                   onClick={finishTrace}
                   disabled={!canClose}
                   title={canClose ? "Close the boundary (Enter)" : "Add at least 3 vertices to close the boundary"}
-                  className="shrink-0 h-8 min-h-[32px] px-3.5 rounded-[8px] bg-[var(--accent)] text-white text-[12px] font-semibold whitespace-nowrap hover:bg-[var(--accent-hover)] disabled:hover:bg-[var(--accent)] active:scale-95 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-sm cursor-pointer flex items-center gap-1.5"
+                  className="shrink-0 h-8 min-h-[32px] px-3.5 rounded-[9px] bg-[var(--accent)] text-white text-[12px] font-medium whitespace-nowrap hover:bg-[var(--accent-hover)] disabled:hover:bg-[var(--accent)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1.5"
                 >
                   <Icon name="check" size={13} className="shrink-0" />
                   <span>Close shape</span>
@@ -1858,7 +1858,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                         aria-label={`Edge ${row.index + 1}: ${row.label.split(' · ').slice(1).join(', ')}`}
                         aria-pressed={role === 'PICKED'}
                         onClick={() => pickEdge(row.index)}
-                        className={`w-full flex items-center justify-between gap-2 rounded-[8px] px-2 py-1 text-[11px] ui-font-tabular text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                        className={`w-full flex items-center justify-between gap-2 rounded-[9px] px-2 py-1 text-[11px] ui-font-tabular text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                           isHovered
                             ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)]'
                             : 'bg-[var(--fill)] text-[var(--text-2)] hover:bg-[var(--fill-hover)]'
@@ -1872,7 +1872,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                         </span>
                         {role && (
                           <span
-                            className={`px-1.5 py-0.5 rounded-full text-[9px] font-semibold tracking-[0.06em] ${
+                            className={`px-1.5 py-0.5 rounded-[4px] text-[9px] font-semibold tracking-[0.06em] ${
                               role === 'PICKED'
                                 ? 'bg-[var(--semantic-green)]/15 text-[var(--semantic-green-ink)]'
                                 : 'bg-[var(--semantic-amber)]/15 text-[var(--semantic-amber-ink)]'
@@ -1926,7 +1926,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                     </div>
                     {fromSuggestion ? (
                       <div className="flex items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold tracking-[0.06em] bg-[var(--semantic-amber)]/15 text-[var(--semantic-amber-ink)]">ASSUMED</span>
+                        <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-semibold tracking-[0.06em] bg-[var(--semantic-amber)]/15 text-[var(--semantic-amber-ink)]">ASSUMED</span>
                         <span className="text-[11px] text-[var(--text-2)]">Suggested from OSM road bearing</span>
                         <button
                           type="button"
@@ -1934,14 +1934,14 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                             setFrontageEdge(suggestion!.edgeIndex);
                             setFrontageConfirmed(true);
                           }}
-                          className="text-[11px] font-semibold px-2 py-0.5 rounded-[6px] bg-[var(--accent-tint)] text-[var(--accent-ink)]"
+                          className="text-[11px] font-semibold px-2 py-0.5 rounded-[5px] bg-[var(--accent-tint)] text-[var(--accent-ink)]"
                         >
                           Accept
                         </button>
                       </div>
                     ) : frontageConfirmed && frontageEdge !== null ? (
                       <div className="flex items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold tracking-[0.06em] bg-[var(--semantic-green)]/15 text-[var(--semantic-green-ink)]">VERIFIED</span>
+                        <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-semibold tracking-[0.06em] bg-[var(--semantic-green)]/15 text-[var(--semantic-green-ink)]">VERIFIED</span>
                         <span className="text-[11px] text-[var(--text-2)]">Confirmed by you on the map</span>
                       </div>
                     ) : null}
@@ -1961,7 +1961,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                 <button
                   type="button"
                   onClick={() => onStepChange('trace')}
-                  className="text-[11px] font-medium px-2.5 py-1 min-h-[32px] rounded-[6px] bg-[var(--fill)] text-[var(--text-1)] hover:bg-[var(--fill-hover)] active:scale-95 transition-colors cursor-pointer"
+                  className="text-[11px] font-medium px-2.5 py-1 min-h-[32px] rounded-[9px] bg-[var(--fill)] text-[var(--text-1)] hover:bg-[var(--fill-hover)] active:scale-95 transition-colors cursor-pointer"
                 >
                   Back
                 </button>
@@ -1974,7 +1974,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                       ? 'Select a road frontage edge above to proceed to Review'
                       : undefined
                   }
-                  className="text-[12px] font-semibold px-3.5 py-1.5 min-h-[32px] rounded-[8px] bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:hover:bg-[var(--accent)] active:scale-95 transition-colors disabled:opacity-40 shadow-sm cursor-pointer disabled:cursor-not-allowed"
+                  className="text-[12px] font-medium px-3.5 py-1.5 min-h-[32px] rounded-[9px] bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:hover:bg-[var(--accent)] transition-colors disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                 >
                   Review
                 </button>
@@ -1987,10 +1987,10 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
             <>
               <div className="text-[13px] font-semibold text-[var(--text-1)]">Review boundary</div>
               <div className="flex flex-wrap gap-1.5">
-                <span className="px-2 py-0.5 rounded-full bg-[var(--fill)] text-[11px] ui-font-tabular text-[var(--text-1)]">{live.areaSqm.toFixed(1)} m²</span>
-                <span className="px-2 py-0.5 rounded-full bg-[var(--fill)] text-[11px] ui-font-tabular text-[var(--text-1)]">{live.perimeterM.toFixed(1)} m</span>
-                <span className="px-2 py-0.5 rounded-full bg-[var(--fill)] text-[11px] ui-font-tabular text-[var(--text-1)]">{live.vertexCount} vertices</span>
-                <span className="px-2 py-0.5 rounded-full bg-[var(--accent-tint)] text-[11px] text-[var(--accent-ink)]">{String(live.shapeType).replace('_', '-')}</span>
+                <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[11px] ui-font-tabular text-[var(--text-1)]">{live.areaSqm.toFixed(1)} m²</span>
+                <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[11px] ui-font-tabular text-[var(--text-1)]">{live.perimeterM.toFixed(1)} m</span>
+                <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[11px] ui-font-tabular text-[var(--text-1)]">{live.vertexCount} vertices</span>
+                <span className="px-2 py-0.5 rounded-[6px] bg-[var(--accent-tint)] text-[11px] text-[var(--accent-ink)]">{String(live.shapeType).replace('_', '-')}</span>
               </div>
               {activeFrontage !== null && (
                 <div className="text-[11px] text-[var(--text-2)] ui-font-tabular">
@@ -2002,7 +2002,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                 <button
                   type="button"
                   onClick={() => onStepChange('frontage')}
-                  className="text-[11px] font-medium px-2.5 py-1 min-h-[32px] rounded-[6px] bg-[var(--fill)] text-[var(--text-1)] hover:bg-[var(--fill-hover)] active:scale-95 transition-colors cursor-pointer"
+                  className="text-[11px] font-medium px-2.5 py-1 min-h-[32px] rounded-[9px] bg-[var(--fill)] text-[var(--text-1)] hover:bg-[var(--fill-hover)] transition-colors cursor-pointer"
                 >
                   Back
                 </button>
@@ -2010,7 +2010,7 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                   type="button"
                   onClick={commit}
                   disabled={!canCommit}
-                  className="text-[12px] font-semibold px-3.5 py-1.5 min-h-[34px] rounded-[8px] bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:hover:bg-[var(--accent)] active:scale-95 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-sm cursor-pointer"
+                  className="text-[12px] font-medium px-3.5 py-1.5 min-h-[34px] rounded-[9px] bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:hover:bg-[var(--accent)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
                   Use this boundary
                 </button>

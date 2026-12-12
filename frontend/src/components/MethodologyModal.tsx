@@ -25,12 +25,12 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[2000] flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-md animate-fade-in select-none">
-      <div className="vibrancy-panel rounded-[20px] border border-[var(--panel-border-color)] shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden select-text">
+    <div className="fixed inset-0 z-[2000] flex items-center justify-center p-3 sm:p-4 bg-black/45 backdrop-blur-md animate-fade-in select-none">
+      <div className="vibrancy-panel rounded-[16px] border border-[var(--panel-border-color)] shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden select-text">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-4 sm:px-5 py-3 sm:py-3.5 border-b border-[var(--hairline)] gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-ink)] flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 rounded-[9px] bg-[var(--accent-tint)] border border-[var(--accent)]/20 text-[var(--accent-ink)] flex items-center justify-center shrink-0">
               <Icon name="info" size={15} />
             </div>
             <h3 className="text-[14px] sm:text-[15px] font-semibold text-[var(--text-1)] tracking-tight truncate">
@@ -40,7 +40,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-[10px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             aria-label="Close modal"
           >
             <Icon name="x" size={15} />
@@ -59,7 +59,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
             </p>
             <div
               id="mcda-formula"
-              className="p-3 bg-[var(--fill)] rounded-[10px] font-mono text-[11px] text-[var(--text-1)] overflow-x-auto scrollbar-apple"
+              className="p-3 bg-[var(--surface-secondary)] border border-[var(--hairline)] rounded-[12px] font-mono text-[11px] text-[var(--text-1)] overflow-x-auto scrollbar-apple"
             >
               Suitability =<wbr /> 0.25*<wbr />(<wbr />Slope)<wbr /> +<wbr /> 0.20*<wbr />(<wbr />FloodRisk)<wbr /> +<wbr /> 0.20*<wbr />(<wbr />RoadAccess)<wbr /> +<wbr /> 0.15*<wbr />(<wbr />EnvComfort)<wbr /> +<wbr /> 0.20*<wbr />(<wbr />Facilities)
             </div>
@@ -99,7 +99,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
             <p>
               Land circle rates are determined via spatial coordinate matching (haversine distance radius check first, reverse-geocoded locality second). A locality multiplier is applied based on four physical parameters:
             </p>
-            <div className="p-3 bg-[var(--fill)] rounded-[10px] font-mono text-[11px] text-[var(--text-1)]">
+            <div className="p-3 bg-[var(--fill)] rounded-[12px] font-mono text-[11px] text-[var(--text-1)]">
               Multiplier = RoadWidth (0.90-1.15) &times; Zoning (1.00-1.10) &times; Frontage (0.95-1.05) &times; Corner (0.95-1.05)
             </div>
             <p className="text-[11px] text-[var(--text-2)]">
@@ -131,15 +131,15 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
               Cost calculations are derived from Indian Central Public Works Department (CPWD) Plinth Area Rates (PAR):
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-[11px] text-center my-1.5">
-              <div className="p-2.5 bg-[var(--fill)] rounded-[10px]">
+              <div className="p-2.5 bg-[var(--fill)] rounded-[12px]">
                 <div className="text-[var(--text-3)] text-[10px]">Basic</div>
                 <div className="font-bold text-[var(--text-1)] mt-0.5">INR 1,500 /sq ft</div>
               </div>
-              <div className="p-2.5 bg-[var(--fill)] rounded-[10px]">
+              <div className="p-2.5 bg-[var(--fill)] rounded-[12px]">
                 <div className="text-[var(--text-3)] text-[10px]">Standard</div>
                 <div className="font-bold text-[var(--text-1)] mt-0.5">INR 2,200 /sq ft</div>
               </div>
-              <div className="p-2.5 bg-[var(--fill)] rounded-[10px]">
+              <div className="p-2.5 bg-[var(--fill)] rounded-[12px]">
                 <div className="text-[var(--text-3)] text-[10px]">Premium</div>
                 <div className="font-bold text-[var(--text-1)] mt-0.5">INR 3,500 /sq ft</div>
               </div>
@@ -167,7 +167,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
             <p className="text-[11px] text-[var(--text-2)]">
               The ecological vision module queries the keyless Copernicus Sentinel-2 L2A archive via the Element84 Earth Search STAC API, fetching cloud-screened multispectral Cloud-Optimized GeoTIFFs (COGs) across a 240m &times; 240m site window at 10m spatial resolution.
             </p>
-            <div className="p-3 bg-[var(--fill)] rounded-[10px] font-mono text-[11px] text-[var(--text-1)] space-y-1 overflow-x-auto scrollbar-apple">
+            <div className="p-3 bg-[var(--fill)] rounded-[12px] font-mono text-[11px] text-[var(--text-1)] space-y-1 overflow-x-auto scrollbar-apple">
               <div>NDVI = (B08 - B04) / (B08 + B04) &rarr; Canopy Mask if NDVI &gt; 0.40</div>
               <div>NDWI = (B03 - B08) / (B03 + B08) &rarr; Water Mask if NDWI &gt; 0.05</div>
               <div>NDBI = (B11 - B08) / (B11 + B08) &rarr; Built-up Mask if NDBI &gt; 0.00</div>
@@ -189,7 +189,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
             <p className="text-[11px] text-[var(--text-2)]">
               Shortcuts are active whenever no text field has focus:
             </p>
-            <div className="divide-y divide-[var(--hairline)] rounded-[10px] bg-[var(--fill)] overflow-hidden text-[11px]">
+            <div className="divide-y divide-[var(--hairline)] rounded-[12px] bg-[var(--fill)] overflow-hidden text-[11px]">
               <div className="flex items-center gap-2.5 px-3 py-2"><Kbd>T</Kbd><span className="text-[var(--text-2)]">Toggle light / dark theme</span></div>
               <div className="flex items-center gap-2.5 px-3 py-2"><Kbd>M</Kbd><span className="text-[var(--text-2)]">Open map details (standard / satellite / terrain)</span></div>
               <div className="flex items-center gap-2.5 px-3 py-2"><Kbd>R</Kbd><span className="text-[var(--text-2)]">Reset the site analysis</span></div>
@@ -203,7 +203,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
             <p className="text-[11px] text-[var(--text-2)]">
               Active while the trace step is open, except while a text field has focus:
             </p>
-            <div className="divide-y divide-[var(--hairline)] rounded-[10px] bg-[var(--fill)] overflow-hidden text-[11px]">
+            <div className="divide-y divide-[var(--hairline)] rounded-[12px] bg-[var(--fill)] overflow-hidden text-[11px]">
               <div className="flex items-center gap-2.5 px-3 py-2"><Kbd>D</Kbd><span className="text-[var(--text-2)]">Switch to Draw mode (place vertices)</span></div>
               <div className="flex items-center gap-2.5 px-3 py-2"><Kbd>E</Kbd><span className="text-[var(--text-2)]">Switch to Edit mode (move / insert / delete vertices)</span></div>
               <div className="flex items-center gap-2.5 px-3 py-2"><Kbd>Tab</Kbd><span className="text-[var(--text-2)]">Cycle snapping: Free / Ortho / Parallel</span></div>
@@ -221,7 +221,7 @@ export const MethodologyModal: React.FC<MethodologyModalProps> = ({ isOpen, onCl
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white rounded-[12px] text-[13px] font-semibold transition-colors cursor-pointer active:bg-[var(--accent-press)] shadow-sm"
+            className="px-4 py-2 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white rounded-[9px] text-[13px] font-semibold transition-colors cursor-pointer active:bg-[var(--accent-press)] shadow-sm"
           >
             Close Reference
           </button>

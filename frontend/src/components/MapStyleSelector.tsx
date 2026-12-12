@@ -165,7 +165,7 @@ export const MapStyleSelector: React.FC<MapStyleSelectorProps> = ({
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`bw-touch-target w-8 h-8 rounded-[10px] vibrancy-panel flex items-center justify-center transition-colors border border-[var(--panel-border-color)] shadow-md active:scale-95 ${
+        className={`bw-touch-target w-8 h-8 rounded-[9px] vibrancy-panel flex items-center justify-center transition-colors shadow-sm cursor-pointer ${
           isOpen || currentStyle !== 'standard'
             ? 'text-[var(--accent-ink)] bg-[var(--accent-tint)]'
             : 'text-[var(--text-1)] hover:bg-[var(--fill)]'
@@ -176,18 +176,18 @@ export const MapStyleSelector: React.FC<MapStyleSelectorProps> = ({
         aria-expanded={isOpen}
         aria-haspopup="menu"
       >
-        <Icon name="layers" size={15} />
+        <Icon name="layers" size={14} />
       </button>
 
-      {/* iOS Popover Sheet */}
+      {/* Layer Selector Popover */}
       {isOpen && (
         <div
           role="dialog"
           aria-label="Map Details"
-          className="absolute bottom-full mb-2 left-0 z-[1100] w-[264px] vibrancy-panel rounded-[16px] p-1.5 border border-[var(--panel-border-color)] shadow-2xl animate-popover-open origin-bottom-left select-none"
+          className="absolute bottom-full mb-2 left-0 z-[1100] w-[256px] vibrancy-panel rounded-[12px] p-1.5 border border-[var(--panel-border-color)] shadow-xl animate-popover-open origin-bottom-left select-none"
         >
-          <div className="px-2.5 pt-1.5 pb-1 flex items-center justify-between text-[10px] font-semibold tracking-wider uppercase text-[var(--text-3)]">
-            <span>Map Details</span>
+          <div className="px-2 pt-1 pb-1 flex items-center justify-between font-mono text-[10px] font-semibold tracking-wider uppercase text-[var(--text-3)]">
+            <span>Map Layers</span>
           </div>
 
           <div className="h-[1px] w-full bg-[var(--hairline)] my-1" />
@@ -204,7 +204,7 @@ export const MapStyleSelector: React.FC<MapStyleSelectorProps> = ({
                     onStyleChange(opt.id);
                     setIsOpen(false);
                   }}
-                  className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-[11px] text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                  className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-[9px] text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                     isSelected
                       ? 'bg-[var(--accent-tint)]'
                       : 'hover:bg-[var(--fill)]'
@@ -214,9 +214,9 @@ export const MapStyleSelector: React.FC<MapStyleSelectorProps> = ({
                   tabIndex={isSelected ? 0 : -1}
                 >
                   <div
-                    className={`rounded-[9px] shrink-0 overflow-hidden ring-1 transition-shadow ${
+                    className={`rounded-[6px] shrink-0 overflow-hidden ring-1 transition-shadow ${
                       isSelected
-                        ? 'ring-[var(--accent)] shadow-sm'
+                        ? 'ring-[var(--accent)]'
                         : 'ring-[var(--hairline)]'
                     }`}
                   >

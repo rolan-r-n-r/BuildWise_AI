@@ -165,34 +165,35 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   return (
     <header
-      className="fixed top-2 sm:top-3 left-2 sm:left-3 right-2 sm:right-3 h-[48px] sm:h-[52px] rounded-[16px] vibrancy-panel z-[1001] px-2 sm:px-4 flex items-center justify-between pointer-events-auto border border-[var(--panel-border-color)] shadow-md select-none"
+      className="fixed top-3 left-3 right-3 h-[50px] vibrancy-hud rounded-[14px] border border-[var(--panel-border-color)] shadow-lg z-[1001] px-2.5 sm:px-4 flex items-center justify-between pointer-events-auto select-none"
     >
       {/* Brand identity: BuildWise AI Logo */}
-      <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink">
-        <div className="w-7 h-7 rounded-[8px] bg-white dark:bg-white/10 flex items-center justify-center shrink-0 border border-slate-200/90 dark:border-white/10 overflow-hidden shadow-xs">
+      <div className="flex items-center gap-2 min-w-0 shrink">
+        <div className="w-7 h-7 rounded-[6px] bg-[var(--surface-secondary)] flex items-center justify-center shrink-0 border border-[var(--hairline)] overflow-hidden">
           <img
             src={theme === 'dark' ? '/brand/BuildWise_logo_square_white.png' : '/brand/BuildWise_logo_square.png'}
             alt="BuildWise AI Logo"
-            className="w-[21px] h-[21px] object-contain select-none"
+            className="w-[19px] h-[19px] object-contain select-none"
           />
         </div>
-        <div className="min-w-0 flex items-center gap-1.5 sm:gap-2">
-          <h1 className="text-[13px] sm:text-[15px] font-semibold text-[var(--text-1)] tracking-tight whitespace-nowrap truncate">
+        <div className="min-w-0 flex items-center gap-2">
+          <h1 className="text-[13.5px] sm:text-[14.5px] font-semibold text-[var(--text-1)] tracking-[-0.015em] whitespace-nowrap truncate">
             BuildWise AI
           </h1>
-          <span className="hidden sm:inline-block text-[11px] font-medium bg-[var(--fill)] text-[var(--text-2)] px-2 py-0.5 rounded-full shrink-0">
+          <span className="hidden sm:inline-block font-mono text-[10px] font-medium bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[var(--text-3)] px-1.5 py-0.5 rounded-[6px] shrink-0">
             v1.0
           </span>
+          <span className="hidden xl:inline-block h-3.5 w-px bg-[var(--hairline)]" aria-hidden="true" />
           <span className="text-[12px] text-[var(--text-2)] hidden xl:inline-block truncate max-w-xs">
-            Geo-Based Feasibility & Site Planning
+            Geo-Based Feasibility &amp; Site Planning
           </span>
         </div>
       </div>
 
       {/* Right controls: Theme toggle, Telemetry notice, Methodology, Reset, Engine Status */}
-      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
         {/* Mobile Panel Toggles (hidden on desktop >=1024px) */}
-        <div className="flex lg:hidden items-center gap-0.5 xs:gap-1 sm:gap-1.5">
+        <div className="flex lg:hidden items-center gap-1">
           {onToggleMobileControl && (
             <button
               type="button"
@@ -201,10 +202,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               onClick={onToggleMobileControl}
               aria-expanded={isMobileControlOpen}
               aria-controls="controls-drawer"
-              className={`relative px-1.5 xs:px-2 sm:px-2.5 py-1.5 sm:py-2 text-[12px] font-medium rounded-[10px] transition-colors flex items-center justify-center gap-1 min-h-[32px] sm:min-h-[36px] min-w-[32px] bw-touch-target ${
+              className={`relative px-2 py-1 text-[12px] font-medium rounded-[9px] border transition-colors flex items-center justify-center gap-1.5 h-8 min-w-[32px] bw-touch-target ${
                 isMobileControlOpen
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'bg-[var(--fill)] text-[var(--text-1)] hover:bg-[var(--fill-hover)]'
+                  ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                  : 'bg-[var(--surface-secondary)] border-[var(--hairline)] text-[var(--text-1)] hover:bg-[var(--fill-hover)]'
               }`}
               title="Toggle Parameters Panel"
               aria-label="Toggle Parameters Panel"
@@ -222,10 +223,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               onClick={onToggleMobileResults}
               aria-expanded={isMobileResultsOpen}
               aria-controls="results-drawer"
-              className={`relative px-1.5 xs:px-2 sm:px-2.5 py-1.5 sm:py-2 text-[12px] font-medium rounded-[10px] transition-colors flex items-center justify-center gap-1 min-h-[32px] sm:min-h-[36px] min-w-[32px] bw-touch-target ${
+              className={`relative px-2 py-1 text-[12px] font-medium rounded-[9px] border transition-colors flex items-center justify-center gap-1.5 h-8 min-w-[32px] bw-touch-target ${
                 isMobileResultsOpen
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'bg-[var(--fill)] text-[var(--text-1)] hover:bg-[var(--fill-hover)]'
+                  ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                  : 'bg-[var(--surface-secondary)] border-[var(--hairline)] text-[var(--text-1)] hover:bg-[var(--fill-hover)]'
               }`}
               title="Toggle Results Panel"
               aria-label="Toggle Results Panel"
@@ -238,19 +239,19 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
         {/* Warning Indicator Badge & Accessible Popover */}
         {warnings.length > 0 && (
-          <div className="relative">
+          <div className="sm:relative">
             <button
               ref={triggerBtnRef}
               type="button"
               onClick={() => setIsPopoverOpen(!isPopoverOpen)}
               aria-haspopup="dialog"
               aria-expanded={isPopoverOpen}
-              className="bw-touch-target relative flex items-center justify-center gap-1 px-1.5 xs:px-2 sm:px-2.5 py-1 text-[11px] sm:text-[12px] font-medium text-[var(--semantic-amber-ink)] bg-[var(--fill)] hover:bg-[var(--fill-hover)] rounded-[10px] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--semantic-amber)]/30 min-h-[32px] min-w-[32px]"
+              className="bw-touch-target relative flex items-center justify-center gap-1.5 px-2 sm:px-2.5 h-8 text-[11.5px] font-medium text-[var(--semantic-amber-ink)] bg-[var(--semantic-amber)]/10 border border-[var(--semantic-amber)]/25 hover:bg-[var(--semantic-amber)]/15 rounded-[9px] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--semantic-amber)]/30 min-w-[32px]"
               title={`Telemetry Notices (${warnings.length}): Click or press Enter to view details`}
               aria-label={`View ${warnings.length} telemetry notices`}
             >
               <Icon name="alert-triangle" size={13} className="text-[var(--semantic-amber-ink)] shrink-0" />
-              <span className="font-semibold">{warnings.length}</span>
+              <span className="font-semibold ui-font-tabular">{warnings.length}</span>
               <span className="hidden sm:inline">Notice{warnings.length > 1 ? 's' : ''}</span>
             </button>
 
@@ -260,7 +261,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 ref={popoverRef}
                 role="dialog"
                 aria-label="Telemetry Warning Details"
-                className="fixed top-[56px] left-3 right-3 sm:absolute sm:top-full sm:left-auto sm:right-0 sm:w-96 sm:mt-2 max-w-none sm:max-w-[calc(100vw-32px)] vibrancy-panel rounded-[16px] shadow-2xl z-[1050] p-4 space-y-3 text-[12px] border border-[var(--panel-border-color)]"
+                className="absolute top-full left-0 right-0 mt-2 sm:left-auto sm:right-0 sm:w-96 sm:mt-2 max-w-none sm:max-w-[calc(100vw-32px)] vibrancy-panel rounded-[12px] shadow-xl z-[1050] p-4 space-y-3 text-[12px] border border-[var(--panel-border-color)]"
               >
                 <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2.5">
                   <div className="flex items-center gap-1.5 text-[var(--semantic-amber-ink)] font-semibold">
@@ -270,7 +271,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsPopoverOpen(false)}
-                    className="text-[var(--text-3)] hover:text-[var(--text-1)] p-1 rounded transition-colors"
+                    className="text-[var(--text-3)] hover:text-[var(--text-1)] p-1 rounded-[6px] transition-colors"
                     aria-label="Close telemetry details"
                   >
                     <Icon name="x" size={14} />
@@ -281,9 +282,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   {warnings.map((w, idx) => (
                     <div
                       key={idx}
-                      className="bg-[var(--fill)] p-2.5 rounded-[10px] text-[var(--text-1)] leading-relaxed whitespace-normal break-words flex items-start gap-2"
+                      className="bg-[var(--surface-secondary)] border border-[var(--hairline)] p-2.5 rounded-[9px] text-[var(--text-1)] leading-relaxed whitespace-normal break-words flex items-start gap-2"
                     >
-                      <span className="font-bold text-[11px] text-[var(--semantic-amber-ink)] mt-0.5 shrink-0">
+                      <span className="font-mono font-semibold text-[11px] text-[var(--semantic-amber-ink)] mt-0.5 shrink-0">
                         {idx + 1}.
                       </span>
                       <p className="flex-1 text-[12px]">{w}</p>
@@ -299,7 +300,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                         onRestoreWarning();
                         setIsPopoverOpen(false);
                       }}
-                      className="px-3 py-1 bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] font-medium rounded-[8px] transition-colors text-[12px]"
+                      className="px-3 py-1 bg-[var(--surface-secondary)] border border-[var(--hairline)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] font-medium rounded-[9px] transition-colors text-[12px]"
                     >
                       Restore Banner to Top
                     </button>
@@ -315,7 +316,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <button
             type="button"
             onClick={onToggleTheme}
-            className="bw-touch-target relative w-8 h-8 rounded-[10px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] flex items-center justify-center transition-colors active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="bw-touch-target relative w-8 h-8 rounded-[9px] border border-transparent hover:border-[var(--hairline)] hover:bg-[var(--fill)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
             title="Toggle light / dark theme"
             aria-label="Toggle light / dark theme"
             aria-keyshortcuts="T"
@@ -329,11 +330,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <button
             type="button"
             onClick={onOpenSavedProjects}
-            className="bw-touch-target relative flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-[12px] font-medium text-[var(--text-1)] bg-[var(--fill)] hover:bg-[var(--fill-hover)] rounded-[10px] transition-colors shrink-0 active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
+            className="bw-touch-target relative flex items-center justify-center gap-1.5 h-8 px-2.5 text-[12px] font-medium text-[var(--text-1)] border border-transparent hover:border-[var(--hairline)] hover:bg-[var(--fill)] rounded-[9px] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
             title="View saved feasibility studies"
             aria-label="View saved feasibility studies"
           >
-            <Icon name="folder" size={14} className="text-[var(--text-2)] shrink-0" />
+            <Icon name="folder" size={13} className="text-[var(--text-2)] shrink-0" />
             <span className="hidden sm:inline">Projects</span>
           </button>
         )}
@@ -342,10 +343,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         <button
           type="button"
           onClick={onOpenMethodology}
-          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[var(--text-1)] bg-[var(--fill)] hover:bg-[var(--fill-hover)] rounded-[10px] transition-colors shrink-0 active:brightness-95"
+          className="hidden sm:flex items-center gap-1.5 h-8 px-2.5 text-[12px] font-medium text-[var(--text-1)] border border-transparent hover:border-[var(--hairline)] hover:bg-[var(--fill)] rounded-[9px] transition-colors shrink-0 cursor-pointer"
           title="View engineering calculation methodology"
         >
-          <Icon name="info" size={14} className="text-[var(--text-2)] shrink-0" />
+          <Icon name="info" size={13} className="text-[var(--text-2)] shrink-0" />
           <span>Methodology</span>
         </button>
 
@@ -353,25 +354,26 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         <button
           type="button"
           onClick={onReset}
-          className="bw-touch-target relative flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:px-3 sm:py-1.5 text-[12px] font-medium text-[var(--text-1)] bg-[var(--fill)] hover:bg-[var(--fill-hover)] rounded-[10px] transition-colors shrink-0 active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="bw-touch-target relative flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:px-2.5 text-[12px] font-medium text-[var(--text-1)] border border-transparent hover:border-[var(--hairline)] hover:bg-[var(--fill)] rounded-[9px] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
           title="Reset the site analysis"
           aria-label="Reset the site analysis"
           aria-keyshortcuts="R"
         >
-          <Icon name="refresh" size={14} className="text-[var(--text-2)] shrink-0" />
+          <Icon name="refresh" size={13} className="text-[var(--text-2)] shrink-0" />
           <span className="hidden sm:inline">Reset</span>
         </button>
 
-        {/* Engine state pill: ONE derivation from the health/key probes at
-            render time. If onOpenAIProviders is available, clickable to open BYOK settings. */}
+        <span className="hidden md:inline-block h-4 w-px bg-[var(--hairline)] mx-0.5" aria-hidden="true" />
+
+        {/* Engine state badge */}
         {(() => {
           const badge = engineBadge(backendConnected, activeAiProvider, serverStatus);
           const content = (
             <>
-              <span className={`w-2 h-2 rounded-full shrink-0 ${badge.dotClass}`} />
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotClass}`} />
               <span data-testid="engine-state-label" className="whitespace-nowrap">{badge.label}</span>
               {onOpenAIProviders && (
-                <Icon name="key" size={11} className="text-[var(--text-3)] ml-0.5 opacity-60 group-hover:opacity-100 transition-opacity" />
+                <Icon name="key" size={11} className="text-[var(--text-3)] ml-0.5 opacity-70 group-hover:opacity-100 transition-opacity" />
               )}
             </>
           );
@@ -384,7 +386,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 data-testid="engine-state"
                 data-engine-state={badge.state}
                 aria-label={`AI engine state: ${badge.state}. Click to configure AI provider settings.`}
-                className="group hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[12px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                className="group hidden md:flex items-center gap-1.5 h-8 px-2.5 rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] hover:bg-[var(--fill-hover)] text-[11.5px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)] shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 title={`${badge.title} Click to configure API keys (BYOK).`}
               >
                 {content}
@@ -397,7 +399,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               data-testid="engine-state"
               data-engine-state={badge.state}
               aria-label={`AI engine state: ${badge.state}`}
-              className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] bg-[var(--fill)] text-[12px] font-medium text-[var(--text-2)] shrink-0"
+              className="hidden md:flex items-center gap-1.5 h-8 px-2.5 rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[11.5px] font-medium text-[var(--text-2)] shrink-0"
               title={badge.title}
             >
               {content}
@@ -410,11 +412,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <button
             type="button"
             onClick={onOpenAccount}
-            className="bw-touch-target relative flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1 text-[12px] font-medium text-[var(--text-1)] bg-[var(--fill)] hover:bg-[var(--fill-hover)] rounded-[10px] transition-colors shrink-0 active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer border border-transparent hover:border-[var(--hairline)]"
+            className="bw-touch-target relative flex items-center justify-center gap-1.5 h-8 px-2 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[12px] font-medium text-[var(--text-1)] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
             title={`Account Settings: ${user.name || user.email}`}
             aria-label={`Open account settings for ${user.name || user.email}`}
           >
-            <div className="w-5 h-5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[10px] font-bold flex items-center justify-center shrink-0">
+            <div className="w-5 h-5 rounded-[6px] bg-[var(--text-1)] text-[var(--bg-page)] text-[10px] font-semibold flex items-center justify-center shrink-0">
               {(user.name || user.email || 'U').charAt(0).toUpperCase()}
             </div>
             <span className="hidden xl:inline max-w-[100px] truncate text-left">

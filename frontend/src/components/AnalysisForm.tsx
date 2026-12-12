@@ -139,7 +139,7 @@ const SliderField: React.FC<SliderFieldProps> = ({
         <span className="flex items-center gap-1.5 min-w-0">
           <label
             htmlFor={id}
-            className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)]"
+            className="text-[11.5px] font-medium text-[var(--text-2)]"
           >
             {label}
           </label>
@@ -155,7 +155,7 @@ const SliderField: React.FC<SliderFieldProps> = ({
         </span>
       </div>
 
-      <div className="py-4 min-w-0">
+      <div className="py-2.5 min-w-0">
         <div className="relative">
           {showBubble && (
             <div
@@ -606,19 +606,19 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
   );
 
   return (
-    <div className="space-y-4 w-full min-w-0" onKeyDown={handlePanelKeyDown}>
+    <div className="space-y-3.5 w-full min-w-0 border-t border-[var(--divider)] pt-3" onKeyDown={handlePanelKeyDown}>
       {/* ---------------- Project Parameters ---------------- */}
       <CollapsibleSection
         sectionId="side.programme"
         title="Project Parameters"
         icon="settings"
         meta={
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)]">
-            CPWD Standard
+          <span className="font-mono text-[10.5px] font-medium text-[var(--text-3)]">
+            CPWD
           </span>
         }
       >
-        <div className="space-y-4 pt-1">
+        <div className="space-y-3 pt-1">
           <SliderField
             id="area-input"
             label="Built-up Plinth Area"
@@ -645,12 +645,12 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
             }
           />
 
-          {/* Specification Grade - segmented cards (accent selected state) */}
+          {/* Specification Grade - compact 1-row architectural segment */}
           <div className="space-y-1.5 min-w-0">
             <span className="flex items-center gap-1.5">
               <span
                 id="quality-grade-label"
-                className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)]"
+                className="text-[11.5px] font-medium text-[var(--text-2)]"
               >
                 Specification Grade
               </span>
@@ -660,7 +660,7 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
               role="radiogroup"
               aria-labelledby="quality-grade-label"
               data-testid="quality-grade-group"
-              className="bg-[var(--fill)] rounded-[10px] p-[2px] grid grid-cols-3 gap-1 min-w-0"
+              className="bg-[var(--surface-secondary)] border border-[var(--hairline)] rounded-[10px] p-[2px] grid grid-cols-3 gap-1 min-w-0"
             >
               {qualityGrades.map((grade) => {
                 const isActive = request.quality_grade === grade.id;
@@ -672,68 +672,58 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
                     aria-checked={isActive}
                     data-testid={`quality-grade-${grade.id}`}
                     onClick={() => onChange({ quality_grade: grade.id })}
-                    className={`py-1.5 px-1 rounded-[8px] text-center transition-colors duration-150 ease-apple select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 min-h-[68px] flex flex-col justify-between ${
+                    className={`py-1.5 px-1.5 rounded-[8px] text-center transition-colors duration-150 ease-apple select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 flex flex-col justify-center ${
                       isActive
                         ? 'bg-[var(--segmented-active-bg)] bw-segmented-active-shadow'
                         : 'hover:bg-[var(--fill-hover)]'
                     }`}
                   >
-                    <div>
-                      <span
-                        className="text-[13px] font-semibold block leading-tight"
-                        style={{
-                          color: isActive ? 'var(--segmented-active-label)' : 'var(--text-2)',
-                        }}
-                      >
-                        {grade.label}
-                      </span>
-                      <span
-                        className="text-[11px] block mt-0.5 font-medium tabular-nums leading-tight"
-                        style={{
-                          color: isActive ? 'var(--segmented-active-sublabel)' : 'var(--text-3)',
-                        }}
-                      >
-                        {grade.rate}
-                      </span>
-                    </div>
                     <span
-                      className="text-[11px] block mt-0.5 font-normal leading-[1.2]"
+                      className="text-[12.5px] font-semibold block leading-tight"
+                      style={{
+                        color: isActive ? 'var(--segmented-active-label)' : 'var(--text-2)',
+                      }}
+                    >
+                      {grade.label}
+                    </span>
+                    <span
+                      className="text-[10.5px] block mt-0.5 font-medium ui-font-tabular leading-tight"
                       style={{
                         color: isActive ? 'var(--segmented-active-sublabel)' : 'var(--text-3)',
                       }}
                     >
-                      {grade.blurb}
+                      {grade.rate}
                     </span>
                   </button>
                 );
               })}
             </div>
+            <p className="text-[11px] text-[var(--text-3)] leading-snug">
+              {(qualityGrades.find((g) => g.id === request.quality_grade) ?? qualityGrades[1]).blurb}
+            </p>
           </div>
         </div>
       </CollapsibleSection>
 
       {/* ---------------- Building Configuration ---------------- */}
+      <div className="border-t border-[var(--divider)] pt-2.5">
       <CollapsibleSection
         sectionId="side.building"
         title="Building Configuration"
         icon={typologyIcons[typologyConfig.canonical]}
         meta={
-          <span className="text-[11px] font-medium tabular-nums text-[var(--text-3)]">
-            {typologyConfig.canonical.replace('_', ' ')} ·{' '}
+          <span className="font-mono text-[10.5px] font-medium tabular-nums text-[var(--text-3)]">
+            {typologyConfig.shortCode} ·{' '}
             {request.floors <= 1 ? 'G' : `G+${request.floors - 1}`}
           </span>
         }
       >
-        <div className="space-y-3 pt-1">
-          {/* Container query, not a viewport one: both selects live in the
-              340px control panel, where a 640px viewport breakpoint still
-              forced two columns and clipped the values ("Residential (Ap…",
-              155px of text in a 105px cell). */}
+        <div className="space-y-2.5 pt-1">
           <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5 min-w-0">
             <div className="min-w-0">
               <label
                 htmlFor="typology-select"
-                className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)] mb-1"
+                className="block text-[11.5px] font-medium text-[var(--text-2)] mb-1"
               >
                 Building Typology
               </label>
@@ -765,7 +755,7 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
             <div className="min-w-0">
               <label
                 htmlFor="floors-select"
-                className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)] mb-1"
+                className="block text-[11.5px] font-medium text-[var(--text-2)] mb-1"
               >
                 Storeys (Levels)
               </label>
@@ -813,14 +803,16 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
           />
         </div>
       </CollapsibleSection>
+      </div>
 
       {/* ---------------- Client Brief ---------------- */}
+      <div className="border-t border-[var(--divider)] pt-2.5">
       <CollapsibleSection
         sectionId="side.brief"
         title="Client Requirements"
         icon="file-text"
         meta={
-          <span className="text-[11px] font-medium">Optional</span>
+          <span className="text-[11px] font-medium text-[var(--text-3)]">Optional</span>
         }
       >
         <div className="space-y-1.5 pt-1 min-w-0">
@@ -828,7 +820,7 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
             <span className="flex items-center gap-1.5">
               <label
                 htmlFor="client-requirements-input"
-                className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)]"
+                className="text-[11.5px] font-medium text-[var(--text-2)]"
               >
                 Design Brief
               </label>
@@ -836,7 +828,7 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
             </span>
             <span
               data-testid="brief-counter"
-              className={`text-[10px] tabular-nums shrink-0 ${
+              className={`text-[10.5px] ui-font-tabular shrink-0 ${
                 briefLength >= 220 ? 'text-[var(--semantic-amber-ink)] font-semibold' : 'text-[var(--text-3)]'
               }`}
             >
@@ -845,18 +837,18 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
           </div>
           <textarea
             id="client-requirements-input"
-            rows={3}
+            rows={2}
             maxLength={240}
             value={request.client_requirements || ''}
             onChange={(e) => onChange({ client_requirements: e.target.value })}
             placeholder="e.g. home office, 2 baths, north-facing study, open kitchen"
-            className="w-full bg-[var(--fill)] border border-[var(--separator)] rounded-[10px] p-2.5 text-[13px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] resize-none transition-colors duration-150"
+            className="w-full bg-[var(--surface-secondary)] border border-[var(--hairline)] focus:border-[var(--accent)] focus:bg-[var(--card-bg-subtle)] rounded-[9px] p-2 text-[12.5px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/15 resize-none transition-colors duration-150"
           />
 
           {/* Click-to-insert examples */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <span className="text-[10px] uppercase tracking-[0.08em] text-[var(--text-3)] font-semibold">
-              Add
+          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+            <span className="text-[10.5px] text-[var(--text-3)] font-medium mr-0.5">
+              Add:
             </span>
             {BRIEF_EXAMPLES.map((ex) => (
               <button
@@ -865,7 +857,7 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
                 data-testid={`brief-example-${ex.replace(/\s+/g, '-')}`}
                 onClick={() => insertExample(ex)}
                 title={`Insert "${ex}" into the brief`}
-                className="px-2 py-0.5 rounded-[6px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[11px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)] border border-dashed border-[var(--separator)] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+                className="px-2 py-0.5 rounded-[6px] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[11px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)] border border-[var(--hairline)] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
               >
                 + {ex}
               </button>
@@ -910,8 +902,10 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
           )}
         </div>
       </CollapsibleSection>
+      </div>
 
       {/* ---------------- Report Narrative Engine ---------------- */}
+      <div className="border-t border-[var(--divider)] pt-2.5">
       <CollapsibleSection
         sectionId="side.narrative"
         title="Report Narrative Engine"
@@ -923,7 +917,7 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
               data-provider-state={badgeState}
               title={providerStateCaption[badgeState]}
               aria-hidden="true"
-              className="w-2 h-2 rounded-full"
+              className="w-1.5 h-1.5 rounded-full"
               style={{
                 background:
                   badgeState === 'live'
@@ -948,7 +942,7 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
             <span className="flex items-center gap-1.5">
               <label
                 htmlFor="ai-provider-select"
-                className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)]"
+                className="text-[11.5px] font-medium text-[var(--text-2)]"
               >
                 Commentary author
               </label>
@@ -958,7 +952,7 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
               <button
                 type="button"
                 onClick={onOpenAIProviders}
-                className="text-[11px] font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] hover:underline flex items-center gap-1 cursor-pointer transition-colors"
+                className="text-[11px] font-medium text-[var(--accent-ink)] hover:underline flex items-center gap-1 cursor-pointer transition-colors"
                 title="Configure custom AI keys (BYOK)"
               >
                 <Icon name="key" size={11} />
@@ -1003,9 +997,10 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
           </p>
         </div>
       </CollapsibleSection>
+      </div>
 
-      {/* ---------------- Primary CTA ---------------- */}
-      <div className="pt-1 min-w-0">
+      {/* ---------------- Sticky Primary CTA Footer ---------------- */}
+      <div className="sticky bottom-0 z-10 -mx-4 px-4 pt-3 pb-4 bg-[var(--surface-overlay)] border-t border-[var(--hairline)] min-w-0">
         {ctaDisabledReason ? (
           <Tooltip label={ctaDisabledReason} placeAbove>
             <span className="block w-full">
@@ -1046,7 +1041,7 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
   );
 };
 
-/** Flat --accent CTA: white label, radius 12, height 44, full width. */
+/** Architectural --accent CTA: white label, radius 6, height 40, full width. */
 const CtaButton: React.FC<{
   isLoading: boolean;
   enabled: boolean;
@@ -1062,12 +1057,12 @@ const CtaButton: React.FC<{
         ? 'Run deterministic site feasibility analysis'
         : 'Open the plot boundary capture wizard on the map'
     }
-    className={`w-full h-11 px-4 rounded-[12px] font-semibold text-[13px] sm:text-[14px] flex items-center justify-center gap-2 transition-colors duration-150 select-none shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
+    className={`w-full h-10 px-4 rounded-[9px] font-medium text-[13px] flex items-center justify-center gap-2 transition-colors duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
       isLoading
-        ? 'bg-[var(--fill)] text-[var(--text-3)] cursor-not-allowed opacity-90'
+        ? 'bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[var(--text-3)] cursor-not-allowed'
         : enabled
         ? 'bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] cursor-pointer'
-        : 'bg-[var(--fill)] text-[var(--text-3)] cursor-not-allowed'
+        : 'bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[var(--text-3)] cursor-not-allowed'
     }`}
   >
     {isLoading ? (

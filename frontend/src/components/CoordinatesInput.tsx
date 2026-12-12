@@ -348,14 +348,10 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
               maxWidth: 'calc(100vw - 32px)',
               maxHeight: `min(300px, calc(100vh - ${dropdownRect.top + 16}px))`,
               zIndex: 99999,
-              backgroundColor: 'var(--card-bg-subtle)',
-              border: '1px solid var(--hairline)',
-              borderRadius: 14,
-              boxShadow:
-                '0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 20px 40px -4px rgba(0, 0, 0, 0.16)',
+              borderRadius: 12,
               overflow: 'hidden',
             }}
-            className="animate-popover-open"
+            className="vibrancy-panel shadow-xl border border-[var(--panel-border-color)] animate-popover-open"
           >
             <ul
               id="geocode-suggestions-list"
@@ -377,7 +373,7 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
                       handleSelectSuggestion(s);
                     }}
                     onMouseEnter={() => setActiveSuggestionIndex(idx)}
-                    className={`group cursor-pointer rounded-[10px] p-2 flex items-center gap-2.5 transition-ui duration-150 ${
+                    className={`group cursor-pointer rounded-[9px] p-2 flex items-center gap-2.5 transition-ui duration-150 ${
                       isActive
                         ? 'bg-[var(--accent-tint)]'
                         : 'hover:bg-[var(--fill)]'
@@ -443,27 +439,27 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
       : null;
 
   return (
-    <div className="space-y-3.5 w-full min-w-0">
+    <div className="space-y-3 w-full min-w-0">
       {/* Section Header */}
-      <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2.5 min-w-0">
+      <div className="flex items-center justify-between border-b border-[var(--divider)] pb-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Icon name="map-pin" size={15} className="text-[var(--text-2)] shrink-0" />
-          <h2 className="text-[15px] font-semibold text-[var(--text-1)] tracking-tight">
+          <Icon name="map-pin" size={14} className="text-[var(--text-2)] shrink-0" />
+          <h2 className="text-[13.5px] font-semibold text-[var(--text-1)] tracking-tight">
             Site Coordinates
           </h2>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)]">
+          <span className="font-mono text-[10.5px] font-medium text-[var(--text-3)]">
             WGS84
           </span>
           {latitude !== null && longitude !== null && (
             <button
               type="button"
               onClick={handleClearAll}
-              className="bw-touch-target text-[12px] text-[var(--text-2)] hover:text-[var(--semantic-red-ink)] flex items-center gap-1 transition-colors px-2 py-1 rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="bw-touch-target text-[11.5px] text-[var(--text-2)] hover:text-[var(--semantic-red-ink)] flex items-center gap-1 transition-colors px-1.5 py-0.5 rounded-[5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
               title="Clear coordinates"
             >
-              <Icon name="x" size={12} />
+              <Icon name="x" size={11} />
               <span>Clear</span>
             </button>
           )}
@@ -524,7 +520,7 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
                 ? `geocode-suggestion-${activeSuggestionIndex}`
                 : undefined
             }
-            className="w-full bg-[var(--fill)] border border-transparent focus:border-[var(--accent)]/30 rounded-[10px] pl-9 pr-9 py-2 text-[13px] font-medium text-[var(--text-1)] outline-none focus:ring-[3px] focus:ring-[var(--accent)]/15 transition-ui placeholder:text-[var(--text-3)] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
+            className="w-full h-[34px] bg-[var(--surface-secondary)] border border-[var(--hairline)] focus:border-[var(--accent)] focus:bg-[var(--card-bg-subtle)] rounded-[9px] pl-8 pr-8 text-[12.5px] font-medium text-[var(--text-1)] outline-none focus:ring-2 focus:ring-[var(--accent)]/15 transition-ui placeholder:text-[var(--text-3)] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
           />
           {isSearching && (
             <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
@@ -550,7 +546,7 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
         {searchError && (
           <div
             role="alert"
-            className="mt-2 px-2.5 py-1.5 rounded-[8px] bg-[var(--semantic-amber)]/10 border border-[var(--semantic-amber)]/20 flex items-center gap-2 text-[11px] text-[var(--semantic-amber-ink)] font-medium leading-snug"
+            className="mt-2 px-2.5 py-1.5 rounded-[9px] bg-[var(--semantic-amber)]/10 border border-[var(--semantic-amber)]/20 flex items-center gap-2 text-[11px] text-[var(--semantic-amber-ink)] font-medium leading-snug"
           >
             <Icon name="alert-triangle" size={13} className="shrink-0" />
             <span>{searchError}</span>
@@ -561,12 +557,12 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
       {/* ------------------------------------------------------------------ */}
       {/* MANUAL LAT / LON ENTRY — always usable, never blocked by search     */}
       {/* ------------------------------------------------------------------ */}
-      <form onSubmit={handleApply} className="space-y-3 min-w-0">
-        <div className="grid grid-cols-2 gap-2.5 min-w-0">
+      <form onSubmit={handleApply} className="space-y-2.5 min-w-0">
+        <div className="grid grid-cols-2 gap-2 min-w-0">
           <div className="min-w-0">
             <label
               htmlFor="lat-input"
-              className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)] mb-1"
+              className="block text-[11px] font-medium text-[var(--text-2)] mb-1"
             >
               Latitude
             </label>
@@ -579,14 +575,14 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
                 setPendingConfirm(null);
                 setProbeNotice(null);
               }}
-              placeholder="e.g. 12.9716"
-              className="w-full bg-[var(--fill)] border-0 rounded-[10px] px-3 py-2 text-[13px] font-medium text-[var(--text-1)] outline-none focus:ring-[3px] focus:ring-[var(--accent)]/25 transition-ui placeholder:text-[var(--text-3)]"
+              placeholder="12.97160"
+              className="w-full h-[34px] bg-[var(--surface-secondary)] border border-[var(--hairline)] focus:border-[var(--accent)] focus:bg-[var(--card-bg-subtle)] rounded-[9px] px-2.5 text-[12.5px] font-mono tabular-nums font-medium text-[var(--text-1)] outline-none focus:ring-2 focus:ring-[var(--accent)]/15 transition-ui placeholder:text-[var(--text-3)]"
             />
           </div>
           <div className="min-w-0">
             <label
               htmlFor="lon-input"
-              className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-3)] mb-1"
+              className="block text-[11px] font-medium text-[var(--text-2)] mb-1"
             >
               Longitude
             </label>
@@ -599,8 +595,8 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
                 setPendingConfirm(null);
                 setProbeNotice(null);
               }}
-              placeholder="e.g. 77.5946"
-              className="w-full bg-[var(--fill)] border-0 rounded-[10px] px-3 py-2 text-[13px] font-medium text-[var(--text-1)] outline-none focus:ring-[3px] focus:ring-[var(--accent)]/25 transition-ui placeholder:text-[var(--text-3)]"
+              placeholder="77.59460"
+              className="w-full h-[34px] bg-[var(--surface-secondary)] border border-[var(--hairline)] focus:border-[var(--accent)] focus:bg-[var(--card-bg-subtle)] rounded-[9px] px-2.5 text-[12.5px] font-mono tabular-nums font-medium text-[var(--text-1)] outline-none focus:ring-2 focus:ring-[var(--accent)]/15 transition-ui placeholder:text-[var(--text-3)]"
             />
           </div>
         </div>
@@ -614,9 +610,9 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
         <button
           type="submit"
           disabled={isChecking}
-          className="w-full h-10 bg-[var(--accent)] text-white text-[13px] font-semibold rounded-[12px] transition-[transform,opacity,background-color,border-color,color,box-shadow] duration-200 hover:bg-[var(--accent-hover)] active:scale-[0.98] flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          className="w-full h-8 bg-[var(--surface-secondary)] border border-[var(--hairline)] hover:border-[var(--text-3)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[12px] font-medium rounded-[9px] transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
         >
-          <Icon name="map-pin" size={14} className="shrink-0" />
+          <Icon name="map-pin" size={13} className="text-[var(--accent-ink)] shrink-0" />
           <span>{isChecking ? 'Checking coordinates…' : 'Update Pin'}</span>
         </button>
 
@@ -625,7 +621,7 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
             role="alertdialog"
             aria-labelledby="coord-confirm-title"
             data-testid="coordinate-confirm"
-            className="p-3 rounded-[10px] bg-[var(--semantic-amber)]/10 border border-[var(--semantic-amber)]/40 space-y-2"
+            className="p-3 rounded-[12px] bg-[var(--semantic-amber)]/10 border border-[var(--semantic-amber)]/40 space-y-2"
           >
             <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--semantic-amber-ink)]">
               <Icon name="alert-triangle" size={13} className="shrink-0" />
@@ -642,7 +638,7 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
                 type="button"
                 data-testid="coordinate-confirm-apply"
                 onClick={confirmPending}
-                className="h-8 px-2.5 rounded-[8px] bg-[var(--accent)] text-white text-[11px] font-semibold cursor-pointer"
+                className="h-8 px-2.5 rounded-[9px] bg-[var(--accent)] text-white text-[11px] font-semibold cursor-pointer"
               >
                 Yes, move the pin
               </button>
@@ -650,7 +646,7 @@ function parseLocationName(displayName: string): { title: string; subtitle: stri
                 type="button"
                 data-testid="coordinate-confirm-cancel"
                 onClick={() => setPendingConfirm(null)}
-                className="h-8 px-2.5 rounded-[8px] bg-[var(--fill)] text-[var(--text-1)] text-[11px] font-semibold cursor-pointer"
+                className="h-8 px-2.5 rounded-[9px] bg-[var(--fill)] text-[var(--text-1)] text-[11px] font-semibold cursor-pointer"
               >
                 Cancel
               </button>

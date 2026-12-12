@@ -302,21 +302,21 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[1250] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 select-none"
+      className="fixed inset-0 z-[1250] flex items-center justify-center p-4 bg-black/55 select-none"
     >
       <div
         ref={modalRef}
         tabIndex={-1}
-        className="w-full max-w-[620px] bg-white dark:bg-slate-900 rounded-[20px] border border-slate-200/90 dark:border-slate-800 bw-glass-dialog shadow-2xl p-6 relative overflow-hidden animate-in fade-in zoom-in-95 duration-150 outline-none max-h-[90vh] flex flex-col"
+        className="w-full max-w-[620px] vibrancy-panel rounded-[16px] border border-[var(--panel-border-color)] shadow-2xl p-6 relative overflow-hidden animate-in fade-in zoom-in-95 duration-150 outline-none max-h-[90vh] flex flex-col"
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+        <div className="flex items-center justify-between pb-4 border-b border-[var(--hairline)] shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/70 text-[var(--accent)] border border-blue-200 dark:border-blue-900/80 flex items-center justify-center shadow-xs">
-              <Icon name="key" size={18} />
+            <div className="w-9 h-9 rounded-[9px] bg-[var(--accent-tint)] text-[var(--accent-ink)] border border-[var(--accent)]/25 flex items-center justify-center">
+              <Icon name="key" size={17} />
             </div>
             <div>
-              <h2 id="byok-settings-title" className="text-[17px] font-bold text-[var(--text-1)]">
+              <h2 id="byok-settings-title" className="text-[16px] font-bold text-[var(--text-1)]">
                 AI Provider Management (BYOK)
               </h2>
               <p className="text-[12px] text-[var(--text-2)]">
@@ -328,7 +328,7 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
             type="button"
             onClick={onClose}
             aria-label="Close AI Settings"
-            className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[var(--text-2)] hover:text-[var(--text-1)] hover:bg-[var(--fill-hover)] flex items-center justify-center transition-colors cursor-pointer"
           >
             <Icon name="x" size={16} />
           </button>
@@ -336,12 +336,12 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
 
         {/* Error notification banner */}
         {errorMsg && (
-          <div className="mt-3 p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-[12px] flex items-center justify-between shrink-0">
+          <div className="mt-3 p-3 rounded-[9px] bg-[var(--semantic-red)]/10 border border-[var(--semantic-red)]/30 text-[var(--semantic-red-ink)] text-[12px] flex items-center justify-between shrink-0">
             <span>{errorMsg}</span>
             <button
               type="button"
               onClick={() => setErrorMsg(null)}
-              className="text-red-500 hover:text-red-700 font-bold ml-2"
+              className="text-[var(--semantic-red-ink)] font-bold ml-2 cursor-pointer"
             >
               ×
             </button>
@@ -351,14 +351,14 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
         {/* Content Area */}
         <div className="overflow-y-auto pr-1 py-4 flex-1 scrollbar-apple space-y-4">
           {loading ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-400">
-              <span className="w-6 h-6 border-2 border-slate-300 dark:border-slate-700 border-t-[var(--accent)] rounded-full animate-spin" />
+            <div className="py-12 flex flex-col items-center justify-center gap-3 text-[var(--text-3)]">
+              <span className="w-6 h-6 border-2 border-[var(--hairline)] border-t-[var(--accent)] rounded-full animate-spin" />
               <span className="text-[12px]">Loading providers and security credentials...</span>
             </div>
           ) : editingProvider ? (
             /* Configure / Connect Provider Form */
             <form onSubmit={handleSave} className="space-y-4 animate-in fade-in duration-150">
-              <div className="flex items-center gap-3 p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/80 dark:border-slate-700/60">
+              <div className="flex items-center gap-3 p-3.5 bg-[var(--surface-secondary)] rounded-[12px] border border-[var(--hairline)]">
                 <div className="w-8 h-8 rounded-lg bg-[var(--fill)] flex items-center justify-center text-[var(--accent)] shrink-0">
                   <Icon name={mapIconName(editingProvider.icon)} size={16} />
                 </div>
@@ -408,13 +408,13 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                       data-lpignore="true"
                       data-1p-ignore="true"
                       data-form-type="other"
-                      className="w-full h-10 px-3 pr-10 text-[13px] font-mono bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 transition-colors"
+                      className="w-full h-9 px-3 pr-10 text-[13px] font-mono bg-[var(--input-bg)] border border-[var(--hairline-strong)] rounded-[9px] text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 transition-colors"
                     />
                     <button
                       type="button"
                       onClick={() => setShowApiKey(!showApiKey)}
                       aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--text-3)] hover:text-[var(--text-1)] transition-colors cursor-pointer"
                     >
                       <Icon name={showApiKey ? 'eye-off' : 'eye'} size={15} />
                     </button>
@@ -437,7 +437,7 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                     value={baseUrlInput}
                     onChange={(e) => setBaseUrlInput(e.target.value)}
                     placeholder="http://localhost:11434"
-                    className="w-full h-10 px-3 text-[13px] font-mono bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 transition-colors"
+                    className="w-full h-9 px-3 text-[13px] font-mono bg-[var(--input-bg)] border border-[var(--hairline-strong)] rounded-[9px] text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 transition-colors"
                   />
                   <p className="text-[11px] text-[var(--text-3)]">
                     Local instances use http://localhost:11434. In production, use a public HTTPS tunnel (e.g. ngrok).
@@ -454,7 +454,7 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                   id="byok-model-select"
                   value={selectedModel}
                   onChange={(e) => setSelectedModel(e.target.value)}
-                  className="w-full h-10 px-3 text-[13px] bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 transition-colors cursor-pointer"
+                  className="w-full h-9 px-3 text-[13px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] rounded-[9px] text-[var(--text-1)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40 transition-colors cursor-pointer"
                 >
                   {Array.from(new Set([
                     ...(validationResult?.available_models || []),
@@ -471,9 +471,9 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
               {/* Validation Feedback */}
               {validationResult && (
                 <div
-                  className={`p-3 rounded-xl text-[12px] flex items-start gap-2 ${validationResult.valid
-                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300'
+                  className={`p-3 rounded-[9px] text-[12px] flex items-start gap-2 ${validationResult.valid
+                    ? 'bg-[var(--semantic-green)]/10 border border-[var(--semantic-green)]/30 text-[var(--semantic-green-ink)]'
+                    : 'bg-[var(--semantic-red)]/10 border border-[var(--semantic-red)]/30 text-[var(--semantic-red-ink)]'
                     }`}
                 >
                   <Icon
@@ -494,11 +494,11 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                     isValidating ||
                     (editingProvider.requires_api_key && !apiKeyInput.trim() && !getProviderCred(editingProvider.id))
                   }
-                  className="px-3.5 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[12px] font-semibold text-[var(--text-1)] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
+                  className="px-3.5 h-9 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[12px] font-semibold text-[var(--text-1)] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
                 >
                   {isValidating ? (
                     <>
-                      <span className="w-3.5 h-3.5 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
+                      <span className="w-3.5 h-3.5 border-2 border-[var(--text-3)] border-t-transparent rounded-full animate-spin" />
                       <span>Verifying...</span>
                     </>
                   ) : (
@@ -514,7 +514,7 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                 <button
                   type="button"
                   onClick={() => setEditingProvider(null)}
-                  className="px-3.5 h-10 rounded-xl text-[12px] font-medium text-[var(--text-2)] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-3.5 h-9 rounded-[9px] text-[12px] font-medium text-[var(--text-2)] hover:bg-[var(--fill)] transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -522,7 +522,7 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-4 h-10 rounded-xl bg-[var(--accent)] hover:brightness-110 active:brightness-95 text-white text-[12px] font-semibold flex items-center gap-1.5 transition-[background-color,filter,opacity] shadow-xs cursor-pointer disabled:opacity-50"
+                  className="px-4 h-9 rounded-[9px] bg-[var(--accent)] hover:brightness-110 active:brightness-95 text-white text-[12px] font-semibold flex items-center gap-1.5 transition-[background-color,filter,opacity] cursor-pointer disabled:opacity-50"
                 >
                   {isSaving ? (
                     <>
@@ -539,13 +539,13 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
             /* Provider List Overview */
             <div className="space-y-3">
               {/* Active Strategy Card */}
-              <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60 flex items-center justify-between">
+              <div className="p-3.5 rounded-[12px] bg-[var(--accent-tint)] border border-[var(--accent)]/25 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/60 text-[var(--accent)] flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-[6px] bg-[var(--card-bg-subtle)] border border-[var(--accent)]/20 text-[var(--accent-ink)] flex items-center justify-center shrink-0">
                     <Icon name="sparkles" size={15} />
                   </div>
                   <div>
-                    <div className="text-[11px] font-semibold tracking-wide text-blue-600 dark:text-blue-400 uppercase">
+                    <div className="text-[11px] font-semibold tracking-wide text-[var(--accent-ink)] uppercase">
                       Active Execution Strategy
                     </div>
                     <div className="text-[13px] font-bold text-[var(--text-1)]">
@@ -555,7 +555,7 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                     </div>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shadow-2xs">
+                <span className="px-2 py-0.5 rounded-[4px] text-[10px] font-bold bg-[var(--card-bg-subtle)] text-[var(--accent-ink)] border border-[var(--accent)]/25">
                   {preferredProvider === 'deterministic' ? '100% Free · No Key Required' : 'BYOK Active'}
                 </span>
               </div>
@@ -570,14 +570,14 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                   return (
                     <div
                       key={provider.id}
-                      className={`p-3.5 rounded-xl border transition-[background-color,border-color] ${isPreferred
-                        ? 'border-[var(--accent)]/60 bg-blue-50/20 dark:bg-blue-950/20'
-                        : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-700'
+                      className={`p-3.5 rounded-[12px] border transition-[background-color,border-color] ${isPreferred
+                        ? 'border-[var(--accent)]/50 bg-[var(--accent-tint)]/35'
+                        : 'border-[var(--hairline)] bg-[var(--surface-secondary)] hover:border-[var(--hairline-strong)]'
                         }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-[var(--fill)] flex items-center justify-center text-[var(--text-1)] shrink-0 mt-0.5">
+                          <div className="w-8 h-8 rounded-[6px] bg-[var(--fill)] flex items-center justify-center text-[var(--text-1)] shrink-0 mt-0.5">
                             <Icon name={mapIconName(provider.icon)} size={16} />
                           </div>
                           <div className="min-w-0">
@@ -588,40 +588,40 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
 
                               {/* Status Badge */}
                               {provider.id === 'deterministic' ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10px] font-semibold bg-[var(--semantic-green)]/12 text-[var(--semantic-green-ink)] border border-[var(--semantic-green)]/25">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--semantic-green)]" />
                                   Built-in Core
                                 </span>
                               ) : isConfigured ? (
                                 cred?.status === 'invalid_key' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900/60">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10px] font-semibold bg-[var(--semantic-red)]/12 text-[var(--semantic-red-ink)] border border-[var(--semantic-red)]/25">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--semantic-red)]" />
                                     Invalid Key
                                   </span>
                                 ) : cred?.status === 'rate_limited' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900/60">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10px] font-semibold bg-[var(--semantic-amber)]/12 text-[var(--semantic-amber-ink)] border border-[var(--semantic-amber)]/25">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--semantic-amber)]" />
                                     Rate Limited
                                   </span>
                                 ) : cred?.status && cred.status !== 'connected' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900/60">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10px] font-semibold bg-[var(--semantic-red)]/12 text-[var(--semantic-red-ink)] border border-[var(--semantic-red)]/25">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--semantic-red)]" />
                                     Connection Error
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10px] font-semibold bg-[var(--semantic-green)]/12 text-[var(--semantic-green-ink)] border border-[var(--semantic-green)]/25">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--semantic-green)]" />
                                     Connected ({cred?.key_hint})
                                   </span>
                                 )
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10px] font-semibold bg-[var(--fill)] text-[var(--text-3)] border border-[var(--hairline)]">
                                   Not Configured
                                 </span>
                               )}
 
                               {isPreferred && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[var(--accent)] text-white shadow-2xs">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10px] font-bold bg-[var(--accent)] text-white">
                                   Preferred
                                 </span>
                               )}
@@ -646,7 +646,7 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                               <button
                                 type="button"
                                 onClick={() => handleStartConfigure(provider)}
-                                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[var(--text-1)] bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                className="px-2.5 py-1 rounded-[9px] text-[11px] font-semibold text-[var(--text-1)] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] hover:bg-[var(--fill-hover)] transition-colors cursor-pointer"
                               >
                                 {isConfigured ? 'Edit' : 'Configure'}
                               </button>
@@ -659,14 +659,14 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                                         type="button"
                                         onClick={() => handleDisconnect(provider.id)}
                                         disabled={isDisconnecting === provider.id}
-                                        className="px-2 py-1 rounded-lg text-[10px] font-bold text-white bg-red-600 hover:bg-red-700 transition-colors cursor-pointer"
+                                        className="px-2 py-1 rounded-[6px] text-[10px] font-bold text-white bg-[var(--semantic-red)] hover:brightness-110 transition-colors cursor-pointer"
                                       >
                                         Confirm
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => setConfirmDisconnect(null)}
-                                        className="px-1.5 py-1 rounded-lg text-[10px] text-slate-400 hover:text-slate-200"
+                                        className="px-1.5 py-1 rounded-[6px] text-[10px] text-[var(--text-3)] hover:text-[var(--text-1)] cursor-pointer"
                                       >
                                         Cancel
                                       </button>
@@ -677,7 +677,7 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                                       onClick={() => setConfirmDisconnect(provider.id)}
                                       title="Remove API key"
                                       aria-label={`Disconnect ${provider.name}`}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                                      className="p-1.5 rounded-[6px] text-[var(--text-3)] hover:text-[var(--semantic-red-ink)] hover:bg-[var(--semantic-red)]/10 transition-colors cursor-pointer"
                                     >
                                       <Icon name="trash-2" size={13} />
                                     </button>
@@ -692,7 +692,7 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                             <button
                               type="button"
                               onClick={() => handleSetPreferred(provider.id, cred?.selected_model || undefined)}
-                              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[var(--accent)] hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                              className="px-2.5 py-1 rounded-[9px] text-[11px] font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-tint)] transition-colors cursor-pointer"
                             >
                               Use
                             </button>
@@ -705,8 +705,8 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
               </div>
 
               {/* Security Assurance Card */}
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200/80 dark:border-slate-800 text-[11px] text-[var(--text-3)] flex items-start gap-2">
-                <Icon name="shield-check" size={14} className="text-emerald-500 shrink-0 mt-0.5" />
+              <div className="p-3 bg-[var(--surface-secondary)] rounded-[12px] border border-[var(--hairline)] text-[11px] text-[var(--text-3)] flex items-start gap-2">
+                <Icon name="shield-check" size={14} className="text-[var(--semantic-green-ink)] shrink-0 mt-0.5" />
                 <span>
                   <strong>Zero Mandate Guarantee:</strong> Providing an API key is completely optional. BuildWise
                   operates immediately with its built-in deterministic civil engineering engine without any key.
@@ -717,11 +717,11 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
         </div>
 
         {/* Footer */}
-        <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 flex justify-end shrink-0">
+        <div className="pt-3 border-t border-[var(--hairline)] flex justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[var(--text-1)] text-[12px] font-medium transition-colors cursor-pointer"
+            className="px-4 h-8 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[12px] font-medium transition-colors cursor-pointer"
           >
             Close Settings
           </button>

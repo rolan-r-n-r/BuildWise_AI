@@ -150,9 +150,9 @@ const MapCanvasFallback: React.FC = () => (
  */
 const ResultsSummaryFallback: React.FC = () => (
   <div data-results-placeholder="summary" aria-busy="true" className="w-full min-w-0 space-y-3.5">
-    <div className="report-skeleton h-[132px] rounded-[16px]" />
-    <div className="report-skeleton h-[300px] rounded-[14px]" />
-    <div className="report-skeleton h-10 rounded-[12px]" />
+    <div className="report-skeleton h-[132px] rounded-[12px]" />
+    <div className="report-skeleton h-[300px] rounded-[12px]" />
+    <div className="report-skeleton h-10 rounded-[9px]" />
   </div>
 );
 
@@ -1183,20 +1183,18 @@ const AppShell: React.FC = () => {
     if (analysisData) {
       return (
         <div className="@container w-full min-w-0 space-y-3.5 animate-fade-in">
-          {/* Panel Header. Wrapping row: in the 360px panel the copy-ref pill
-              used to squeeze the title into "Land Suitability Asses…", so the
-              pill drops to its own line instead of truncating the heading. */}
+          {/* Panel Header */}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pb-2.5 border-b border-[var(--hairline)] min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-1 basis-[max-content]">
-              <Icon name="shield-check" size={16} className="text-[var(--text-1)] shrink-0" />
-              <h2 className="text-[14px] font-semibold text-[var(--text-1)] tracking-tight truncate">
+              <Icon name="shield-check" size={15} className="text-[var(--text-1)] shrink-0" />
+              <h2 className="text-[13.5px] font-semibold text-[var(--text-1)] tracking-tight truncate">
                 Land Suitability Assessment
               </h2>
             </div>
             <button
               type="button"
               onClick={handleCopyRef}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[12px] font-mono text-[var(--text-2)] hover:text-[var(--text-1)] transition-colors cursor-pointer select-none shrink-0 ml-auto"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[11px] font-mono text-[var(--text-2)] hover:text-[var(--text-1)] transition-colors cursor-pointer select-none shrink-0 ml-auto"
               title="Click to copy analysis reference ID"
             >
               <Icon
@@ -1364,7 +1362,7 @@ const AppShell: React.FC = () => {
 
       {/* Floating Single-Line Dismissible Telemetry Notice */}
       {warnings.length > 0 && !isWarningDismissed && (
-        <div className="print-hide fixed top-[58px] sm:top-[72px] left-2 sm:left-3 right-2 sm:right-3 lg:left-[364px] lg:right-[384px] z-[1001] pointer-events-auto">
+        <div className="print-hide fixed top-[74px] left-2 sm:left-3 right-2 sm:right-3 lg:left-[364px] lg:right-[384px] z-[1001] pointer-events-auto">
           <TelemetryStrip
             warnings={warnings}
             isDismissed={isWarningDismissed}
@@ -1375,10 +1373,14 @@ const AppShell: React.FC = () => {
 
       {/* Floating AI Engine Fallback Toast */}
       {fallbackToast && (
-        <div className="print-hide fixed top-[98px] sm:top-[114px] left-2 sm:left-3 right-2 sm:right-3 lg:left-[364px] lg:right-[384px] z-[1001] pointer-events-auto animate-fade-in">
+        <div
+          className={`print-hide fixed left-2 sm:left-3 right-2 sm:right-3 lg:left-[364px] lg:right-[384px] z-[1001] pointer-events-auto animate-fade-in ${
+            warnings.length > 0 && !isWarningDismissed ? 'top-[122px]' : 'top-[74px]'
+          }`}
+        >
           <div
             role="alert"
-            className="vibrancy-panel rounded-[12px] border border-[var(--semantic-amber)]/50 bg-[var(--surface)] text-[var(--semantic-amber-ink)] px-3.5 py-2.5 text-[12px] flex items-center justify-between gap-3 shadow-lg"
+            className="vibrancy-panel rounded-[12px] border border-[var(--semantic-amber)]/45 text-[var(--semantic-amber-ink)] px-3.5 py-2.5 text-[12px] flex items-center justify-between gap-3 shadow-lg"
           >
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <Icon name="alert-triangle" size={14} className="text-[var(--semantic-amber-ink)] shrink-0" />
@@ -1392,7 +1394,7 @@ const AppShell: React.FC = () => {
             <button
               type="button"
               onClick={() => setFallbackToast(null)}
-              className="text-[var(--text-3)] hover:text-[var(--text-1)] p-1 rounded-[6px] transition-colors shrink-0 cursor-pointer"
+              className="text-[var(--text-3)] hover:text-[var(--text-1)] p-1 rounded-[9px] transition-colors shrink-0 cursor-pointer"
               title="Dismiss notice"
               aria-label="Dismiss notice"
             >
@@ -1403,11 +1405,11 @@ const AppShell: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* LAYER 2: LEFT FLOATING CONTROL PANEL (340px, top 76px, bottom 12px, r-20) */}
-      {/* Desktop (>=lg): persistent floating aside. Compact (<lg): Drawer.        */}
+      {/* LAYER 2: LEFT DOCKED CONTROL RAIL (340px, top 48px, bottom 0)             */}
+      {/* Desktop (>=lg): docked engineering rail. Compact (<lg): Drawer.           */}
       {/* ========================================================================= */}
       <aside
-        className={`fixed left-3 top-[76px] w-[340px] max-w-[calc(100vw-24px)] h-fit max-h-[calc(100vh-88px)] rounded-[20px] vibrancy-panel z-[1000] overflow-y-auto bw-scroll-pane overflow-x-clip scrollbar-apple p-4 space-y-4 pointer-events-auto border border-[var(--panel-border-color)] shadow-xl @container ${
+        className={`fixed left-3 top-[74px] bottom-3 w-[340px] max-w-[calc(100vw-24px)] vibrancy-panel rounded-[18px] shadow-xl z-[1000] overflow-y-auto bw-scroll-pane overflow-x-clip scrollbar-apple px-4 pt-4 pb-0 space-y-4 pointer-events-auto border border-[var(--panel-border-color)] @container ${
           tier === 'FULL' ? '' : 'hidden'
         }`}
       >
@@ -1420,7 +1422,7 @@ const AppShell: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsMobileControlOpen(false)}
-            className="w-7 h-7 rounded-[8px] bg-[var(--fill)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer"
+            className="w-7 h-7 rounded-[9px] bg-[var(--fill)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer"
             aria-label="Close parameters panel"
           >
             <Icon name="x" size={14} />
@@ -1451,7 +1453,7 @@ const AppShell: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsMobileControlOpen(false)}
-              className="w-8 h-8 rounded-[8px] bg-[var(--fill)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-[9px] bg-[var(--fill)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer"
               aria-label="Close parameters panel"
             >
               <Icon name="x" size={14} />
@@ -1482,7 +1484,7 @@ const AppShell: React.FC = () => {
       {/* LAYER 3: DESKTOP DRAWER TOGGLE BUTTON (FULL tier only)                     */}
       {/* ========================================================================= */}
       <div
-        className={`${tier === 'FULL' ? '' : 'hidden'} fixed top-[76px] map-controls-anchor z-[1000] pointer-events-auto`}
+        className={`${tier === 'FULL' ? '' : 'hidden'} fixed top-[74px] map-controls-anchor z-[1000] pointer-events-auto`}
       >
         <button
           ref={drawerToggleBtnRef}
@@ -1494,17 +1496,13 @@ const AppShell: React.FC = () => {
           }}
           aria-expanded={isDrawerOpen}
           aria-controls="results-drawer"
-          // The visible label IS the name. A separate aria-label ("Close analysis
-          // panel") repeated the opposite of "Hide Panel" and failed
-          // label-content-name-mismatch; the action is already carried by
-          // aria-expanded + aria-controls.
           title={isDrawerOpen ? 'Close the analysis panel' : 'Open the analysis panel'}
-          className="h-8 flex items-center gap-2 px-3 rounded-[12px] vibrancy-panel text-[12px] font-medium text-[var(--text-1)] border border-[var(--panel-border-color)] shadow-md hover:bg-[var(--fill)] transition-colors active:brightness-95 cursor-pointer select-none"
+          className="h-8 flex items-center gap-2 px-3 rounded-[9px] vibrancy-panel text-[12px] font-medium text-[var(--text-1)] border border-[var(--panel-border-color)] shadow-md hover:bg-[var(--fill-hover)] transition-colors cursor-pointer select-none"
         >
-          <Icon name="layers" size={14} className="text-[var(--accent-ink)]" />
+          <Icon name="layers" size={13} className="text-[var(--accent-ink)]" />
           <span>{isDrawerOpen ? (analysisData ? 'Hide Results' : 'Hide Panel') : (analysisData ? 'View Results' : 'View Panel')}</span>
           {analysisData && (
-            <span className="font-mono font-semibold bg-[var(--accent-tint)] text-[var(--accent-ink)] px-1.5 py-0.5 rounded-[6px] text-[11px] ml-0.5">
+            <span className="font-mono font-semibold bg-[var(--accent-tint)] text-[var(--accent-ink)] px-1.5 py-0.5 rounded-[6px] text-[10.5px] ml-0.5">
               {analysisData.overall_suitability_score.toFixed(1)}
             </span>
           )}
@@ -1512,8 +1510,8 @@ const AppShell: React.FC = () => {
       </div>
 
       {/* ========================================================================= */}
-      {/* LAYER 4: RIGHT FLOATING RESULTS PANEL (360px, top 76px, h-fit, r-20)     */}
-      {/* Desktop (>=lg): slide-in floating aside. Compact (<lg): Drawer.          */}
+      {/* LAYER 4: RIGHT DOCKED DOSSIER RAIL (360px, top 48px, bottom 0)            */}
+      {/* Desktop (>=lg): slide-in docked aside. Compact (<lg): Drawer.             */}
       {/* ========================================================================= */}
       {tier === 'FULL' && (
         <aside
@@ -1522,10 +1520,10 @@ const AppShell: React.FC = () => {
           role="region"
           aria-label="Analysis Results"
           onTransitionEnd={triggerMapResize}
-          className={`fixed right-3 top-[76px] w-[360px] max-w-[calc(100vw-24px)] h-fit max-h-[calc(100vh-88px)] rounded-[20px] vibrancy-panel z-[1000] overflow-y-auto bw-scroll-pane overflow-x-clip scrollbar-apple p-4 space-y-4 border border-[var(--panel-border-color)] shadow-xl @container transition-[transform,opacity,background-color,border-color,color,box-shadow] duration-300 ease-in-out ${
+          className={`fixed right-3 top-[74px] bottom-3 w-[360px] max-w-[calc(100vw-24px)] vibrancy-panel rounded-[18px] shadow-xl z-[1000] overflow-y-auto bw-scroll-pane overflow-x-clip scrollbar-apple p-4 space-y-4 border border-[var(--panel-border-color)] @container transition-[transform,opacity,background-color,border-color,color] duration-300 ease-in-out ${
             isDrawerOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto'
-              : 'translate-x-full opacity-0 pointer-events-none'
+              : 'translate-x-[calc(100%+16px)] opacity-0 pointer-events-none'
           }`}
         >
           {/* Results Body */}
@@ -1560,7 +1558,7 @@ const AppShell: React.FC = () => {
                 setIsMobileResultsOpen(false);
                 setIsDrawerOpen(false);
               }}
-              className="w-8 h-8 rounded-[8px] bg-[var(--fill)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-[9px] bg-[var(--fill)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer"
               aria-label="Close results panel"
             >
               <Icon name="x" size={14} />
@@ -1605,9 +1603,9 @@ const AppShell: React.FC = () => {
       {siteMovedNotice && (
         <div
           data-testid="site-moved-notice"
-          className="fixed top-[72px] left-1/2 -translate-x-1/2 z-[1050] pointer-events-none animate-fade-in"
+          className="fixed top-[74px] left-1/2 -translate-x-1/2 z-[1050] pointer-events-none animate-fade-in"
         >
-          <div className="vibrancy-pill px-4 py-2 rounded-full text-[13px] font-medium text-[var(--text-1)] flex items-center gap-2 shadow-lg border border-[var(--panel-border-color)] max-w-[92vw]">
+          <div className="vibrancy-panel px-3.5 py-2 rounded-[12px] text-[12.5px] font-medium text-[var(--text-1)] flex items-center gap-2 shadow-lg border border-[var(--panel-border-color)] max-w-[92vw]">
             <Icon name="map-pin" size={14} className="text-[var(--accent-ink)] shrink-0" />
             <span>
               Plot moved with the pin - re-run the analysis for this location.
@@ -1618,8 +1616,8 @@ const AppShell: React.FC = () => {
 
       {/* Analysis Cancelled / System Toast */}
       {cancelToast && (
-        <div className="fixed top-[72px] left-1/2 -translate-x-1/2 z-[1050] pointer-events-auto animate-fade-in">
-          <div className="vibrancy-pill px-4 py-2 rounded-full text-[13px] font-medium text-[var(--text-1)] flex items-center gap-2 shadow-lg border border-[var(--panel-border-color)]">
+        <div className="fixed top-[74px] left-1/2 -translate-x-1/2 z-[1050] pointer-events-auto animate-fade-in">
+          <div className="vibrancy-panel px-3.5 py-2 rounded-[12px] text-[12.5px] font-medium text-[var(--text-1)] flex items-center gap-2 shadow-lg border border-[var(--panel-border-color)]">
             <Icon name="info" size={14} className="text-[var(--accent-ink)]" />
             <span>{cancelToast}</span>
           </div>

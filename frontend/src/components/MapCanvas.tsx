@@ -2193,9 +2193,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
       {/* Floating Instructions Banner (when no coordinate selected) */}
       {!latitude && !longitude && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-[1000] pointer-events-none">
-          <div className="vibrancy-pill px-4 py-2 rounded-full shadow-lg flex items-center gap-2 text-[12px] font-medium text-[var(--text-1)] border border-[var(--panel-border-color)]">
-            <Icon name="crosshair" size={14} className="text-[var(--accent-ink)] shrink-0" />
+        <div className="absolute top-[74px] left-1/2 -translate-x-1/2 z-[1000] pointer-events-none">
+          <div className="vibrancy-pill px-3.5 py-2 rounded-[12px] shadow-md flex items-center gap-2 text-[12px] font-medium text-[var(--text-1)]">
+            <Icon name="crosshair" size={13} className="text-[var(--accent-ink)] shrink-0" />
             <span>Click anywhere on the map to place site pin</span>
           </div>
         </div>
@@ -2206,11 +2206,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         <MapStyleSelector
           currentStyle={mapStyle}
           onStyleChange={(s) => {
-            // A mode switch commits a lot (fade bookkeeping, camera ease, a whole
-            // layer-visibility pass). Holding the render loop across the commit
-            // and its paint keeps the map's own frame OUT of that task — the map
-            // repaints on the frame after, which is where it belongs. This hold
-            // never strips the layer stack (see mapRenderGate).
             holdMapRenderAcrossCommit('style-switch');
             setMapStyle(s);
           }}
@@ -2218,7 +2213,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         />
 
         {latitude !== null && longitude !== null && (
-          <div className="vibrancy-pill px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-[12px] font-medium text-[var(--text-1)] border border-[var(--panel-border-color)] shadow-md min-w-0">
+          <div className="vibrancy-pill px-2.5 py-1.5 h-8 rounded-[9px] flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-[12px] font-medium text-[var(--text-1)] shadow-sm min-w-0">
             <Icon name="crosshair" size={13} className="text-[var(--text-2)] shrink-0" />
             <span className="font-mono tabular-nums truncate">
               {latitude.toFixed(4)}, {longitude.toFixed(4)}
@@ -2226,7 +2221,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
             {orientationDegrees !== undefined && (
               <>
                 <span className="text-[var(--hairline)] hidden xs:inline">|</span>
-                <span className="text-[11px] text-[var(--text-2)] hidden xs:flex items-center gap-1 shrink-0">
+                <span className="text-[11px] font-mono tabular-nums text-[var(--text-2)] hidden xs:flex items-center gap-1 shrink-0">
                   <Icon name="compass" size={12} className="text-[var(--accent-ink)]" />
                   {orientationDegrees.toFixed(0)}°
                 </span>
@@ -2236,45 +2231,45 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         )}
       </div>
 
-      {/* Floating Zoom Controls: Vertical group, two 32px vibrancy squares radius 10 with hairline divider */}
-      <div className="absolute top-[62px] sm:top-[76px] lg:top-[118px] map-controls-anchor z-[1000] pointer-events-auto flex flex-col rounded-[10px] vibrancy-panel overflow-hidden border border-[var(--panel-border-color)] shadow-md">
+      {/* Floating Zoom Controls: Vertical group, two 32px precision squares radius 6 with hairline divider */}
+      <div className="absolute top-[74px] lg:top-[114px] map-controls-anchor z-[1000] pointer-events-auto flex flex-col rounded-[12px] vibrancy-panel overflow-hidden shadow-md">
         <button
           type="button"
           onClick={handleZoomIn}
-          className="bw-touch-target w-8 h-8 flex items-center justify-center text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors active:brightness-95"
+          className="bw-touch-target w-8 h-8 flex items-center justify-center text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors active:brightness-95 cursor-pointer"
           title="Zoom In"
           aria-label="Zoom In"
         >
-          <Icon name="plus" size={15} />
+          <Icon name="plus" size={14} />
         </button>
         <div className="h-[1px] w-full bg-[var(--hairline)]" />
         <button
           type="button"
           onClick={handleZoomOut}
-          className="bw-touch-target w-8 h-8 flex items-center justify-center text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors active:brightness-95"
+          className="bw-touch-target w-8 h-8 flex items-center justify-center text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors active:brightness-95 cursor-pointer"
           title="Zoom Out"
           aria-label="Zoom Out"
         >
-          <Icon name="minus" size={15} />
+          <Icon name="minus" size={14} />
         </button>
       </div>
 
       {/* Floating Recenter & Layer Chips */}
-      <div className="absolute top-[138px] sm:top-[152px] lg:top-[194px] map-controls-anchor z-[1000] pointer-events-auto flex flex-col items-end gap-1.5">
+      <div className="absolute top-[150px] lg:top-[190px] map-controls-anchor z-[1000] pointer-events-auto flex flex-col items-end gap-1.5">
         <button
           type="button"
           onClick={handleResetView}
-          className="bw-touch-target w-8 h-8 rounded-[10px] vibrancy-panel flex items-center justify-center text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors border border-[var(--panel-border-color)] shadow-md"
+          className="bw-touch-target w-8 h-8 rounded-[9px] vibrancy-panel flex items-center justify-center text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors shadow-md cursor-pointer"
           title="Recenter Map View"
           aria-label="Recenter Map View"
         >
-          <Icon name="crosshair" size={15} />
+          <Icon name="crosshair" size={14} />
         </button>
 
         {/* Ecological Layer Toggles */}
         {((treeClusters?.features?.length ?? 0) > 0 ||
           (waterBodies?.features?.length ?? 0) > 0) && (
-          <div className="vibrancy-panel rounded-[12px] p-1 flex flex-col gap-1 border border-[var(--panel-border-color)] shadow-md">
+          <div className="vibrancy-panel rounded-[12px] p-1 flex flex-col gap-0.5 shadow-md">
             {(treeClusters?.features?.length ?? 0) > 0 && (
               <button
                 type="button"
@@ -2282,7 +2277,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                   holdMapRenderAcrossCommit('layer-toggle');
                   setShowTreeLayer((prev) => !prev);
                 }}
-                className={`bw-touch-target flex items-center gap-1 px-2 py-1 rounded-[8px] transition-colors text-[11px] font-medium cursor-pointer ${
+                className={`bw-touch-target flex items-center gap-1.5 px-2 py-1 rounded-[6px] transition-colors text-[11px] font-medium cursor-pointer ${
                   showTreeLayer
                     ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)]'
                     : 'text-[var(--text-2)] hover:bg-[var(--fill)]'
@@ -2305,7 +2300,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                   holdMapRenderAcrossCommit('layer-toggle');
                   setShowWaterLayer((prev) => !prev);
                 }}
-                className={`bw-touch-target flex items-center gap-1 px-2 py-1 rounded-[8px] transition-colors text-[11px] font-medium cursor-pointer ${
+                className={`bw-touch-target flex items-center gap-1.5 px-2 py-1 rounded-[6px] transition-colors text-[11px] font-medium cursor-pointer ${
                   showWaterLayer
                     ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)]'
                     : 'text-[var(--text-2)] hover:bg-[var(--fill)]'
@@ -2325,9 +2320,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         )}
       </div>
 
-      {/* Dynamic Attribution Compliance Pill (bottom-right) */}
+      {/* Dynamic Attribution Compliance Bar (bottom-right) */}
       <div className="absolute bottom-2 sm:bottom-3 right-2 sm:right-4 z-[1000] pointer-events-auto">
-        <div className="vibrancy-pill px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] text-[var(--text-2)] flex items-center gap-1 border border-[var(--panel-border-color)] bg-[var(--surface-overlay)] shadow-sm max-w-[calc(100vw-16px)]">
+        <div className="vibrancy-pill px-2.5 py-0.5 sm:py-1 rounded-[9px] text-[10px] text-[var(--text-2)] flex items-center gap-1 shadow-sm max-w-[calc(100vw-16px)]">
           <span>&copy;</span>
           <a
             href={isFallbackActive ? 'https://www.openstreetmap.org/copyright' : 'https://openfreemap.org'}

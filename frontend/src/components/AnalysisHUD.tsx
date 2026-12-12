@@ -30,20 +30,20 @@ export const AnalysisHUD: React.FC<AnalysisHUDProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className={`relative w-[320px] sm:w-[360px] max-w-[calc(100vw-32px)] rounded-[20px] vibrancy-hud p-[20px_24px] pointer-events-auto select-none ${
+      className={`relative w-[320px] sm:w-[360px] max-w-[calc(100vw-32px)] rounded-[16px] vibrancy-panel border border-[var(--panel-border-color)] p-5 pointer-events-auto select-none ${
         isExiting ? 'animate-hud-exit' : 'animate-hud-enter'
       }`}
       style={{
-        boxShadow: 'var(--shadow)',
+        boxShadow: 'var(--shadow-lift)',
       }}
     >
-      {/* Top-Right: 24px circular --fill button with Lucide X 12 */}
+      {/* Top-Right: 24px close button */}
       <button
         type="button"
         onClick={onCancel}
         aria-label="Cancel analysis"
         title="Cancel analysis"
-        className="absolute top-4 right-4 w-6 h-6 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-hover)] active:bg-[var(--fill-active)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer"
+        className="absolute top-4 right-4 w-6 h-6 rounded-[9px] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer"
       >
         <Icon name="x" size={12} />
       </button>
@@ -77,7 +77,7 @@ export const AnalysisHUD: React.FC<AnalysisHUDProps> = ({
       {fallbackMessage && (
         <div
           role="alert"
-          className="mt-3.5 px-3 py-1.5 rounded-[10px] bg-[var(--semantic-amber)]/10 border border-[var(--semantic-amber)]/30 flex items-center gap-2 text-[12px] text-[var(--semantic-amber-ink)] font-medium animate-fade-in"
+          className="mt-3.5 px-3 py-1.5 rounded-[9px] bg-[var(--semantic-amber)]/10 border border-[var(--semantic-amber)]/30 flex items-center gap-2 text-[12px] text-[var(--semantic-amber-ink)] font-medium animate-fade-in"
         >
           <Icon name="alert-triangle" size={13} className="shrink-0 text-[var(--semantic-amber-ink)]" />
           <span className="truncate">{fallbackMessage}</span>

@@ -146,7 +146,7 @@ export const TraceToolbar: React.FC<TraceToolbarProps> = ({
       className="relative flex items-center justify-center"
     >
       <div
-        className="vibrancy-panel rounded-[14px] px-1 py-1 flex flex-col items-stretch gap-0.5 shadow-lg sm:flex-row sm:w-auto"
+        className="vibrancy-panel rounded-[12px] px-1 py-1 flex flex-col items-stretch gap-0.5 shadow-md sm:flex-row sm:w-auto"
         style={{
           transform: visible ? 'scale(1) translateY(0)' : 'scale(0.96) translateY(4px)',
           opacity: visible ? 1 : 0,
@@ -169,7 +169,7 @@ export const TraceToolbar: React.FC<TraceToolbarProps> = ({
               }
               data-testid={`trace-toolbar-${t.id}`}
               aria-pressed={t.active ? true : undefined}
-              className={`group flex items-center gap-1 h-8 px-2 rounded-[10px] text-[11px] sm:text-[12px] font-medium select-none justify-center transition-[color,background-color,box-shadow] duration-150 ease-apple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+              className={`group flex items-center gap-1 h-8 px-2.5 rounded-[9px] text-[11px] sm:text-[12px] font-medium select-none justify-center transition-[color,background-color,box-shadow] duration-150 ease-apple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer ${
                 t.variant === 'accent'
                   ? 'bg-[var(--accent)] text-white shadow-sm hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] disabled:hover:bg-[var(--accent)] disabled:opacity-40 disabled:cursor-not-allowed'
                   :                t.active

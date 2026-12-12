@@ -187,19 +187,18 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Saved Feasibility Projects"
-        style={{ backgroundColor: 'var(--card-bg-subtle)' }}
-        className="relative z-10 w-full max-w-md sm:max-w-lg h-full border-l border-[var(--panel-border-color)] shadow-2xl flex flex-col bg-[var(--card-bg-subtle)] text-[var(--text-1)] select-text"
+        className="relative z-10 w-full max-w-md sm:max-w-lg h-full border-l border-[var(--panel-border-color)] shadow-2xl flex flex-col vibrancy-panel rounded-l-[18px] text-[var(--text-1)] select-text overflow-hidden"
       >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-[var(--hairline)] flex items-center justify-between shrink-0 bg-[var(--card-bg-subtle)]">
+        <div className="p-4 sm:p-5 border-b border-[var(--hairline)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[var(--accent-tint)] text-[var(--accent-ink)] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-[9px] border border-[var(--accent)]/20 bg-[var(--accent-tint)] text-[var(--accent-ink)] flex items-center justify-center shrink-0">
               <Icon name="folder" size={16} />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-semibold text-[var(--text-1)] tracking-tight">Saved Projects</h2>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--fill)] text-[var(--text-2)] tabular-nums">
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[var(--text-2)] tabular-nums">
                   {totalCount || projects.length}
                 </span>
               </div>
@@ -209,15 +208,15 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[var(--text-3)] hover:text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors cursor-pointer"
+            className="p-1.5 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[var(--text-3)] hover:text-[var(--text-1)] hover:bg-[var(--fill-hover)] transition-colors cursor-pointer"
             aria-label="Close saved projects"
           >
-            <Icon name="x" size={16} />
+            <Icon name="x" size={15} />
           </button>
         </div>
 
         {/* Search & Filter Toolbar */}
-        <div className="p-4 border-b border-[var(--hairline)] space-y-3 shrink-0 bg-[var(--card-bg-subtle)]">
+        <div className="p-4 border-b border-[var(--hairline)] space-y-3 shrink-0">
           <div className="relative">
             <Icon
               name="search"
@@ -229,7 +228,7 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by title, location or notes..."
-              className="w-full pl-9 pr-8 py-2 text-[12.5px] bg-[var(--fill)] border border-transparent focus:border-[var(--accent)]/40 rounded-xl text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 transition-colors"
+              className="w-full pl-9 pr-8 py-2 text-[12.5px] bg-[var(--input-bg)] border border-[var(--hairline-strong)] focus:border-[var(--accent)] rounded-[9px] text-[var(--text-1)] placeholder-[var(--text-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 transition-colors"
             />
             {searchQuery ? (
               <button
@@ -291,12 +290,12 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
           {isLoading && projects.length === 0 ? (
             <div className="space-y-3 pt-2">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-28 rounded-2xl bg-[var(--fill)] animate-pulse" />
+                <div key={i} className="h-28 rounded-[8px] bg-[var(--fill)] animate-pulse" />
               ))}
             </div>
           ) : filteredProjects.length === 0 ? (
             <div className="h-64 flex flex-col items-center justify-center text-center p-6 space-y-2">
-              <div className="w-12 h-12 rounded-2xl bg-[var(--fill)] flex items-center justify-center text-[var(--text-3)]">
+              <div className="w-11 h-11 rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-secondary)] flex items-center justify-center text-[var(--text-3)]">
                 <Icon name="folder" size={24} />
               </div>
               <p className="text-sm font-medium text-[var(--text-1)]">
@@ -328,7 +327,7 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
                   key={project.id}
                   data-testid="saved-project-card"
                   data-project-id={project.id}
-                  className="p-4 rounded-2xl bg-[var(--fill)] border border-[var(--hairline)] hover:border-[var(--accent)]/40 transition-colors space-y-2.5"
+                  className="p-4 rounded-[12px] bg-[var(--surface-secondary)] border border-[var(--hairline)] hover:border-[var(--accent)]/40 transition-colors space-y-2.5 shadow-xs"
                 >
                   {/* Title & Star Row */}
                   <div className="flex items-start justify-between gap-2">
@@ -364,7 +363,7 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
                     {score !== null && score !== undefined ? (
                       <span
                         data-testid="project-score-badge"
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 tabular-nums ${scoreBadgeClass}`}
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-[6px] shrink-0 tabular-nums ${scoreBadgeClass}`}
                       >
                         {Math.round(score)}/100
                       </span>
@@ -448,7 +447,7 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
                         type="button"
                         onClick={() => handleOpenProject(project)}
                         disabled={isOpeningThis}
-                        className="px-3 py-1 rounded-lg font-semibold bg-[var(--accent)] text-white hover:brightness-105 active:brightness-95 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="px-3 py-1 rounded-[9px] font-semibold bg-[var(--accent)] text-white hover:brightness-105 active:brightness-95 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         {isOpeningThis ? (
                           <>
@@ -474,7 +473,7 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
                 type="button"
                 onClick={handleLoadMore}
                 disabled={isLoadingMore}
-                className="w-full py-2.5 px-4 rounded-xl border border-[var(--hairline)] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[12px] font-semibold text-[var(--text-1)] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-2.5 px-4 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[12px] font-semibold text-[var(--text-1)] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {isLoadingMore ? (
                   <>
