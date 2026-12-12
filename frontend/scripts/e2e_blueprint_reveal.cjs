@@ -51,7 +51,8 @@ let passes = 0;
 let failures = 0;
 function check(ok, label, detail) {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ` — ${detail}` : ''}`);
-  ok ? (passes += 1) : (failures += 1);
+  if (ok) passes += 1;
+  else failures += 1;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SELECT = {

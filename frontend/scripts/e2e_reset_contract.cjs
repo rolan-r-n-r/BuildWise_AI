@@ -40,7 +40,7 @@ function resolveChrome() {
   for (const p of CHROME_CANDIDATES) {
     try {
       if (fs.existsSync(p)) return p;
-    } catch (e) {
+    } catch {
       /* ignore */
     }
   }

@@ -113,6 +113,49 @@ function check(ok, label, detail) {
   check(plain.includes('bw-sheet-fit'), 'fit styling still applies');
   check(plain.includes('@media (prefers-reduced-motion: reduce)'), 'reduced-motion rule is harmless on a plain sheet');
 
+  console.log('\n[4] BW-014: Malicious SVG XSS allowlist stripping');
+  const xssPayloads = [
+    [
+      'script & mixed-case ScRiPt elements',
+      '<svg><ScRiPt>alert(1)</ScRiPt><rect x="0" y="0" width="10" height="10"/></svg>',
+      (res) => !res.toLowerCase().includes('<script') && !res.includes('alert(1)') && res.includes('<rect'),
+    ],
+    [
+      'foreignObject with html body and iframe',
+      '<svg><foreignObject width="100" height="100"><body xmlns="http://www.w3.org/1999/xhtml"><iframe src="javascript:alert(1)"></iframe></body></foreignObject><circle cx="5" cy="5" r="2"/></svg>',
+      (res) => !res.toLowerCase().includes('foreignobject') && !res.toLowerCase().includes('<iframe') && !res.includes('alert(1)') && res.includes('<circle'),
+    ],
+    [
+      'unquoted & mixed-case event handlers (onload, onpointerover)',
+      '<svg onload=alert(1)><rect onPointerOver="alert(2)" x="1" y="1" width="5" height="5"/></svg>',
+      (res) => !/on(?:load|pointerover)\s*=/i.test(res) && res.includes('<rect'),
+    ],
+    [
+      'anchor javascript URL',
+      '<svg><a xlink:href="javascript:alert(1)"><text x="1" y="1">hi</text></a></svg>',
+      (res) => !res.toLowerCase().includes('javascript:') && !res.toLowerCase().includes('<a '),
+    ],
+    [
+      'external <use href> vs safe local #fragment',
+      '<svg><defs><g id="sym1"><rect width="2" height="2"/></g></defs><use href="https://evil.com/x.svg#p"/><use href="#sym1"/></svg>',
+      (res) => !res.includes('evil.com') && res.includes('href="#sym1"'),
+    ],
+    [
+      'SMIL animate/set XSS vectors & image tags',
+      '<svg><animate onbegin="alert(1)"/><set attributeName="href" to="javascript:alert(1)"/><image href="https://evil.com/img.png"/><line x1="0" y1="0" x2="10" y2="10"/></svg>',
+      (res) => !/<(?:animate|set|image)\b/i.test(res) && !res.includes('evil.com') && res.includes('<line'),
+    ],
+    [
+      'CSS expression/javascript url() vs local #pattern fill',
+      '<svg><rect fill="url(#hatch1)" stroke="black"/><rect style="background:url(javascript:alert(1))" fill="url(https://evil.com/a.svg)"/></svg>',
+      (res) => res.includes('url(#hatch1)') && !res.toLowerCase().includes('javascript:') && !res.includes('evil.com'),
+    ],
+  ];
+  for (const [label, payload, predicate] of xssPayloads) {
+    const outXss = sanitize.sanitizeBlueprintSvg(payload, false);
+    check(predicate(outXss), label, outXss);
+  }
+
   await vite.close();
   console.log(`\n=== blueprint reveal pins: ${passes} passed, ${failures} failed ===`);
   process.exit(failures ? 1 : 0);

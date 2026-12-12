@@ -316,6 +316,102 @@ async function main() {
         generatorSource.includes('finalReq.floors % 2 === 1'),
       'the card refuses an odd-storey duplex before sending a 422',
     );
+
+    // ----------------------------------------------------------------------- //
+    console.log('\n[7] BW-010: API 422 parsing & deterministic fallback detection');
+    const {
+      downloadFloorplanDossier,
+      fetchPlanAdvisory,
+      downloadPdfReport,
+    } = await server.ssrLoadModule('/src/services/api.ts');
+    const { generateFeasibilityReport } = await server.ssrLoadModule('/src/services/aiService.ts');
+
+    const origFetch = globalThis.fetch;
+    try {
+      const validation422Body = {
+        detail: [{ loc: ['body', 'floors'], msg: 'Input should be less than or equal to 20', type: 'less_than_equal' }],
+      };
+      globalThis.fetch = async () =>
+        new Response(JSON.stringify(validation422Body), {
+          status: 422,
+          headers: { 'Content-Type': 'application/json' },
+        });
+
+      const baseReq = {
+        latitude: 12.97,
+        longitude: 77.59,
+        built_up_area_sqft: 2000,
+        quality_grade: 'standard',
+        building_typology: 'residential_single',
+        floors: 99,
+        ai_provider: 'gemini',
+      };
+
+      let analyzeErr = null;
+      try {
+        await generateFeasibilityReport(baseReq);
+      } catch (e) {
+        analyzeErr = e;
+      }
+      check(
+        Boolean(analyzeErr && !String(analyzeErr.message).includes('[object Object]') && String(analyzeErr.message).includes('floors')),
+        'generateFeasibilityReport extracts readable field message from FastAPI 422',
+        analyzeErr ? analyzeErr.message : 'no error thrown',
+      );
+
+      for (const [label, fn] of [
+        ['downloadFloorplanDossier', () => downloadFloorplanDossier({ building_typology: 'residential_single' })],
+        ['fetchPlanAdvisory', () => fetchPlanAdvisory({ plan_hash: 'h', plan_verdict: 'ADVISORY', summary_line: 's', blocking_reasons: [], warning_counts: {}, options: [] })],
+        ['downloadPdfReport', () => downloadPdfReport({ analysis_data: { coordinates: { latitude: 12.9, longitude: 77.5 } } })],
+      ]) {
+        let thrown = null;
+        try {
+          await fn();
+        } catch (e) {
+          thrown = e;
+        }
+        check(
+          Boolean(thrown && !String(thrown.message).includes('[object Object]') && String(thrown.message).includes('floors')),
+          `${label} surfaces readable FastAPI 422 detail`,
+          thrown ? thrown.message : 'no error thrown',
+        );
+      }
+
+      globalThis.fetch = async () =>
+        new Response(
+          JSON.stringify({
+            ai_metadata: {
+              provider_requested: 'gemini',
+              provider_used: 'deterministic_fallback',
+              execution_mode: 'deterministic',
+              fallback_used: true,
+              fallback_reason: 'Provider timeout',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+
+      const fbRes = await generateFeasibilityReport({ ...baseReq, floors: 2, ai_provider: 'gemini' });
+      check(fbRes.fallbackTriggered === true, 'deterministic_fallback triggers fallback banner on AI provider request');
+      check(fbRes.fallbackReason === 'Provider timeout', 'fallbackReason propagated from ai_metadata');
+
+      globalThis.fetch = async () =>
+        new Response(
+          JSON.stringify({
+            ai_metadata: {
+              provider_requested: 'deterministic',
+              provider_used: 'deterministic_engine',
+              execution_mode: 'deterministic',
+              fallback_used: false,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      const detRes = await generateFeasibilityReport({ ...baseReq, floors: 2, ai_provider: 'deterministic' });
+      check(detRes.fallbackTriggered === false, 'explicit deterministic request is not flagged as an error fallback');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   } finally {
     await server.close();
   }

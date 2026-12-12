@@ -40,7 +40,7 @@ const CHROME_CANDIDATES = [
 
 function resolveChrome() {
   for (const p of CHROME_CANDIDATES) {
-    try { if (fs.existsSync(p)) return p; } catch (e) { /* ignore */ }
+    try { if (fs.existsSync(p)) return p; } catch { /* ignore */ }
   }
   throw new Error('Chrome not found. Set CHROME_PATH.');
 }
@@ -290,7 +290,7 @@ async function main() {
         const all = [...sheet.querySelectorAll('[role="tab"]')];
         let focusable = 0;
         for (const t of all) {
-          try { t.focus(); if (document.activeElement === t) focusable += 1; } catch (e) { /* not focusable */ }
+          try { t.focus(); if (document.activeElement === t) focusable += 1; } catch { /* not focusable */ }
         }
         return {
           sheet: true,
@@ -345,7 +345,7 @@ async function main() {
         const el = document.querySelector('[data-testid="floorplan-generate-error"]');
         return el ? el.textContent.trim() : '';
       });
-    } catch (e) { /* reported below */ }
+    } catch { /* reported below */ }
     check(/timed out/i.test(timeoutText), 'a held request fails with the disclosed timeout message', timeoutText.slice(0, 140));
     const afterTimeout = await page.evaluate(() => {
       const btn = Array.from(document.querySelectorAll('button'))
@@ -359,7 +359,7 @@ async function main() {
     check(afterTimeout.planStillThere, 'the previous plan stays on screen (nothing half-drawn)');
     await page.screenshot({ path: path.join(SHOTS, 'generation-timeout.png') });
 
-    try { held && (await held.abort()); } catch (e) { /* already aborted */ }
+    try { if (held) await held.abort(); } catch { /* already aborted */ }
     page.off('request', holdGenerate);
     await page.setRequestInterception(false);
     await page.evaluate(() => { delete window.__bwGenerationTimeoutMs; });
@@ -628,7 +628,7 @@ async function main() {
       }));
       console.log('--- UI at abort ---');
       console.log(JSON.stringify(state, null, 1));
-    } catch (e) { /* page may be gone */ }
+    } catch { /* page may be gone */ }
   } finally {
     await browser.close();
   }

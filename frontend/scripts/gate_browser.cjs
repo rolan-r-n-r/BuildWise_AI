@@ -51,8 +51,6 @@ const SUITES = [
   { name: 'blueprint view modes', script: 'e2e_blueprint_view_modes.cjs', timeoutMs: 420000 },
 ];
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 function probe(url, timeoutMs = 5000) {
   return new Promise((resolve) => {
     let parsed;
@@ -173,7 +171,6 @@ function runSuite(suite, suiteIndex) {
     console.log(`\n[${suiteIndex + 1}/${SUITES.length}] ${suite.name}`);
     console.log(`      node scripts/${suite.script}`);
     const started = Date.now();
-    let active = null;
     let timedOut = false;
     let stdout = '';
     let stderr = '';

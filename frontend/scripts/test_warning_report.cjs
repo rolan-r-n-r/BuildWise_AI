@@ -94,7 +94,6 @@ async function main() {
     });
     const t1Codes = new Set(report.failures.map((e) => e.code));
     const t2Codes = new Set(report.deviations.map((e) => e.code));
-    const t3Codes = new Set(report.advisories.map((e) => e.code));
     const t4Codes = new Set(report.operations.map((e) => e.code));
     // GROUP A is the certificate's own rows, counted exactly.
     check(

@@ -35,7 +35,7 @@ const CHROME_CANDIDATES = [
 
 function resolveChrome() {
   for (const p of CHROME_CANDIDATES) {
-    try { if (fs.existsSync(p)) return p; } catch (e) { /* ignore */ }
+    try { if (fs.existsSync(p)) return p; } catch { /* ignore */ }
   }
   throw new Error('Chrome not found. Set CHROME_PATH to the Chrome executable.');
 }
@@ -161,7 +161,7 @@ async function main() {
   const analyzeBodies = [];
   page.on('request', (req) => {
     if (req.method() === 'POST' && req.url().includes('/api/analyze')) {
-      try { analyzeBodies.push(JSON.parse(req.postData() || '{}')); } catch (e) { analyzeBodies.push(null); }
+      try { analyzeBodies.push(JSON.parse(req.postData() || '{}')); } catch { analyzeBodies.push(null); }
     }
   });
 
@@ -171,7 +171,7 @@ async function main() {
       try {
         const body = await res.json();
         serverGenerationId = body && body.generation_id ? String(body.generation_id) : null;
-      } catch (e) { /* non-JSON response surfaces via console/page errors */ }
+      } catch { /* non-JSON response surfaces via console/page errors */ }
     }
   });
 
@@ -377,7 +377,7 @@ async function main() {
     let visionRequest = null;
     const visionHandler = (req) => {
       if (req.url().includes('/api/site-vision') && req.method() === 'POST') {
-        try { visionRequest = JSON.parse(req.postData() || '{}'); } catch (e) { visionRequest = {}; }
+        try { visionRequest = JSON.parse(req.postData() || '{}'); } catch { visionRequest = {}; }
         req.respond({
           status: 200,
           contentType: 'application/json',
@@ -704,7 +704,7 @@ async function main() {
       const pickResponse = await pickPromise;
       const pickBody = pickResponse.request().postData() || '';
       let pickReq = {};
-      try { pickReq = JSON.parse(pickBody); } catch (e) { /* leave empty */ }
+      try { pickReq = JSON.parse(pickBody); } catch { /* leave empty */ }
       const pickJson = await pickResponse.json().catch(() => ({}));
       await sleep(2500);
 
@@ -1379,7 +1379,7 @@ async function main() {
       console.log('--- UI state at abort ---');
       console.log('buttons:', JSON.stringify(state.buttons));
       console.log('text:', state.bodySnippet.replace(/\n+/g, ' / '));
-    } catch (e) { /* page may be gone */ }
+    } catch { /* page may be gone */ }
     console.log('--- API failures so far:', JSON.stringify(apiFailures));
   } finally {
     await browser.close();

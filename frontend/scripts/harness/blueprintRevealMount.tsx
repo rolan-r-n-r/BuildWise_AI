@@ -80,7 +80,7 @@ function Proof({ caseId }: { caseId: BlueprintRevealCase }) {
     generateFloorPlan(request as any)
       .then((response) => setPlan(response as FloorPlanResponse))
       .catch((err) => setError(err?.message || 'solve failed'));
-  }, [spec.floors, spec.seed, spec.width, spec.depth]);
+  }, [spec.floors, spec.seed, spec.width, spec.depth, spec.typology]);
 
   if (error) {
     return <p data-testid="blueprint-proof-error">{error}</p>;

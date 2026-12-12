@@ -187,7 +187,7 @@ async function main() {
     );
     check(!on.includes('advisor-offline'), 'advisor on: no offline disclosure remains');
     check(
-      options.every((option) => on.includes(`Apply &amp; re-certify`)),
+      options.every(() => on.includes(`Apply &amp; re-certify`)),
       'every card offers Apply & re-certify',
     );
 
@@ -288,6 +288,20 @@ async function main() {
     check(constrained.includes('aria-labelledby='), 'the section is labelled by its heading');
     check(constrained.includes('<h3'), 'the section heading is a real heading');
     check(constrained.includes('data-options-state="ready"'), 'constraint state is ready, not loading');
+
+    console.log('\n[8] aiProvider and aiModel wiring through ReportSheet and FloorPlanGeneratorCard');
+    const reportSrc = fs.readFileSync(path.join(ROOT, 'src', 'components', 'ReportSheet.tsx'), 'utf8');
+    const cardSrc = fs.readFileSync(path.join(ROOT, 'src', 'components', 'FloorPlanGeneratorCard.tsx'), 'utf8');
+    check(
+      reportSrc.includes('aiModel={analysisRequest?.ai_model}'),
+      'ReportSheet forwards aiModel to FloorPlanGeneratorCard',
+    );
+    check(
+      cardSrc.includes('const activeModel = analysisRequest?.ai_model ?? aiModel;') &&
+        cardSrc.includes('ai_provider: activeProvider ?? base.ai_provider') &&
+        cardSrc.includes('ai_model: activeModel ?? base.ai_model'),
+      'FloorPlanGeneratorCard preserves activeProvider and activeModel in remediationRequest',
+    );
   } finally {
     await server.close();
   }

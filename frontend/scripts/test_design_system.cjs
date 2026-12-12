@@ -132,6 +132,30 @@ try {
 }
 check(runLint() === 0, 'lint PASSES on clean tree');
 
+/* ---------------- 6. BW-012: AI provider state synchronization & badge distinction ---------------- */
+console.log('\n[6] BW-012: AI provider state sync & modal badges');
+{
+  const bw12AppSrc = fs.readFileSync(path.join(ROOT, 'src', 'App.tsx'), 'utf8');
+  const bw12ModalSrc = fs.readFileSync(path.join(ROOT, 'src', 'components', 'AIProviderSettingsModal.tsx'), 'utf8');
+  const bw12HeaderSrc = fs.readFileSync(path.join(ROOT, 'src', 'components', 'AppHeader.tsx'), 'utf8');
+  check(
+    bw12AppSrc.includes("if (res.user_preferred_provider === 'deterministic')") &&
+      bw12AppSrc.includes("ai_model: preferred === 'deterministic' ? undefined : model"),
+    'App.tsx preserves deterministic preference and clears stale ai_model',
+  );
+  check(
+    formSrc.includes("actualProvider === 'deterministic'") && formSrc.includes('ai_model: actualModel'),
+    'AnalysisForm clears stale ai_model on provider switch',
+  );
+  check(
+    bw12ModalSrc.includes('Rate Limited') &&
+      bw12ModalSrc.includes('Connection Error') &&
+      bw12ModalSrc.includes("updated?.preference?.preferred_provider || 'deterministic'"),
+    'AIProviderSettingsModal distinguishes credential error states and preserves remaining preferred provider on disconnect',
+  );
+  check(bw12HeaderSrc.includes("'Live · Ollama'"), 'AppHeader shows Live · Ollama when configured');
+}
+
 /* ---------------- Summary ---------------- */
 console.log(`\n=== design system tests: ${passes} passed, ${failures} failed ===`);
 process.exit(failures === 0 ? 0 : 1);

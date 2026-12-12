@@ -370,6 +370,23 @@ console.log('\n[10] Frontage callouts + precision pick');
   check(captureGeometry.edgeCallouts([{ x: 0, y: 0 }]).length === 0, 'single vertex -> no callouts');
 }
 
+console.log('\n[11] BW-022: CaptureSheet preset plot dimensions validation & labels');
+{
+  const captureSrc = fs.readFileSync(path.join(ROOT, 'src/components/map/CaptureSheet.tsx'), 'utf8');
+  check(
+    captureSrc.includes('setRectWInput(e.target.value)') &&
+      captureSrc.includes('clampDim(rectWInput, 6, 60, 12)') &&
+      !captureSrc.includes('setRectW(Number(e.target.value) || 12)'),
+    'plot width/depth inputs allow temporary empty typing and clamp on blur',
+  );
+  check(
+    captureSrc.includes('htmlFor="preset-frontage-width"') &&
+      captureSrc.includes('aria-label="Frontage width in meters"') &&
+      captureSrc.includes('aria-label="Plot depth in meters"'),
+    'preset dimension inputs carry accessible labels',
+  );
+}
+
 fs.rmSync(outDir, { recursive: true, force: true });
 console.log(`\n=== boundary pipeline tests: ${pass} passed, ${fail} failed ===`);
 process.exit(fail === 0 ? 0 : 1);

@@ -65,21 +65,7 @@ const cssThemes = {
 };
 
 /* ---------------- Source 2: design/tokens.ts APP_INK / SHEET_INK ---------------- */
-function tokenPair(constName) {
-  const re = new RegExp(`${constName}[^=]*=\\s*{([\\s\\S]*?)\\n};`);
-  const m = TOKENS.match(re);
-  if (!m) return null;
-  const body = m[1];
-  const pick = (key) => {
-    const km = body.match(new RegExp(`${key}:\\s*'([^']+)'`));
-    return km ? km[1] : null;
-  };
-  return {
-    light: { bg: pick('light') && extract(body, 'light'), ink: null, inkSecondary: null },
-    raw: body,
-  };
-}
-// Simpler robust approach: pull each theme entry individually.
+// Pull each theme entry individually.
 function tokenThemePair(constName, themeKey) {
   const re = new RegExp(`${constName}[^{]*{[\\s\\S]*?${themeKey}:\\s*{([^}]*)}`);
   const m = TOKENS.match(re);

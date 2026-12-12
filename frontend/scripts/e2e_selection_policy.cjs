@@ -31,7 +31,7 @@ const CHROME_CANDIDATES = [
 
 function resolveChrome() {
   for (const p of CHROME_CANDIDATES) {
-    try { if (fs.existsSync(p)) return p; } catch (e) { /* ignore */ }
+    try { if (fs.existsSync(p)) return p; } catch { /* ignore */ }
   }
   throw new Error('Chrome not found. Set CHROME_PATH.');
 }
