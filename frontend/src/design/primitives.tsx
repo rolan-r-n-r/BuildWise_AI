@@ -302,7 +302,7 @@ export const CoachMark: React.FC<CoachMarkProps> = ({
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss tip"
-          className={`shrink-0 rounded-[7px] p-1 text-[var(--text-3)] hover:text-[var(--text-1)] hover:bg-[var(--fill)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${ui('base')}`}
+          className={`shrink-0 rounded-[9px] p-1 text-[var(--text-3)] hover:text-[var(--text-1)] hover:bg-[var(--fill)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${ui('base')}`}
         >
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
             <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -322,7 +322,7 @@ export const CoachMark: React.FC<CoachMarkProps> = ({
 
 export const Kbd: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <kbd
-    className={`inline-flex min-w-[18px] items-center justify-center rounded-[5px] border border-[var(--hairline)] bg-[var(--fill)] px-1 py-px font-semibold text-[10px] leading-[14px] text-[var(--text-2)] ${tabularCls}`}
+    className={`inline-flex min-w-[18px] items-center justify-center rounded-[6px] border border-[var(--hairline)] bg-[var(--fill)] px-1.5 py-px font-semibold text-[10px] leading-[14px] text-[var(--text-2)] ${tabularCls}`}
   >
     {children}
   </kbd>
@@ -342,11 +342,11 @@ export const ShortcutHint: React.FC<{ shortcutKey: string; className?: string }>
 export type ChipTone = 'neutral' | 'accent' | 'success' | 'warning' | 'critical';
 
 const CHIP_TONE_CLASS: Record<ChipTone, string> = {
-  neutral: 'bg-[var(--fill)] text-[var(--text-1)]',
-  accent: 'bg-[var(--accent-tint)] text-[var(--accent-ink)]',
-  success: 'bg-[var(--accent-tint)] text-[var(--semantic-green-ink)]',
-  warning: 'bg-[var(--accent-tint)] text-[var(--semantic-amber-ink)]',
-  critical: 'bg-[var(--accent-tint)] text-[var(--semantic-red-ink)]',
+  neutral: 'bg-[var(--fill)] text-[var(--text-1)] border border-[var(--hairline)]',
+  accent: 'bg-[var(--accent-tint)] text-[var(--accent-ink)] border border-[var(--accent)]/20',
+  success: 'bg-[var(--semantic-green)]/10 text-[var(--semantic-green-ink)] border border-[var(--semantic-green)]/25',
+  warning: 'bg-[var(--semantic-amber)]/10 text-[var(--semantic-amber-ink)] border border-[var(--semantic-amber)]/25',
+  critical: 'bg-[var(--semantic-red)]/10 text-[var(--semantic-red-ink)] border border-[var(--semantic-red)]/25',
 };
 
 export interface PillChipProps extends React.HTMLAttributes<HTMLSpanElement> {
@@ -369,7 +369,7 @@ export const PillChip: React.FC<PillChipProps> = ({
   ...rest
 }) => (
   <span
-    className={`inline-flex h-[22px] max-w-full items-center gap-1 rounded-full px-2 text-[11px] font-medium leading-none ${CHIP_TONE_CLASS[tone]} ${
+    className={`inline-flex h-[22px] max-w-full items-center gap-1 rounded-[6px] px-2 text-[11px] font-medium leading-none ${CHIP_TONE_CLASS[tone]} ${
       tabular ? tabularCls : ''
     } ${ui('base')} ${className}`}
     {...rest}
@@ -584,7 +584,7 @@ export function SegmentedControl<T extends string = string>({
       ref={rootRef}
       role={role}
       aria-label={ariaLabel}
-      className={`relative ${stretch ? 'grid' : 'inline-flex items-stretch'} rounded-[9px] bg-[var(--fill)] ${sizeCls} ${className}`}
+      className={`relative ${stretch ? 'grid' : 'inline-flex items-stretch'} rounded-[10px] border border-[var(--hairline)] bg-[var(--surface-secondary)] ${sizeCls} ${className}`}
       style={stretch ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` } : undefined}
     >
       {indicator && pill && (
@@ -596,7 +596,7 @@ export function SegmentedControl<T extends string = string>({
            sized, so a switch costs no layout at all. */
         <span
           aria-hidden="true"
-          className={`absolute left-0 top-0 rounded-[7px] bg-[var(--segmented-active-bg)] bw-segmented-active-shadow pointer-events-none ${
+          className={`absolute left-0 top-0 rounded-[8px] bg-[var(--segmented-active-bg)] bw-segmented-active-shadow pointer-events-none ${
             reducedMotion ? 'transition-none' : 'transition-[transform,width,height] duration-200 ease-apple'
           }`}
           style={{
@@ -632,7 +632,7 @@ export function SegmentedControl<T extends string = string>({
                 moveFocus(-1);
               }
             }}
-            className={`relative z-[1] flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[7px] px-2.5 font-medium ${ui('base')} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-40 ${
+            className={`relative z-[1] flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-2.5 font-medium ${ui('base')} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-40 ${
               selected
                 ? `text-[var(--segmented-active-label)] font-semibold ${indicator ? '' : 'bg-[var(--segmented-active-bg)] bw-segmented-active-shadow'}`
                 : 'text-[var(--text-2)] hover:text-[var(--text-1)]'
@@ -748,7 +748,7 @@ export const Sheet: React.FC<SheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className={`rounded-[8px] p-1.5 text-[var(--text-3)] hover:bg-[var(--fill)] hover:text-[var(--text-1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${ui('base')}`}
+            className={`rounded-[9px] p-1.5 text-[var(--text-3)] hover:bg-[var(--fill)] hover:text-[var(--text-1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${ui('base')}`}
           >
             <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true">
               <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -847,7 +847,7 @@ export const ToastViewport: React.FC = () => {
           key={t.id}
           role="status"
           data-exiting={exitingToasts.includes(t.id) ? 'true' : 'false'}
-          className={`${exitingToasts.includes(t.id) ? 'animate-toast-out pointer-events-none' : 'animate-toast-in pointer-events-auto'} flex items-center gap-2.5 rounded-[12px] px-3.5 py-2.5 shadow-xl vibrancy-panel ${ui('slow')}`}
+          className={`${exitingToasts.includes(t.id) ? 'animate-toast-out pointer-events-none' : 'animate-toast-in pointer-events-auto'} flex items-center gap-2.5 rounded-[12px] px-3.5 py-2.5 vibrancy-panel shadow-xl ${ui('slow')}`}
         >
           {t.tone && t.tone !== 'neutral' && (
             <svg
@@ -930,13 +930,13 @@ export const Stepper: React.FC<StepperProps> = ({
   const display = formatValue ? formatValue(value) : String(value);
 
   return (
-    <div className={`inline-flex h-7 items-center rounded-[8px] border border-[var(--hairline)] bg-[var(--fill)] ${className}`}>
+    <div className={`inline-flex h-7 items-center rounded-[9px] border border-[var(--hairline)] bg-[var(--fill)] ${className}`}>
       <button
         type="button"
         aria-label={`Decrease ${label}`}
         disabled={disabled}
         onClick={() => step(-1)}
-        className={`flex h-full w-7 items-center justify-center rounded-l-[7px] text-[var(--text-2)] hover:bg-[var(--fill-hover)] hover:text-[var(--text-1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] disabled:opacity-40 ${
+        className={`flex h-full w-7 items-center justify-center rounded-l-[8px] text-[var(--text-2)] hover:bg-[var(--fill-hover)] hover:text-[var(--text-1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] disabled:opacity-40 ${
           pressed === -1 ? 'scale-90' : ''
         } ${ui('fast')}`}
       >
@@ -1268,7 +1268,7 @@ export const Select: React.FC<SelectProps> = ({
             triggerRef.current?.focus();
           }
         }}
-        className={`inline-flex h-8 w-full items-center justify-between gap-1.5 rounded-[10px] border border-[var(--hairline)] bg-[var(--fill)] px-2.5 text-[12.5px] font-medium text-[var(--text-1)] hover:bg-[var(--fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-40 ${ui('base')} ${className}`}
+        className={`inline-flex h-[34px] w-full items-center justify-between gap-1.5 rounded-[9px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] px-2.5 text-[12.5px] font-medium text-[var(--text-1)] hover:border-[var(--text-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-40 ${ui('base')} ${className}`}
       >
         <span className="truncate">{selected?.label ?? ''}</span>
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true" className={`shrink-0 text-[var(--text-3)] ${ui('base')}`} style={{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }}>

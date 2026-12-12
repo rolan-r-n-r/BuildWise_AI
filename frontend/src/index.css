@@ -4,68 +4,54 @@
 
 :root,
 [data-theme="light"] {
-  --panel: rgba(255, 255, 255, 0.75);
-  --panel-border-color: rgba(255, 255, 255, 0.65);
+  --panel: rgba(255, 255, 255, 0.82);
+  --panel-border-color: rgba(23, 25, 29, 0.11);
   --panel-border: 1px solid var(--panel-border-color);
-  /* Near-opaque float surface for chips/pills read over a busy basemap.
-     0.96 keeps 11px muted ink at >= 4.5:1 even over the darkest map tiles. */
-  --surface-overlay: rgba(255, 255, 255, 0.96);
-  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px rgba(0, 0, 0, 0.08);
-  /* Hover-elevation shadow (card grammar); one step above --shadow. */
-  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 4px rgba(0, 0, 0, 0.05), 0 18px 44px rgba(0, 0, 0, 0.14);
-  --fill: rgba(120, 120, 128, 0.12);
-  --fill-hover: rgba(120, 120, 128, 0.18);
-  --fill-active: rgba(120, 120, 128, 0.24);
-  --hairline: rgba(0, 0, 0, 0.08);
-  --text-1: #1D1D1F;
-  /* Muted inks are darkened to clear AA as SMALL text on the app's own
-     surfaces. The translucent --fill composites vary with what sits behind
-     them: over the sheet it is #EFEFF0, but a --fill chip nested inside a
-     --fill card lands on ~#E1E1E2. Both were measured with the DOM probe
-     (text-2 was 4.41:1 on the sheet and 3.88:1 nested; text-3 was 3.62:1 on
-     white and 2.75:1 on a tinted chip). */
-  --text-2: #6A6A6F;
-  --text-3: #5F5F64;
-  --accent: #0071E3;
-  /* Hover tone for accent FILLS. This is a token rather than a `hover:brightness-*`
-     filter for two reasons: a brightness filter is a per-element paint (and, under
-     a transitioning `all`, a paint PER FRAME), while a background swap is an
-     ordinary color change the compositor already handles; and two components were
-     already referencing `var(--accent-hover)` with nothing defining it, so their
-     hover state silently did nothing. Value: the accent scaled to 0.98 — the tone
-     the retired filter produced, kept exact so no surface shifts.
-     Hover DARKENS on the accent (Apple HIG), press uses --accent-press below. */
-  --accent-hover: #006FDE;
-  --accent-tint: rgba(0, 113, 227, 0.12);
-  --accent-press: #0062C4;
-  --semantic-green: #34C759;
-  --semantic-amber: #FF9F0A;
-  --semantic-red: #FF3B30;
-  /* TEXT-SAFE semantic inks. The three hues above are FILL/graphic tokens
-     (dots, bars, borders, tint bases) and must stay bright; as small text on
-     light surfaces, or on their own tints, they measured amber 2.06:1, green
-     2.01:1, red 3.01:1 and accent-on-tint 3.98:1 - all below AA. These are
-     their AA-passing text counterparts, verified against the darkest
-     composite each one lands on (worst case: amber 5.51:1, green 4.72:1,
-     red 5.55:1, accent 5.23:1; the green chip at 15% tint needs #0F6E31, since
-     the one-step-lighter #147A38 measures 4.16:1 there). Rule: -ink is TEXT; the bright
-     hues stay for fills, borders, dots and strokes. (Written without glob
-     syntax on purpose: Tailwind scans this file and would emit a bogus
-     utility from an asterisk pattern.) */
-  --accent-ink: #0055B8;
-  --semantic-green-ink: #0F6E31;
-  --semantic-amber-ink: #8A5300;
-  --semantic-red-ink: #B3261E;
-  --bg-page: #F5F5F7;
+  /* Near-opaque float surface for chips/pills read over a busy basemap. */
+  --surface-overlay: rgba(255, 255, 255, 0.92);
+  --shadow: 0 2px 6px rgba(23, 25, 29, 0.05), 0 8px 24px -4px rgba(23, 25, 29, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  /* Subtle elevated shadow for floating overlays/menus. */
+  --shadow-lift: 0 4px 12px rgba(23, 25, 29, 0.07), 0 16px 36px -6px rgba(23, 25, 29, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.80);
+  --card-shadow: 0 1px 2px rgba(23, 25, 29, 0.04), 0 4px 12px -4px rgba(23, 25, 29, 0.05);
+  --fill: rgba(23, 25, 29, 0.055);
+  --fill-hover: rgba(23, 25, 29, 0.095);
+  --fill-active: rgba(23, 25, 29, 0.14);
+  --hairline: #E4E3DE;
+  --hairline-strong: #D5D4CE;
+  --divider: #EAE9E4;
+  --separator: #EAE9E4;
+  --surface: #FFFFFF;
+  --surface-secondary: #F0F0EC;
+  --surface-elevated: #FFFFFF;
+  --card-bg: #FFFFFF;
+  --bg-card: #FFFFFF;
+  --input-bg: #FFFFFF;
+  --text-1: #17191D;
+  /* Secondary & muted inks verified >= 4.5:1 AA against both #F6F5F1 and #EFEFF0. */
+  --text-2: #5B6068;
+  --text-3: #636870;
+  --accent: #2257D6;
+  --accent-hover: #1B49B8;
+  --accent-tint: #E9EFFC;
+  --accent-press: #163C99;
+  --semantic-green: #2A7B52;
+  --semantic-amber: #C67A10;
+  --semantic-red: #C9342B;
+  /* AA-safe text ink tokens for light surfaces and tinted chips. */
+  --accent-ink: #1B49B8;
+  --semantic-green-ink: #165E3B;
+  --semantic-amber-ink: #854D00;
+  --semantic-red-ink: #A61F18;
+  --bg-page: #F6F5F1;
   --segmented-active-bg: #FFFFFF;
-  --segmented-active-label: #1D1D1F;
-  --segmented-active-sublabel: #6A6A6F;
-  --segmented-active-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  --segmented-active-label: #17191D;
+  --segmented-active-sublabel: #5B6068;
+  --segmented-active-shadow: 0 1px 2px rgba(23, 25, 29, 0.08), 0 0 0 1px rgba(23, 25, 29, 0.06);
   /* Recessed track under segmented controls. */
-  --segmented-track-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
-  --blueprint-bg: #F4F6F8;
+  --segmented-track-shadow: inset 0 1px 1px rgba(23, 25, 29, 0.04);
+  --blueprint-bg: #F4F5F2;
   --card-bg-subtle: #FFFFFF;
-  --sheet-bg: rgba(255, 255, 255, 0.92);
+  --sheet-bg: #FFFFFF;
   --map-controls-right: 16px;
   /* Motion tokens (design/tokens.ts is the source of these values) */
   --motion-duration-fast: 100ms;
@@ -84,43 +70,50 @@
 }
 
 [data-theme="dark"] {
-  --panel: rgba(28, 28, 30, 0.72);
-  --panel-border-color: rgba(255, 255, 255, 0.12);
+  --panel: rgba(17, 23, 34, 0.80);
+  --panel-border-color: rgba(255, 255, 255, 0.10);
   --panel-border: 1px solid var(--panel-border-color);
   /* Near-opaque float surface for chips/pills read over a busy basemap */
-  --surface-overlay: rgba(28, 28, 30, 0.94);
-  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.5);
-  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 4px rgba(0, 0, 0, 0.45), 0 18px 44px rgba(0, 0, 0, 0.65);
-  --fill: rgba(120, 120, 128, 0.24);
-  --fill-hover: rgba(120, 120, 128, 0.32);
-  --fill-active: rgba(120, 120, 128, 0.40);
-  --hairline: rgba(255, 255, 255, 0.08);
-  --text-1: #F5F5F7;
-  --text-2: #A1A1A6;
-  --text-3: #86868B;
-  --accent: #0A84FF;
-  /* 0.98 of --accent, same rule as the light theme (see the light block). */
-  --accent-hover: #0A81FA;
-  --accent-tint: rgba(10, 132, 255, 0.15);
-  --accent-press: #0071E3;
-  --semantic-green: #34C759;
-  --semantic-amber: #FF9F0A;
-  --semantic-red: #FF453A;
-  /* Dark ink text sits on near-black surfaces, where the bright hues already
-     clear AA (green 8.8:1, amber 10.4:1, red 5.9:1, accent 5.5:1), so the ink
-     tokens alias them rather than darkening anything. */
-  --accent-ink: #0A84FF;
-  --semantic-green-ink: #34C759;
-  --semantic-amber-ink: #FF9F0A;
-  --semantic-red-ink: #FF453A;
-  --bg-page: #000000;
-  --segmented-active-bg: #636366;
-  --segmented-active-label: #FFFFFF;
-  --segmented-active-sublabel: rgba(255, 255, 255, 0.7);
-  --segmented-active-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-  --blueprint-bg: #0E1726;
-  --card-bg-subtle: #2C2C2E;
-  --sheet-bg: rgba(28, 28, 30, 0.92);
+  --surface-overlay: rgba(20, 27, 40, 0.90);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.42), 0 12px 28px -4px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-lift: 0 6px 16px rgba(0, 0, 0, 0.50), 0 20px 44px -6px rgba(0, 0, 0, 0.60), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --fill: rgba(162, 172, 186, 0.09);
+  --fill-hover: rgba(162, 172, 186, 0.15);
+  --fill-active: rgba(162, 172, 186, 0.21);
+  --hairline: #273142;
+  --hairline-strong: #323E52;
+  --divider: #202A39;
+  --separator: #202A39;
+  --surface: #171F2C;
+  --surface-secondary: #171F2C;
+  --surface-elevated: #1C2736;
+  --card-bg: #111722;
+  --bg-card: #111722;
+  --input-bg: #0D131D;
+  --text-1: #F2F4F7;
+  --text-2: #A2ACBA;
+  --text-3: #7E8B9B;
+  --accent: #6594F5;
+  --accent-hover: #7AA3F7;
+  --accent-tint: rgba(101, 148, 245, 0.14);
+  --accent-press: #4A7CE8;
+  --semantic-green: #36A86E;
+  --semantic-amber: #E59B2C;
+  --semantic-red: #E5534B;
+  --accent-ink: #6594F5;
+  --semantic-green-ink: #4CC386;
+  --semantic-amber-ink: #F2B04C;
+  --semantic-red-ink: #F47067;
+  --bg-page: #0B0F17;
+  --segmented-active-bg: #1C2736;
+  --segmented-active-label: #F2F4F7;
+  --segmented-active-sublabel: #A2ACBA;
+  --segmented-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 0 0 1px #273142;
+  --segmented-track-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.25);
+  --blueprint-bg: #0B132B;
+  --card-bg-subtle: #111722;
+  --sheet-bg: #0D121B;
   --map-controls-right: 16px;
   /* Motion tokens (design/tokens.ts is the source of these values) */
   --motion-duration-fast: 100ms;
@@ -149,8 +142,8 @@
   body {
     background-color: var(--bg-page);
     color: var(--text-1);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    letter-spacing: -0.01em;
+    font-family: 'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    letter-spacing: 0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-wrap: break-word;
@@ -229,11 +222,6 @@
    Keeping the declaration here preserves the token as the single source. */
 .bw-segmented-active-shadow {
   box-shadow: var(--segmented-active-shadow);
-}
-
-/* Glass dialog surface shadow, backed directly by the token variable --shadow */
-.bw-glass-dialog {
-  box-shadow: var(--shadow);
 }
 
 /* The well the active pill sits in. Token-backed so new controls never add an
@@ -575,8 +563,8 @@
       measures the built stylesheet for exactly this, and
       `scripts/interaction_probe.cjs` [4] measures it in a real browser. */
 :root {
-  --glass-blur: 24px;
-  --glass-saturate: 180%;
+  --glass-blur: 12px;
+  --glass-saturate: 120%;
 }
 
 @layer components {
@@ -629,6 +617,7 @@
   .apple-map-popup .maplibregl-popup-content {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    background-color: var(--sheet-bg);
   }
 }
 
@@ -732,12 +721,12 @@
   scrollbar-color: rgba(120, 120, 128, 0.35) transparent;
 }
 
-/* iOS Range Sliders: 4px track, 22px thumb with shadow, min 16px vertical padding */
+/* Engineering Range Sliders: 3px crisp track, 16px calibrated thumb */
 .ios-slider {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 4px;
+  height: 3px;
   background: var(--fill);
   border-radius: 9999px;
   outline: none;
@@ -752,39 +741,39 @@
 }
 
 .ios-slider:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px var(--accent-tint), 0 2px 6px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 0 0 3px var(--accent-tint), 0 1px 3px rgba(23, 25, 29, 0.25);
 }
 
 .ios-slider:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 3px var(--accent-tint), 0 2px 6px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 0 0 3px var(--accent-tint), 0 1px 3px rgba(23, 25, 29, 0.25);
 }
 
 .ios-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  background: var(--card-bg-subtle);
+  box-shadow: 0 1px 3px rgba(23, 25, 29, 0.22);
   cursor: pointer;
-  border: none;
-  transition: transform 200ms cubic-bezier(0.25, 0.1, 0.25, 1);
+  border: 2px solid var(--accent);
+  transition: transform 150ms cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 .ios-slider::-webkit-slider-thumb:active {
-  transform: scale(1.08);
+  transform: scale(1.1);
 }
 
 .ios-slider::-moz-range-thumb {
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  background: var(--card-bg-subtle);
+  box-shadow: 0 1px 3px rgba(23, 25, 29, 0.22);
   cursor: pointer;
-  border: none;
-  transition: transform 200ms cubic-bezier(0.25, 0.1, 0.25, 1);
+  border: 2px solid var(--accent);
+  transition: transform 150ms cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 .ios-slider::-moz-range-thumb:active {
@@ -1075,39 +1064,17 @@
    anything against an outer container, so no containing block moves.) */
 .bw-card {
   position: relative;
-  transition: transform var(--motion-duration-slow) var(--motion-ease-out);
-  /* Cards are the report's unit of work: containing layout inside one means a
-     card re-rendering cannot invalidate the layout of its neighbours, and paint
-     containment clips it to its own box (every overlay in the report is portaled
-     to <body>, so nothing that legitimately escapes a card is clipped). */
+  box-shadow: var(--card-shadow);
+  transition: border-color var(--motion-duration-base) var(--motion-ease-out);
   contain: layout paint;
 }
 
 .bw-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  box-shadow: var(--shadow-lift);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--motion-duration-slow) var(--motion-ease-out);
-}
-
-@media (hover: hover) {
-  .bw-card:hover {
-    transform: translateY(-2px);
-  }
-
-  .bw-card:hover::after {
-    opacity: 1;
-  }
+  display: none;
 }
 
 .bw-card:active {
-  transform: scale(0.98);
-  transition-duration: var(--motion-duration-fast);
+  transform: none;
 }
 
 /* Staggered entrance for stacked cards: 40ms increments, capped at 8 (the 9th
@@ -1410,155 +1377,149 @@ html.bw-landing-open.lenis body {
 }
 
 :root {
-  /* Landing palette — cool, architectural, calm.
-     Text inks are AA on the porcelain ground (ink 16.6:1, ink-2 8.5:1,
-     ink-3 5.6:1) so every muted label stays readable on the light surface. */
-  --bw-porcelain-1: #eef2f7;
-  --bw-porcelain-2: #e2e9f2;
-  --bw-white: #ffffff;
-  --bw-ink: #0b1220;
-  --bw-ink-hover: #1b2436;
-  --bw-ink-2: #46536a;
-  --bw-ink-3: #596475;
-  --bw-slate: #46536a;
-  --bw-accent: #2f6fed;
-  --bw-accent-a: #2f6fed;
-  --bw-accent-b: #6aa6ff;
-  --bw-accent-deep: #1b53c4;
-  --bw-accent-tint: rgba(47, 111, 237, 0.10);
-  --bw-green: #1fa955;
-  --bw-green-ink: #14663a;
-  --bw-green-tint: rgba(20, 102, 58, 0.09);
-  --bw-amber: #e8960c;
-  --bw-amber-ink: #8a5300;
-  --bw-amber-tint: rgba(138, 83, 0, 0.09);
-  --bw-hairline: rgba(255, 255, 255, 0.18);
-  --bw-line: rgba(11, 18, 32, 0.09);
-  --bw-line-soft: rgba(11, 18, 32, 0.055);
-  --bw-glass: rgba(255, 255, 255, 0.55);
-  --bw-glass-strong: rgba(255, 255, 255, 0.72);
-  --bw-cta-bg: #0b1220;
-  --bw-cta-ink: #ffffff;
-  --bw-cta-bg-hover: #1b2436;
-  --bw-model-ground: #f7f9fc;
-  --bw-model-grid: rgba(47, 111, 237, 0.045);
-  --bw-model-dim: rgba(11, 18, 32, 0.72);
-  --bw-model-dim-halo: rgba(247, 249, 252, 0.94);
-  --bw-model-shadow: rgba(11, 18, 32, 0.14);
-  --bw-model-plot-fill: rgba(11, 18, 32, 0.032);
-  --bw-model-buildable-stroke: rgba(47, 111, 237, 0.55);
+  /* Landing palette — architectural paper, carbon ink, sapphire blue accent.
+     Unified with the app workstation tokens. */
+  --bw-porcelain-1: #F6F5F1;
+  --bw-porcelain-2: #F0F0EC;
+  --bw-white: #FFFFFF;
+  --bw-ink: #17191D;
+  --bw-ink-hover: #2A2E35;
+  --bw-ink-2: #5B6068;
+  --bw-ink-3: #636870;
+  --bw-slate: #5B6068;
+  --bw-accent: #2257D6;
+  --bw-accent-a: #2257D6;
+  --bw-accent-b: #4B79E8;
+  --bw-accent-deep: #1B49B8;
+  --bw-accent-tint: #E9EFFC;
+  --bw-green: #2A7B52;
+  --bw-green-ink: #165E3B;
+  --bw-green-tint: rgba(42, 123, 82, 0.10);
+  --bw-amber: #C67A10;
+  --bw-amber-ink: #854D00;
+  --bw-amber-tint: rgba(198, 122, 16, 0.10);
+  --bw-hairline: #E4E3DE;
+  --bw-line: #E4E3DE;
+  --bw-line-soft: #EAE9E4;
+  --bw-glass: rgba(255, 255, 255, 0.90);
+  --bw-glass-strong: rgba(255, 255, 255, 0.96);
+  --bw-cta-bg: #17191D;
+  --bw-cta-ink: #FFFFFF;
+  --bw-cta-bg-hover: #2A2E35;
+  --bw-model-ground: #F6F5F1;
+  --bw-model-grid: rgba(23, 25, 29, 0.055);
+  --bw-model-dim: rgba(23, 25, 29, 0.78);
+  --bw-model-dim-halo: rgba(246, 245, 241, 0.96);
+  --bw-model-shadow: rgba(23, 25, 29, 0.10);
+  --bw-model-plot-fill: rgba(23, 25, 29, 0.03);
+  --bw-model-buildable-stroke: rgba(34, 87, 214, 0.65);
   --bw-ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
-  /* One shadow vocabulary, three elevations: resting card, floating nav,
-     window shell. Every landing surface picks one of these — no one-off
-     shadows (a shadow literal per component is how a page grows five
-     different depths that read as five different materials). */
-  --bw-shadow-1: 0 1px 1px rgba(11, 18, 32, 0.04), 0 1px 3px rgba(11, 18, 32, 0.05);
-  --bw-shadow-2: 0 1px 3px rgba(11, 18, 32, 0.06), 0 10px 24px -12px rgba(11, 18, 32, 0.18);
-  --bw-shadow-3: 0 2px 6px rgba(11, 18, 32, 0.07), 0 24px 56px -16px rgba(11, 18, 32, 0.24);
-  --bw-shadow-window: 0 0 0 1px rgba(11, 18, 32, 0.06), 0 6px 14px -8px rgba(11, 18, 32, 0.14),
-    0 36px 72px -24px rgba(11, 18, 32, 0.26), 0 80px 160px -60px rgba(47, 111, 237, 0.22);
+  --bw-shadow-1: 0 1px 2px rgba(23, 25, 29, 0.04), 0 4px 12px -4px rgba(23, 25, 29, 0.05);
+  --bw-shadow-2: 0 2px 6px rgba(23, 25, 29, 0.06), 0 10px 24px -8px rgba(23, 25, 29, 0.11);
+  --bw-shadow-3: 0 4px 14px rgba(23, 25, 29, 0.09), 0 18px 36px -10px rgba(23, 25, 29, 0.15);
+  --bw-shadow-window: 0 0 0 1px #E4E3DE, 0 12px 32px -10px rgba(23, 25, 29, 0.14);
   --bw-radius-window: 14px;
-  --bw-radius-panel: 11px;
+  --bw-radius-panel: 12px;
 }
 
-/* Landing (marketing) dark palette — high-contrast blueprint dark mode */
+/* Landing (marketing) dark palette — graphite & deep-navy workstation */
 html[data-theme='dark'],
 html.dark {
-  --bw-porcelain-1: #090d16;
-  --bw-porcelain-2: #0e1526;
-  --bw-white: #111a2e;
-  --bw-ink: #f8fafc;
-  --bw-ink-hover: #ffffff;
-  --bw-ink-2: #94a3b8;
-  --bw-ink-3: #8a9bb2;
-  --bw-slate: #94a3b8;
-  --bw-accent: #3b82f6;
-  --bw-accent-a: #38bdf8;
-  --bw-accent-b: #60a5fa;
-  --bw-accent-deep: #60a5fa;
-  --bw-accent-tint: rgba(59, 130, 246, 0.16);
-  --bw-green: #22c55e;
-  --bw-green-ink: #4ade80;
-  --bw-green-tint: rgba(74, 222, 128, 0.14);
-  --bw-amber: #f59e0b;
-  --bw-amber-ink: #fbbf24;
-  --bw-amber-tint: rgba(251, 191, 36, 0.14);
-  --bw-hairline: rgba(255, 255, 255, 0.12);
-  --bw-line: rgba(255, 255, 255, 0.12);
-  --bw-line-soft: rgba(255, 255, 255, 0.08);
-  --bw-glass: rgba(17, 26, 46, 0.70);
-  --bw-glass-strong: rgba(17, 26, 46, 0.88);
-  --bw-cta-bg: #f8fafc;
-  --bw-cta-ink: #090d16;
-  --bw-cta-bg-hover: #e2e8f0;
-  --bw-model-ground: #0d1526;
-  --bw-model-grid: rgba(96, 165, 250, 0.065);
-  --bw-model-dim: rgba(226, 232, 240, 0.86);
-  --bw-model-dim-halo: rgba(13, 21, 38, 0.94);
-  --bw-model-shadow: rgba(0, 0, 0, 0.48);
-  --bw-model-plot-fill: rgba(59, 130, 246, 0.08);
-  --bw-model-buildable-stroke: rgba(96, 165, 250, 0.72);
-  --bw-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
-  --bw-shadow-2: 0 4px 12px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.3);
-  --bw-shadow-3: 0 12px 32px rgba(0, 0, 0, 0.6), 0 4px 8px rgba(0, 0, 0, 0.4);
-  --bw-shadow-window: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.7), 0 32px 72px rgba(0, 0, 0, 0.8);
+  --bw-porcelain-1: #0B0F17;
+  --bw-porcelain-2: #171F2C;
+  --bw-white: #111722;
+  --bw-ink: #F2F4F7;
+  --bw-ink-hover: #FFFFFF;
+  --bw-ink-2: #A2ACBA;
+  --bw-ink-3: #7E8B9B;
+  --bw-slate: #A2ACBA;
+  --bw-accent: #6594F5;
+  --bw-accent-a: #6594F5;
+  --bw-accent-b: #82ABFA;
+  --bw-accent-deep: #82ABFA;
+  --bw-accent-tint: rgba(101, 148, 245, 0.14);
+  --bw-green: #36A86E;
+  --bw-green-ink: #4CC386;
+  --bw-green-tint: rgba(54, 168, 110, 0.14);
+  --bw-amber: #E59B2C;
+  --bw-amber-ink: #F2B04C;
+  --bw-amber-tint: rgba(229, 155, 44, 0.14);
+  --bw-hairline: #273142;
+  --bw-line: #273142;
+  --bw-line-soft: #202A39;
+  --bw-glass: rgba(17, 23, 34, 0.80);
+  --bw-glass-strong: rgba(17, 23, 34, 0.92);
+  --bw-cta-bg: #F2F4F7;
+  --bw-cta-ink: #0B0F17;
+  --bw-cta-bg-hover: #E2E6EC;
+  --bw-model-ground: #0B0F17;
+  --bw-model-grid: rgba(101, 148, 245, 0.06);
+  --bw-model-dim: rgba(242, 244, 247, 0.85);
+  --bw-model-dim-halo: rgba(11, 15, 23, 0.95);
+  --bw-model-shadow: rgba(0, 0, 0, 0.42);
+  --bw-model-plot-fill: rgba(101, 148, 245, 0.07);
+  --bw-model-buildable-stroke: rgba(101, 148, 245, 0.72);
+  --bw-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --bw-shadow-2: 0 4px 12px rgba(0, 0, 0, 0.42);
+  --bw-shadow-3: 0 10px 28px rgba(0, 0, 0, 0.52);
+  --bw-shadow-window: 0 0 0 1px #273142, 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
 @media (prefers-color-scheme: dark) {
   html:not([data-theme='light']) {
-    --bw-porcelain-1: #090d16;
-    --bw-porcelain-2: #0e1526;
-    --bw-white: #111a2e;
-    --bw-ink: #f8fafc;
-    --bw-ink-hover: #ffffff;
-    --bw-ink-2: #94a3b8;
-    --bw-ink-3: #8a9bb2;
-    --bw-slate: #94a3b8;
-    --bw-accent: #3b82f6;
-    --bw-accent-a: #38bdf8;
-    --bw-accent-b: #60a5fa;
-    --bw-accent-deep: #60a5fa;
-    --bw-accent-tint: rgba(59, 130, 246, 0.16);
-    --bw-green: #22c55e;
-    --bw-green-ink: #4ade80;
-    --bw-green-tint: rgba(74, 222, 128, 0.14);
-    --bw-amber: #f59e0b;
-    --bw-amber-ink: #fbbf24;
-    --bw-amber-tint: rgba(251, 191, 36, 0.14);
-    --bw-hairline: rgba(255, 255, 255, 0.12);
-    --bw-line: rgba(255, 255, 255, 0.12);
-    --bw-line-soft: rgba(255, 255, 255, 0.08);
-    --bw-glass: rgba(17, 26, 46, 0.70);
-    --bw-glass-strong: rgba(17, 26, 46, 0.88);
-    --bw-cta-bg: #f8fafc;
-    --bw-cta-ink: #090d16;
-    --bw-cta-bg-hover: #e2e8f0;
-    --bw-model-ground: #0d1526;
-    --bw-model-grid: rgba(96, 165, 250, 0.065);
-    --bw-model-dim: rgba(226, 232, 240, 0.86);
-    --bw-model-dim-halo: rgba(13, 21, 38, 0.94);
-    --bw-model-shadow: rgba(0, 0, 0, 0.48);
-    --bw-model-plot-fill: rgba(59, 130, 246, 0.08);
-    --bw-model-buildable-stroke: rgba(96, 165, 250, 0.72);
-    --bw-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
-    --bw-shadow-2: 0 4px 12px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.3);
-    --bw-shadow-3: 0 12px 32px rgba(0, 0, 0, 0.6), 0 4px 8px rgba(0, 0, 0, 0.4);
-    --bw-shadow-window: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.7), 0 32px 72px rgba(0, 0, 0, 0.8);
+    --bw-porcelain-1: #0B0F17;
+    --bw-porcelain-2: #171F2C;
+    --bw-white: #111722;
+    --bw-ink: #F2F4F7;
+    --bw-ink-hover: #FFFFFF;
+    --bw-ink-2: #A2ACBA;
+    --bw-ink-3: #7E8B9B;
+    --bw-slate: #A2ACBA;
+    --bw-accent: #6594F5;
+    --bw-accent-a: #6594F5;
+    --bw-accent-b: #82ABFA;
+    --bw-accent-deep: #82ABFA;
+    --bw-accent-tint: rgba(101, 148, 245, 0.14);
+    --bw-green: #36A86E;
+    --bw-green-ink: #4CC386;
+    --bw-green-tint: rgba(54, 168, 110, 0.14);
+    --bw-amber: #E59B2C;
+    --bw-amber-ink: #F2B04C;
+    --bw-amber-tint: rgba(229, 155, 44, 0.14);
+    --bw-hairline: #273142;
+    --bw-line: #273142;
+    --bw-line-soft: #202A39;
+    --bw-glass: rgba(17, 23, 34, 0.80);
+    --bw-glass-strong: rgba(17, 23, 34, 0.92);
+    --bw-cta-bg: #F2F4F7;
+    --bw-cta-ink: #0B0F17;
+    --bw-cta-bg-hover: #E2E6EC;
+    --bw-model-ground: #0B0F17;
+    --bw-model-grid: rgba(101, 148, 245, 0.06);
+    --bw-model-dim: rgba(242, 244, 247, 0.85);
+    --bw-model-dim-halo: rgba(11, 15, 23, 0.95);
+    --bw-model-shadow: rgba(0, 0, 0, 0.42);
+    --bw-model-plot-fill: rgba(101, 148, 245, 0.07);
+    --bw-model-buildable-stroke: rgba(101, 148, 245, 0.72);
+    --bw-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --bw-shadow-2: 0 4px 12px rgba(0, 0, 0, 0.42);
+    --bw-shadow-3: 0 10px 28px rgba(0, 0, 0, 0.52);
+    --bw-shadow-window: 0 0 0 1px #273142, 0 12px 32px rgba(0, 0, 0, 0.55);
   }
 }
 
 /* Landing dark mode overrides */
 [data-theme='dark'] .bw-nav,
 html.dark .bw-nav {
-  background: linear-gradient(180deg, rgba(17, 26, 46, 0.85), rgba(9, 13, 22, 0.75));
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 8px 32px rgba(0, 0, 0, 0.45);
+  background: rgba(17, 23, 34, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 [data-theme='dark'] .bw-window-bar,
 html.dark .bw-window-bar {
-  background: linear-gradient(180deg, rgba(26, 38, 64, 0.95), rgba(17, 26, 46, 0.95));
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #171F2C;
+  border-bottom: 1px solid #273142;
 }
 
 /* Landing focus ring & browser surface polish (adaptive on light and dark) */
@@ -1653,26 +1614,17 @@ html.dark .bw-window-bar {
    scrolling, condensed) moved p99 frame time 7.2ms -> 7.2ms with 0 frames over
    20ms either way: this pill is ~40k px of backdrop, and blurring it is free. */
 .bw-nav {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.80), rgba(255, 255, 255, 0.62));
+  background: rgba(255, 255, 255, 0.80);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  border: 1px solid rgba(255, 255, 255, 0.58);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 0 0 1px rgba(11, 18, 32, 0.04),
-    var(--bw-shadow-2);
-  /* FIXED GEOMETRY. The pill used to shed 3px of vertical padding and trim its
-     side padding when condensed, i.e. it SHRANK 6px as you scrolled past 24px
-     and grew back on the way up. On a toolbar that reads as the element
-     wobbling — the one thing a bar this prominent must never do — and because
-     padding is a layout property, the transition relaid the pill out on every
-     frame of those 300ms. Size is now state-independent: only the material
-     changes, and every property left in the transition below is paint-only. */
-  padding: 8px 6px 8px 11px;
-  transition: box-shadow 300ms var(--bw-ease-apple);
+  border: 1px solid rgba(23, 25, 29, 0.10);
+  box-shadow: var(--bw-shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  padding: 7px 8px 7px 12px;
+  transition: box-shadow 250ms var(--bw-ease-apple), border-color 250ms var(--bw-ease-apple);
 }
 
 .bw-nav[data-condensed='true'] {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 0 0 1px rgba(11, 18, 32, 0.05),
-    var(--bw-shadow-3);
+  box-shadow: var(--bw-shadow-3);
 }
 
 /* Glass has an opt-out, like the app's surfaces: `prefers-reduced-transparency`
@@ -1681,7 +1633,12 @@ html.dark .bw-window-bar {
   .bw-nav {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: rgba(255, 255, 255, 0.95);
+    background: rgba(255, 255, 255, 0.96);
+  }
+
+  [data-theme='dark'] .bw-nav,
+  html.dark .bw-nav {
+    background: rgba(17, 23, 34, 0.96);
   }
 }
 
@@ -1692,7 +1649,7 @@ html.dark .bw-window-bar {
   position: absolute;
   inset: 0;
   z-index: 0;
-  border-radius: 9999px;
+  border-radius: 9px;
   background: var(--bw-accent-tint);
 }
 
@@ -1715,10 +1672,10 @@ html.dark .bw-window-bar {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
+  height: 36px;
   padding: 0 12px;
   border-bottom: 1px solid var(--bw-line-soft);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(246, 248, 251, 0.94));
+  background: var(--bw-porcelain-2);
   border-radius: var(--bw-radius-window) var(--bw-radius-window) 0 0;
 }
 
@@ -1794,30 +1751,18 @@ html.dark .bw-window-bar {
   position: relative;
   border-radius: var(--bw-radius-panel);
   background: var(--bw-white);
-  border: 1px solid var(--bw-line-soft);
+  border: 1px solid var(--bw-line);
   box-shadow: var(--bw-shadow-1);
-  transition: transform 200ms var(--bw-ease-out);
+  transition: border-color 150ms var(--motion-ease-out);
 }
 
 .bw-surface::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  box-shadow: var(--bw-shadow-2);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 200ms var(--bw-ease-out);
+  display: none;
 }
 
 @media (hover: hover) {
   .bw-surface:hover {
-    transform: translateY(-2px);
-  }
-
-  .bw-surface:hover::after {
-    opacity: 1;
+    border-color: var(--bw-ink-3);
   }
 }
 

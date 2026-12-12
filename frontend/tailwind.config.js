@@ -28,6 +28,8 @@ export default {
           porcelain: 'var(--bw-porcelain-1)',
           'porcelain-2': 'var(--bw-porcelain-2)',
           surface: 'var(--bw-white)',
+          'surface-2': 'var(--surface-secondary)',
+          elevated: 'var(--surface-elevated)',
           ink: 'var(--bw-ink)',
           'ink-hover': 'var(--bw-ink-hover)',
           'ink-2': 'var(--bw-ink-2)',
@@ -43,6 +45,7 @@ export default {
           'amber-tint': 'var(--bw-amber-tint)',
           line: 'var(--bw-line)',
           'line-soft': 'var(--bw-line-soft)',
+          divider: 'var(--divider)',
           glass: 'var(--bw-glass)',
           /* Primary CTA pair. It must invert with the palette: "ink on
              porcelain" is dark-on-light in light mode and light-on-dark in
@@ -66,7 +69,8 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['IBM Plex Sans', 'Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        display: ['IBM Plex Sans', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
       },
       letterSpacing: {

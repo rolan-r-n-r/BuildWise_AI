@@ -87,15 +87,15 @@ export function ui(token: MotionToken): string {
 /* RADII — 6/8/10/12/16/20/24 + full. Rounded-2xl (16) is primary card; */
 /* 20 is panel; 24 is sheet modal. No nesting larger inside smaller. */
 /* ------------------------------------------------------------------ */
-export const RADII = { xs: 6, sm: 8, md: 10, lg: 12, xl: 16, panel: 20, sheet: 24, full: 9999 } as const;
+export const RADII = { xs: 6, sm: 9, md: 9, lg: 12, xl: 16, panel: 18, sheet: 18, full: 9999 } as const;
 
 /* ------------------------------------------------------------------ */
-/* TYPOGRAPHY — SF-adjacent stack; tabular figures for every number    */
-/* that changes or compares (apply class `ui-font-tabular`).           */
+/* TYPOGRAPHY — IBM Plex Sans + Inter; tabular figures for every      */
+/* measurement (apply class `ui-font-tabular`).                      */
 /* ------------------------------------------------------------------ */
 export const TYPOGRAPHY = {
   fontStack:
-    "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    "'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   monoStack: "'JetBrains Mono', 'Fira Code', monospace",
   sizes: { caption2: 10, caption: 11, footnote: 12, body: 13, headline: 15, title: 17 },
 } as const;
@@ -157,8 +157,8 @@ export interface InkPair {
 }
 
 export const APP_INK: Record<ThemeMode, InkPair> = {
-  light: { name: 'App Light', bg: '#F5F5F7', ink: '#1D1D1F', inkSecondary: '#6A6A6F' },
-  dark: { name: 'App Dark', bg: '#000000', ink: '#F5F5F7', inkSecondary: '#A1A1A6' },
+  light: { name: 'App Light', bg: '#F6F5F1', ink: '#17191D', inkSecondary: '#5B6068' },
+  dark: { name: 'App Dark', bg: '#0B0F17', ink: '#F2F4F7', inkSecondary: '#A2ACBA' },
 };
 
 /** Mirrors backend/app/services/floorplan/drawing_ir.py:2359–2370. */
@@ -174,10 +174,10 @@ export const SHEET_INK: Record<SheetTheme, InkPair> = {
 /* adapter, keeping the token single-source intact.                    */
 /* ------------------------------------------------------------------ */
 export const MAP_CAPTURE = {
-  /** Boundary fill + live edge: accent blue (matches --accent dark value) */
-  accent: '#0A84FF',
-  /** Magnetic guide lines: amber (matches --semantic-amber) */
-  guide: '#FF9F0A',
+  /** Boundary fill + live edge: sapphire engineering blue */
+  accent: '#2257D6',
+  /** Magnetic guide lines: ochre engineering amber */
+  guide: '#C67A10',
   /** Vertex marker core / halo */
   vertexStroke: '#FFFFFF',
 } as const;
@@ -204,16 +204,14 @@ export const MAP_CARTOGRAPHY = {
     hillshadeExaggeration: 0.32,
     pitch: 48,
   },
-  /** Standard-mode massing. One step lighter on dark so roofs read as volume. */
-  buildingLight: '#E8E6E1',
-  buildingDark: '#344054',
+  /** Standard-mode massing. Warm paper massing on light, deep graphite-navy on dark. */
+  buildingLight: '#E8E6E0',
+  buildingDark: '#232D3F',
   /**
-   * Dark-mode map ground. The provider's near-black ground swallowed the
-   * building massing and left the roads as the only legible thing on screen;
-   * one step of navy restores ground-to-roof separation without turning the
-   * dark theme into a light map.
+   * Dark-mode map ground aligned to the #0B0F17 / #111722 graphite-navy
+   * workstation palette so panels and cartography share one surface system.
    */
-  backgroundDark: '#141A24',
+  backgroundDark: '#101622',
 } as const;
 
 /* ------------------------------------------------------------------ */
@@ -240,19 +238,19 @@ export function spatialDuration(ms: number = MOTION.duration.spatial): number {
 /* accent = footprint, purple = wedge zones, cyan = frontage.          */
 /* ------------------------------------------------------------------ */
 export const MAP_OVERLAY = {
-  /** Setback band (plot ring + hatch tint): amber (matches --semantic-amber) */
-  setback: '#FF9F0A',
-  /** Buildable polygon: green, tuned for satellite basemaps (map-only value) */
-  buildable: '#30D158',
-  /** Building footprint: accent blue (matches MAP_CAPTURE.accent) */
-  footprint: '#0A84FF',
-  /** Wedge zones: purple (map-only value; no app-surface equivalent needed) */
-  wedge: '#BF5AF2',
-  /** Frontage highlight + arrow: cyan, distinct from accent and buildable */
-  frontage: '#64D2FF',
+  /** Setback band (plot ring + hatch tint): engineering ochre */
+  setback: '#C67A10',
+  /** Buildable polygon: muted mineral pine */
+  buildable: '#2A7B52',
+  /** Building footprint: sapphire engineering blue */
+  footprint: '#2257D6',
+  /** Wedge zones: neutral technical slate */
+  wedge: '#64748B',
+  /** Frontage highlight + arrow: steel teal */
+  frontage: '#0E7490',
   /** Arrow/marker halo */
   markerStroke: '#FFFFFF',
   /** Dimming veil outside the selected plot (never above the overlays). */
-  spotlight: '#000000',
+  spotlight: '#0B0F17',
   spotlightOpacity: 0.1,
 } as const;

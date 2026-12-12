@@ -24,9 +24,6 @@
   "src/components/SiteVisionCard.tsx": {
     "off-scale-duration": 1
   },
-  "src/landing/Backdrop.tsx": {
-    "hex-color": 8
-  },
   "src/landing/Hero.tsx": {
     "hex-color": 2
   },
