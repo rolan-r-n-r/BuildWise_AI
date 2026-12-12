@@ -93,3 +93,68 @@ def test_pg_pool_lifecycle():
     assert pool._current_size == 0
     pool.close_all()
     assert pool._current_size == 0
+
+
+def test_bw009_local_dev_env_examples_and_launcher():
+    """BW-009 regression: fresh local setup from .env.example files must target localhost development safely."""
+    from pathlib import Path
+    from dotenv import dotenv_values
+
+    repo_root = Path(__file__).resolve().parents[3]
+    backend_env = dotenv_values(repo_root / "backend" / ".env.example")
+    frontend_env = dotenv_values(repo_root / "frontend" / ".env.example")
+    bat_text = (repo_root / "run_project.bat").read_text(encoding="utf-8")
+
+    assert backend_env["ENVIRONMENT"] == "development"
+    assert backend_env["HOST"] == "127.0.0.1"
+    assert backend_env["COOKIE_SAMESITE"] == "lax"
+    assert backend_env["COOKIE_SECURE"].lower() == "false"
+    assert backend_env["BETTER_AUTH_URL"] == "http://localhost:5173"
+    assert "http://localhost:5173" in backend_env["CORS_ORIGINS"]
+    assert backend_env["DEFAULT_AI_PROVIDER"] == "mock"
+    assert backend_env["ENABLE_DEV_OTP_BYPASS"].lower() == "false"
+    assert backend_env["BREVO_API_KEY"] == ""
+    assert backend_env["GROQ_API_KEY"] == ""
+    assert backend_env["GEMINI_API_KEY"] == ""
+
+    assert frontend_env["VITE_API_URL"] == "http://localhost:8000"
+    assert "your-backend-api.onrender.com" not in frontend_env["VITE_API_URL"]
+    assert "secrets.token_urlsafe" in bat_text
+
+
+def test_bw015_caches_and_rate_limit_history_are_bounded_and_synchronized():
+    """BW-015 regression: caches and AI config rate-limit buckets are bounded and locked."""
+    import threading
+    from app.ai import routes as ai_routes
+    from app.ai import layout_critic as lc
+    from app.services import blueprint_ai_advisor as advisor_mod
+    from app.services import site_preview_service as preview_mod
+
+    lock_type = type(threading.Lock())
+    assert isinstance(advisor_mod._LRU_CACHE_LOCK, lock_type)
+    assert isinstance(preview_mod._preview_cache_lock, lock_type)
+    assert isinstance(lc._CRITIC_CACHE_LOCK, lock_type)
+    assert isinstance(ai_routes._validate_rate_limit_lock, lock_type)
+
+    # Simulate exceeding tracked user capacity on _validate_request_history
+    with ai_routes._validate_rate_limit_lock:
+        ai_routes._validate_request_history.clear()
+    try:
+        for i in range(ai_routes._VALIDATE_MAX_TRACKED_USERS + 50):
+            ai_routes._check_ai_rate_limit(f"u_rate_{i}")
+        assert len(ai_routes._validate_request_history) == ai_routes._VALIDATE_MAX_TRACKED_USERS
+    finally:
+        with ai_routes._validate_rate_limit_lock:
+            ai_routes._validate_request_history.clear()
+
+
+def test_compile_cors_origin_regex_handles_invalid_pattern():
+    from app.main import _compile_cors_origin_regex
+
+    assert _compile_cors_origin_regex("[unclosed-group") is None
+    assert _compile_cors_origin_regex("") is None
+    compiled = _compile_cors_origin_regex(r"^https://buildwise\.vercel\.app$")
+    assert compiled is not None
+    assert compiled.match("https://buildwise.vercel.app")
+
+

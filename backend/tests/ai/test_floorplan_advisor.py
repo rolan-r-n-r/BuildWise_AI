@@ -253,3 +253,203 @@ def test_number_guard_removes_every_digit():
     assert removed == ["82.8", "27", "3", "41"]
     assert not any("0" <= ch <= "9" for ch in text)
     assert text.count("[number removed]") == 4
+
+
+def test_bw002_cross_provider_key_isolation(isolated_db, monkeypatch):
+    """BW-002 regression: /api/floorplan/advisory must NEVER send non-Groq BYOK keys to Groq,
+    and must dispatch each provider strictly to its own endpoint with proper auth headers."""
+    from fastapi.testclient import TestClient
+    import httpx
+    from app.main import app
+    from app.db.database import get_connection
+    from app.db.ai_credential_repository import AICredentialRepository
+
+    with get_connection(isolated_db) as conn:
+        now = "2026-12-12T00:00:00Z"
+        conn.execute(
+            "INSERT OR REPLACE INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)",
+            ("adv_user", "Advisor Tester", "adv@example.com", now, now),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO session (id, expiresAt, token, createdAt, updatedAt, userId) VALUES (?, ?, ?, ?, ?, ?)",
+            ("adv_sess", "2099-01-01T00:00:00Z", "adv_token_123", now, now, "adv_user"),
+        )
+        conn.commit()
+
+    headers = {"Authorization": "Bearer adv_token_123"}
+    client = TestClient(app)
+
+    calls = []
+
+    async def fake_post(self, url: str, headers: dict = None, json: dict = None, **kwargs):
+        calls.append({"url": str(url), "headers": dict(headers or {}), "model": (json or {}).get("model")})
+        u = str(url)
+        if "generativelanguage.googleapis.com" in u:
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": "The plan fails on living proportions."}]}}]},
+                request=httpx.Request("POST", url),
+            )
+        if "api.openai.com" in u:
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": "The plan fails on living proportions."}}]},
+                request=httpx.Request("POST", url),
+            )
+        if "api.anthropic.com" in u:
+            return httpx.Response(
+                200,
+                json={"content": [{"type": "text", "text": "The plan fails on living proportions."}]},
+                request=httpx.Request("POST", url),
+            )
+        if "localhost:11434" in u:
+            return httpx.Response(
+                200,
+                json={"message": {"content": "The plan fails on living proportions."}},
+                request=httpx.Request("POST", url),
+            )
+        if "api.groq.com" in u:
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": "The plan fails on living proportions."}}]},
+                request=httpx.Request("POST", url),
+            )
+        return httpx.Response(404, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+
+    # Save Gemini via BYOK endpoint as preferred provider (without specifying provider in payload)
+    assert client.post(
+        "/api/ai/providers",
+        json={"provider": "gemini", "api_key": "AIza_SECRET_GEMINI_KEY_XYZ", "selected_model": "gemini-2.5-flash", "validate_first": False},
+        headers=headers,
+    ).status_code == 201
+    assert client.put(
+        "/api/ai/preference",
+        json={"preferred_provider": "gemini", "preferred_model": "gemini-2.5-flash"},
+        headers=headers,
+    ).status_code == 200
+
+    base_req = _payload().model_dump()
+    base_req["provider"] = None  # Simulate UI omitting provider so user's preference wins
+
+    resp_gem = client.post("/api/floorplan/advisory", json=base_req, headers=headers)
+    assert resp_gem.status_code == 200
+    data_gem = resp_gem.json()
+    assert data_gem["meta"]["provider_requested"] == "gemini"
+    assert "gemini" in data_gem["meta"]["provider_used"]
+    assert not any("api.groq.com" in c["url"] for c in calls), "Gemini key leaked to Groq!"
+    assert calls[-1]["headers"].get("x-goog-api-key") == "AIza_SECRET_GEMINI_KEY_XYZ"
+    assert "Authorization" not in calls[-1]["headers"]
+
+    # OpenAI explicit
+    calls.clear()
+    assert client.post(
+        "/api/ai/providers",
+        json={"provider": "openai", "api_key": "sk-SECRET-OPENAI-KEY", "selected_model": "gpt-4o-mini", "validate_first": False},
+        headers=headers,
+    ).status_code == 201
+    req_oai = {**base_req, "plan_hash": "plan-bw002-oai", "provider": "openai"}
+    resp_oai = client.post("/api/floorplan/advisory", json=req_oai, headers=headers)
+    assert resp_oai.status_code == 200
+    assert calls[-1]["url"] == "https://api.openai.com/v1/chat/completions"
+    assert calls[-1]["headers"].get("Authorization") == "Bearer sk-SECRET-OPENAI-KEY"
+    assert not any("api.groq.com" in c["url"] for c in calls)
+
+    # Anthropic explicit
+    calls.clear()
+    assert client.post(
+        "/api/ai/providers",
+        json={"provider": "anthropic", "api_key": "sk-ant-SECRET-ANTHROPIC", "selected_model": "claude-3-5-haiku-20241022", "validate_first": False},
+        headers=headers,
+    ).status_code == 201
+    req_ant = {**base_req, "plan_hash": "plan-bw002-ant", "provider": "anthropic"}
+    resp_ant = client.post("/api/floorplan/advisory", json=req_ant, headers=headers)
+    assert resp_ant.status_code == 200
+    assert calls[-1]["url"] == "https://api.anthropic.com/v1/messages"
+    assert calls[-1]["headers"].get("x-api-key") == "sk-ant-SECRET-ANTHROPIC"
+    assert not any("api.groq.com" in c["url"] for c in calls)
+
+    # Ollama explicit
+    calls.clear()
+    assert client.post(
+        "/api/ai/providers",
+        json={"provider": "ollama", "api_key": "", "selected_model": "llama3:latest", "base_url": "http://localhost:11434", "validate_first": False},
+        headers=headers,
+    ).status_code == 201
+    req_oll = {**base_req, "plan_hash": "plan-bw002-oll", "provider": "ollama"}
+    resp_oll = client.post("/api/floorplan/advisory", json=req_oll, headers=headers)
+    assert resp_oll.status_code == 200
+    assert calls[-1]["url"] == "http://localhost:11434/api/chat"
+
+    # Unsupported provider never sends any credentials
+    calls.clear()
+    req_bad = {**base_req, "plan_hash": "plan-bw002-bad", "provider": "unknown_ai"}
+    resp_bad = client.post("/api/floorplan/advisory", json=req_bad, headers=headers)
+    assert resp_bad.status_code == 200
+    assert calls == []
+    assert resp_bad.json()["narrative"] is None
+
+
+def test_ask_gemini_breaks_early_on_auth_error(monkeypatch):
+    import httpx
+
+    calls = []
+
+    async def fake_post(self, url: str, headers: dict = None, json: dict = None, **kwargs):
+        calls.append(url)
+        return httpx.Response(401, json={"error": {"message": "API key expired"}}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    raw, used, err = asyncio.run(advisor._ask_gemini(_payload(), "bad-key", model="gemini-2.5-flash"))
+    assert raw is None
+    assert used == "unavailable"
+    assert "HTTP 401" in (err or "")
+    assert len(calls) == 1, f"Expected immediate stop on 401, got {len(calls)} attempts"
+
+
+def test_requirements_parser_supports_ollama_and_handles_ssrf_safely(monkeypatch):
+    import httpx
+    from app.ai.requirements_parser import parse_client_requirements
+
+    captured = []
+
+    async def fake_post(self, url: str, json: dict = None, **kwargs):
+        captured.append((str(url), json))
+        return httpx.Response(
+            200,
+            json={
+                "message": {
+                    "content": '{"target_bedroom_count": 3, "target_bathroom_count": 2, "specialized_spaces": ["pooja_room"], "spatial_adjacencies": [], "orientation_preferences": [], "explicit_exclusions": []}'
+                }
+            },
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    out = asyncio.run(
+        parse_client_requirements(
+            "3 BHK with pooja room",
+            ai_provider="ollama",
+            model="llama3:latest",
+            base_url="http://localhost:11434",
+        )
+    )
+    assert out.extraction_source == "ollama_llm"
+    assert out.target_bedroom_count == 3
+    assert "pooja_room" in out.specialized_spaces
+    assert captured and captured[0][0] == "http://localhost:11434/api/chat"
+
+    # SSRF metadata URL must never make an outbound call and falls back cleanly
+    captured.clear()
+    ssrf_out = asyncio.run(
+        parse_client_requirements(
+            "3 BHK with study",
+            ai_provider="ollama",
+            base_url="http://169.254.169.254",
+        )
+    )
+    assert captured == []
+    assert ssrf_out.extraction_source == "regex_fallback"
+
+

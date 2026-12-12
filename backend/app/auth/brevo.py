@@ -135,12 +135,25 @@ async def send_brevo_otp_email(
     sender_name = settings.BREVO_SENDER_NAME.strip() or "BuildWise AI"
 
     if not api_key:
+        if settings.is_production:
+            logger.error(
+                "[Brevo Error] BREVO_API_KEY is not configured in production; "
+                "transactional OTP email delivery failed."
+            )
+            return False
+        if settings.dev_otp_bypass_allowed:
+            logger.warning(
+                "[Brevo Dev Bypass] BREVO_API_KEY not configured and ENABLE_DEV_OTP_BYPASS=true. "
+                "Email dispatch simulated for recipient: %s.",
+                email,
+            )
+            return True
         logger.warning(
-            "[Brevo Security Notice] BREVO_API_KEY not configured. "
-            "Email dispatch simulated for recipient: %s. Use fallback OTP: 123456",
+            "[Brevo Unavailable] BREVO_API_KEY not configured and ENABLE_DEV_OTP_BYPASS is disabled; "
+            "email delivery unavailable for recipient: %s.",
             email,
         )
-        return True
+        return False
 
     if event_type == "email-verification":
         subject = "BuildWise Account Verification Code"

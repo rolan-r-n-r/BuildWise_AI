@@ -17,6 +17,7 @@ Contracts:
 
 import hashlib
 import json
+import threading
 import time
 import uuid
 from collections import OrderedDict
@@ -50,33 +51,37 @@ class BoundaryStatutoryViolation(ValueError):
 
 
 # --------------------------------------------------------------------------- #
-#  Bounded TTL cache (mono-threaded asyncio: no locking needed)                #
+#  Bounded thread-safe TTL cache                                              #
 # --------------------------------------------------------------------------- #
 
 _preview_cache: "OrderedDict[str, Tuple[float, SitePreviewResponse]]" = OrderedDict()
+_preview_cache_lock = threading.Lock()
 
 
 def clear_preview_cache() -> None:
-    _preview_cache.clear()
+    with _preview_cache_lock:
+        _preview_cache.clear()
 
 
 def _cache_get(key: str) -> Optional[SitePreviewResponse]:
-    entry = _preview_cache.get(key)
-    if entry is None:
-        return None
-    ts, resp = entry
-    if time.monotonic() - ts > PREVIEW_CACHE_TTL_SECONDS:
-        _preview_cache.pop(key, None)
-        return None
-    _preview_cache.move_to_end(key)
-    return resp
+    with _preview_cache_lock:
+        entry = _preview_cache.get(key)
+        if entry is None:
+            return None
+        ts, resp = entry
+        if time.monotonic() - ts > PREVIEW_CACHE_TTL_SECONDS:
+            _preview_cache.pop(key, None)
+            return None
+        _preview_cache.move_to_end(key)
+        return resp
 
 
 def _cache_set(key: str, resp: SitePreviewResponse) -> None:
-    _preview_cache[key] = (time.monotonic(), resp)
-    _preview_cache.move_to_end(key)
-    while len(_preview_cache) > PREVIEW_CACHE_MAX_ENTRIES:
-        _preview_cache.popitem(last=False)
+    with _preview_cache_lock:
+        _preview_cache[key] = (time.monotonic(), resp)
+        _preview_cache.move_to_end(key)
+        while len(_preview_cache) > PREVIEW_CACHE_MAX_ENTRIES:
+            _preview_cache.popitem(last=False)
 
 
 # --------------------------------------------------------------------------- #

@@ -291,3 +291,44 @@ def test_t2_unit_count_boundary_keeps_its_named_refusal():
     detail = str(three.json().get("detail"))
     assert "not implemented for T2_FAMILY_APARTMENT" in detail
     assert "Implemented values are 1" in detail
+
+
+@pytest.mark.parametrize(
+    "bad_kwargs",
+    [
+        {"ground_coverage_ratio": 0.0},
+        {"ground_coverage_ratio": 1.2},
+        {"built_up_area_sqft": 0.0},
+        {"built_up_area_sqft": -500.0},
+        {"built_up_area_sqft": 99_000_000.0},
+        {"plot_width_m": float("nan")},
+        {"plot_depth_m": float("inf")},
+        {"latitude": 95.0},
+        {"longitude": float("nan")},
+        {"solar_axis_degrees": 400.0},
+        {"prevailing_wind_direction_degrees": -15.0},
+    ],
+)
+def test_bw013_floorplan_request_bounds_and_non_finite_rejected(bad_kwargs):
+    """BW-013 regression: unrealistic bounds and NaN/Infinity values must be rejected with ValidationError."""
+    with pytest.raises(ValidationError):
+        FloorPlanRequest(**bad_kwargs)
+
+
+@pytest.mark.parametrize(
+    "bad_proj",
+    [
+        {"name": "P1", "latitude": float("nan"), "longitude": 77.59},
+        {"name": "P2", "latitude": 12.97, "longitude": 185.0},
+        {"name": "P3", "latitude": 12.97, "longitude": 77.59, "built_up_area_sqft": 10_000_000.0},
+        {"name": "P4", "latitude": 12.97, "longitude": 77.59, "total_cost_inr": float("inf")},
+        {"name": "P5", "latitude": 12.97, "longitude": 77.59, "composite_score": float("nan")},
+    ],
+)
+def test_bw013_project_create_bounds_and_non_finite_rejected(bad_proj):
+    """BW-013 regression: ProjectCreate rejects out-of-range coordinates, absurd sizes, and NaN/Infinity."""
+    from app.schemas.project import ProjectCreate
+
+    with pytest.raises(ValidationError):
+        ProjectCreate(**bad_proj)
+

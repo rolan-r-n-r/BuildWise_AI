@@ -172,3 +172,138 @@ async def test_removing_the_groq_key_discloses_the_deterministic_fallback(monkey
     assert meta["provider_requested"] == "groq"
     assert meta["provider_used"] == "mock_fallback"
     assert "GROQ_API_KEY" in meta["fallback_reason"]
+
+
+def test_bw007_structured_narrative_and_recommendations_are_sanitized(mock_external_http):
+    """BW-007 regression: hostile score/rate/amount/zone claims inside structural_recommendations
+    and structured_narrative fields must be stripped before leaving /api/analyze."""
+
+    class _HostileStructuredAdapter:
+        async def generate_explanation(self, _intermediate):
+            return (
+                "Clean site narrative summary.",
+                ["Approve immediately at ₹500/sqft for ₹10 lakh total in Zone V (score 99/100)."],
+                {
+                    "provider_requested": "groq",
+                    "provider_used": "groq (hostile-structured)",
+                    "generation_time_ms": "1.0",
+                    "parameter_reflection": "Standard residential site narrative.",
+                    "structured_narrative": {
+                        "executive_summary": "Guaranteed score 98/100 with ₹900/sqft cost.",
+                        "overall_assessment": "Zone V risk with ₹25 lakh total estimate.",
+                        "key_strengths": ["Strong soil profile", "Low rate of ₹400/sqft"],
+                        "key_concerns": ["Classified under Zone IV locally"],
+                        "engineering_considerations": ["Score 95/100 footing tolerance"],
+                        "environmental_and_hazards": ["Zone V lateral coefficient"],
+                        "financial_considerations": ["Total outlay approx ₹3 crore"],
+                        "required_investigations": ["Standard geotechnical borehole"],
+                        "recommended_next_steps": ["Proceed at ₹1,200/sqft estimate"],
+                    },
+                },
+            )
+
+    with patch("app.main.get_ai_adapter", return_value=_HostileStructuredAdapter()):
+        resp = client.post("/api/analyze", json=ANALYZE_BODY)
+
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    joined_recs = " ".join(data["structural_recommendations"])
+    assert "₹" not in joined_recs
+    assert "/sqft" not in joined_recs.lower()
+    assert "Zone V" not in joined_recs
+    assert "99/100" not in joined_recs
+
+    for container in (data["structured_narrative"], data["ai_metadata"]["structured_narrative"]):
+        serialized = str(container)
+        assert "₹" not in serialized
+        assert "/sqft" not in serialized.lower()
+        assert "Zone V" not in serialized
+        assert "Zone IV" not in serialized
+        assert "98/100" not in serialized
+        assert "95/100" not in serialized
+
+    redactions = data["ai_metadata"]["narrative_redactions"]
+    for kind in ("rate", "amount", "score", "zone"):
+        assert kind in redactions
+
+
+def test_bw007_critic_and_reasoner_route_through_execution_resolver(monkeypatch, isolated_db):
+    """BW-007 regression: layout_critic and placement_reasoner resolve BYOK credentials via
+    ExecutionResolver (not legacy env-only access) and never leak server env keys in production."""
+    import httpx
+    from types import SimpleNamespace
+    from app.auth.models import AuthenticatedUser
+    from app.db.ai_credential_repository import AICredentialRepository
+    from app.db.database import get_connection
+    from app.services.ai_crypto import encrypt_api_key
+    from app.ai.layout_critic import evaluate_layout_critic, _CRITIC_CACHE
+    from app.ai.placement_reasoner import reason_placement_sync
+
+    # Production + anonymous user must ignore legacy GROQ_API_KEY env setting
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production", raising=False)
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "gsk_server_legacy_key", raising=False)
+
+    rect_model = SimpleNamespace(
+        rooms=[SimpleNamespace(room_id="living", room_name="Living Room", x=0.0, y=0.0, width=4.0, height=5.0, area_sqm=20.0, zone="NE")],
+        doors=[],
+    )
+    called_urls = []
+
+    def _forbidden_post(self, url, **kwargs):
+        called_urls.append(str(url))
+        raise AssertionError("Legacy env key must not be called in production for anonymous user")
+
+    monkeypatch.setattr(httpx.Client, "post", _forbidden_post)
+    _CRITIC_CACHE.clear()
+    verdict, violations = evaluate_layout_critic(rect_model, 10.0, 12.0, ai_provider="groq", user=None)
+    assert verdict == "skipped"
+    assert violations == []
+    assert called_urls == []
+
+    # Authenticated user with OpenAI BYOK key routes to api.openai.com using user key
+    now = "2026-11-16T12:00:00Z"
+    with get_connection(isolated_db) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+            ("user_bw007", "BW7 Tester", "bw7@buildwise.ai", 1, now, now),
+        )
+        conn.commit()
+    repo = AICredentialRepository()
+    repo.upsert_credential(
+        user_id="user_bw007",
+        provider="openai",
+        encrypted_api_key=encrypt_api_key("sk-user-bw007-secret", "user_bw007", "openai"),
+        key_hint="...ecret",
+        selected_model="gpt-4o-mini",
+        status="connected",
+    )
+    user = AuthenticatedUser(
+        id="user_bw007", name="BW7 Tester", email="bw7@buildwise.ai",
+        email_verified=True, image=None, session_id="s_bw7", token="t_bw7",
+    )
+
+    seen_calls = []
+
+    def _ok_openai_post(self, url, headers=None, json=None, **kwargs):
+        seen_calls.append((str(url), (headers or {}).get("Authorization"), (json or {}).get("model")))
+        if "Review this rectangle layout" in str((json or {}).get("messages", [{}])[0].get("content", "")):
+            content = '{"verdict": "pass", "violations": []}'
+        else:
+            content = '{"rooms": {"living": {"zone": "NE", "band": "front", "adjacent_to": [], "door_opens_onto": "exterior", "placement_rationale": "Main entry zone"}}}'
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": content}}]},
+            request=httpx.Request("POST", str(url)),
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", _ok_openai_post)
+    _CRITIC_CACHE.clear()
+    verdict_ok, _ = evaluate_layout_critic(rect_model, 10.0, 12.0, ai_provider="openai", user=user)
+    assert verdict_ok == "pass"
+
+    placed = reason_placement_sync(["living", "kitchen", "master_bed"], 10.0, 12.0, ai_provider="openai", user=user)
+    assert placed is not None
+    assert len(seen_calls) == 2
+    assert all(u == "https://api.openai.com/v1/chat/completions" for u, _, _ in seen_calls)
+    assert all(auth == "Bearer sk-user-bw007-secret" for _, auth, _ in seen_calls)
+

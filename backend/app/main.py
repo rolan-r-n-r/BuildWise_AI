@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import json
 import math
+import re
 import uuid
 import time
 import logging
@@ -167,10 +168,22 @@ else:
         if origin and origin != "*" and origin not in ALLOWED_ORIGINS:
             ALLOWED_ORIGINS.append(origin)
 
+def _compile_cors_origin_regex(pattern: Optional[str]) -> Optional[re.Pattern]:
+    if not pattern:
+        return None
+    try:
+        return re.compile(pattern)
+    except re.error as exc:
+        logger.error("Invalid CORS_ORIGIN_REGEX pattern %r ignored: %s", pattern, exc)
+        return None
+
+
+_CORS_ORIGIN_REGEX_COMPILED = _compile_cors_origin_regex(settings.CORS_ORIGIN_REGEX)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_origin_regex=settings.CORS_ORIGIN_REGEX,
+    allow_origin_regex=_CORS_ORIGIN_REGEX_COMPILED.pattern if _CORS_ORIGIN_REGEX_COMPILED else None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -178,6 +191,100 @@ app.add_middleware(
     # exposing any report content.
     expose_headers=["X-Buildwise-Report-Cache"],
 )
+
+
+_CSRF_MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_CSRF_SESSION_COOKIE_NAMES = ("better-auth.session_token", "__Secure-better-auth.session_token")
+# Credential/OTP endpoints accept unauthenticated credentials and may legitimately
+# receive requests from clients without Origin/Referer even if a prior cookie exists;
+# explicit untrusted Origin/Referer/Sec-Fetch-Site is STILL rejected on every path.
+_CSRF_PUBLIC_AUTH_PATHS = frozenset({
+    "/api/auth/sign-in/email",
+    "/api/auth/sign-up/email",
+    "/api/auth/email-otp/send-verification-otp",
+    "/api/auth/email-otp/verify-email",
+    "/api/auth/email-otp/reset-password",
+})
+
+
+def _normalize_origin(raw_url: str) -> str:
+    """Extract normalized 'scheme://netloc' from an Origin or Referer URL."""
+    from urllib.parse import urlsplit
+
+    clean = (raw_url or "").strip()
+    if not clean or clean.lower() == "null":
+        return ""
+    parts = urlsplit(clean)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return ""
+    return f"{parts.scheme.lower()}://{parts.netloc.lower()}"
+
+
+def _is_trusted_csrf_origin(origin_norm: str, request: Request) -> bool:
+    if not origin_norm:
+        return False
+    allowed = {o.strip().rstrip("/").lower() for o in ALLOWED_ORIGINS if o}
+    better_auth_orig = _normalize_origin(settings.BETTER_AUTH_URL)
+    if better_auth_orig:
+        allowed.add(better_auth_orig)
+    for o in getattr(settings, "CORS_ORIGINS", []) or []:
+        if o and o != "*":
+            norm = _normalize_origin(o)
+            if norm:
+                allowed.add(norm)
+    self_orig = _normalize_origin(str(request.base_url))
+    if self_orig:
+        allowed.add(self_orig)
+
+    if origin_norm in allowed:
+        return True
+    if _CORS_ORIGIN_REGEX_COMPILED and _CORS_ORIGIN_REGEX_COMPILED.match(origin_norm):
+        return True
+    return False
+
+
+@app.middleware("http")
+async def csrf_origin_protection(request: Request, call_next):
+    """Enforce Origin/Referer CSRF validation on cookie-authenticated mutations.
+
+    Production cross-site cookies use SameSite=None; Secure (Vercel -> Render),
+    so malicious third-party sites would otherwise carry ambient credentials on
+    POST/PUT/PATCH/DELETE requests without an explicit Origin/Referer gate.
+    """
+    if request.method in _CSRF_MUTATING_METHODS:
+        has_session_cookie = any(bool(request.cookies.get(name)) for name in _CSRF_SESSION_COOKIE_NAMES)
+        if has_session_cookie:
+            raw_origin = request.headers.get("origin")
+            raw_referer = request.headers.get("referer")
+            sec_fetch_site = (request.headers.get("sec-fetch-site") or "").strip().lower()
+
+            if raw_origin is not None:
+                norm_origin = _normalize_origin(raw_origin)
+                if not _is_trusted_csrf_origin(norm_origin, request):
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "CSRF validation failed: untrusted request Origin."},
+                    )
+            elif raw_referer is not None:
+                norm_referer = _normalize_origin(raw_referer)
+                if not _is_trusted_csrf_origin(norm_referer, request):
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "CSRF validation failed: untrusted request Referer."},
+                    )
+            else:
+                # Reject explicit cross-site Fetch metadata in all environments, and
+                # enforce mandatory Origin/Referer on cookie mutations in production
+                # (except public credential/OTP auth endpoints that don't rely on ambient cookies).
+                if sec_fetch_site == "cross-site" or (
+                    settings.is_production and request.url.path not in _CSRF_PUBLIC_AUTH_PATHS
+                ):
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "CSRF validation failed: Origin or Referer header required."},
+                    )
+
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -848,7 +955,11 @@ async def analyze_site(
     # score / rate / total / seismic zone it asserts is removed before it is
     # returned.  Those values exist only in the deterministic fields above, so
     # no reader can mistake a model guess for a certified number.
-    from app.services.ai_narrative import sanitize_narrative
+    from app.services.ai_narrative import (
+        sanitize_narrative,
+        sanitize_narrative_list,
+        sanitize_structured_narrative,
+    )
 
     _narrative_redactions: List[str] = []
     if ai_meta.get("parameter_reflection"):
@@ -859,11 +970,14 @@ async def analyze_site(
         _clean_summary, _summary_redactions = sanitize_narrative(str(summary))
         summary = _clean_summary
         _narrative_redactions.extend(r for r in _summary_redactions if r not in _narrative_redactions)
+    if ai_recs:
+        _clean_recs, _rec_redactions = sanitize_narrative_list(list(ai_recs))
+        ai_recs = _clean_recs
+        _narrative_redactions.extend(r for r in _rec_redactions if r not in _narrative_redactions)
+
     # The model's self-reported score is not a report value and must not travel
     # beside one; the certified score is `feasibility_score` (deterministic).
     ai_meta.pop("feasibility_score", None)
-    ai_meta["narrative_class"] = "advisory_non_certified"
-    ai_meta["narrative_redactions"] = ",".join(dict.fromkeys(_narrative_redactions))
 
     param_reflection = ai_meta.get("parameter_reflection") or (
         f"Site analysis reflects {req.built_up_area_sqft:,.0f} sq ft built-up area with {req.quality_grade.capitalize()} "
@@ -873,15 +987,22 @@ async def analyze_site(
     cost_breakdown_val = cost_estimate.model_dump()
     vastu_compliance_val = vastu_advisory.model_dump()
 
-    # Resolve structured AI narrative
+    # Resolve & sanitize structured AI narrative
     from app.schemas.response import SiteFeasibilityAIAnalysis
     validated_structured_narrative = None
     structured_narrative_raw = ai_meta.get("structured_narrative")
     if structured_narrative_raw and isinstance(structured_narrative_raw, dict):
+        _clean_sn, _sn_redactions = sanitize_structured_narrative(structured_narrative_raw)
+        _narrative_redactions.extend(r for r in _sn_redactions if r not in _narrative_redactions)
+        ai_meta = {**ai_meta, "structured_narrative": _clean_sn}
+        structured_narrative_raw = _clean_sn
         try:
             validated_structured_narrative = SiteFeasibilityAIAnalysis.model_validate(structured_narrative_raw)
         except Exception as _sn_err:
             logger.debug(f"Could not validate structured_narrative: {_sn_err}")
+
+    ai_meta["narrative_class"] = "advisory_non_certified"
+    ai_meta["narrative_redactions"] = ",".join(dict.fromkeys(_narrative_redactions))
 
     try:
         return AnalysisResponse(
@@ -1133,94 +1254,139 @@ async def create_generative_floorplan(
     try:
         stage = "validation"
         logger.info(f"[BLUEPRINT][{req_id}] Input validation completed (rss={_get_rss_mb()}MB)")
-        if format == "pdf" and req.multi_storey is not None:
-            # Direct export of pre-generated multi-storey model (skips solver re-run)
-            ms_dict = req.multi_storey.model_dump()
-            typology = req.building_typology or req.multi_storey.building_typology or "residential_single"
-            typ_label = typology.replace("_", " ").title()
-            total_floors = req.multi_storey.total_storeys
-            built_up_sqft = req.built_up_area_sqft or (req.multi_storey.total_built_up_area_sqm * 10.764)
-            first_floor = ms_dict["floors"][0] if ms_dict.get("floors") else {}
-            # Metrics for a re-exported model are MEASURED from that model, not
-            # Copied from constants. A metric the floormodel does not
-            # carry stays None and prints as “—”.
-            _ms_floors = ms_dict.get("floors") or []
-            _ms_rooms = [r for _f in _ms_floors for r in (_f.get("rooms") or [])]
-            _ms_usable = sum(
-                float(r.get("area_sqm") or 0.0) for r in _ms_rooms
-                if r.get("zone_category") not in ("circulation", "terrace")
-            )
-            _ms_circulation = sum(
-                float(r.get("area_sqm") or 0.0) for r in _ms_rooms
-                if r.get("zone_category") == "circulation"
-            )
-            _ms_util_num = sum(float(_f.get("built_up_area_sqm") or 0.0) for _f in _ms_floors)
-            _ms_util_den = sum(
-                float((_f.get("envelope") or {}).get("area_sqm") or 0.0) for _f in _ms_floors
-            )
-            _ms_vastu = [
-                float(_f["vastu_score_pct"]) for _f in _ms_floors
-                if isinstance(_f.get("vastu_score_pct"), (int, float))
-            ]
-            _ms_plumb = [
-                float(_f["plumbing_stack_alignment_pct"]) for _f in _ms_floors
-                if isinstance(_f.get("plumbing_stack_alignment_pct"), (int, float))
-            ]
-            fp_payload = {
-                "plan_verdict": compute_plan_verdict({
-                    "multi_storey": ms_dict,
-                    "mathematical_certificate": ms_dict.get("mathematical_certificate"),
-                }),
-                "multi_storey": ms_dict,
-                "plot_width_m": req.plot_width_m or (req.multi_storey.plot_width_m if req.multi_storey else None),
-                "plot_depth_m": req.plot_depth_m or (req.multi_storey.plot_depth_m if req.multi_storey else None),
-                "seed": str(req.multi_storey.seed if req.multi_storey else "GEN-F01"),
-                "metrics": {
-                    "vastu_compliance_pct": (round(sum(_ms_vastu) / len(_ms_vastu), 1) if _ms_vastu else None),
-                    "plumbing_adjacency_score": (round(sum(_ms_plumb) / len(_ms_plumb), 1) if _ms_plumb else None),
-                    "space_utilization_pct": (
-                        round(100.0 * _ms_util_num / _ms_util_den, 1) if _ms_util_den > 0 else None
-                    ),
-                    "plot_coverage_pct": (req.ground_coverage_ratio or 0.6) * 100,
-                    "total_built_up_sqm": req.multi_storey.total_built_up_area_sqm,
-                    "circulation_efficiency_pct": (
-                        round(100.0 * _ms_usable / (_ms_usable + _ms_circulation), 1)
-                        if (_ms_usable + _ms_circulation) > 0 else None
-                    ),
-                },
-                "rectangles": {
-                    "envelope": first_floor.get("envelope", {}),
-                    "rooms": first_floor.get("rooms", []),
-                    "doors": first_floor.get("doors", []),
-                    "windows": first_floor.get("windows", []),
-                },
-                "placements": [
-                    {
-                        "room_id": r.get("room_id", ""),
-                        "room_name": r.get("room_name", ""),
-                        "row": 0,
-                        "col": 0,
-                        "width": int(r.get("width_m", 1)),
-                        "height": int(r.get("depth_m", 1)),
-                        "area_sqm": r.get("area_sqm", 0),
-                        "width_m": r.get("width_m", 0),
-                        "depth_m": r.get("depth_m", 0),
-                        "zone": r.get("zone", ""),
-                        "vastu_compliant": r.get("vastu_compliant", True),
-                    }
-                    for r in first_floor.get("rooms", [])
+        if format == "pdf" and (req.exported_plan is not None or req.multi_storey is not None):
+            # Direct export of pre-generated plan/multi-storey model (skips solver re-run)
+            if isinstance(req.exported_plan, dict) and req.exported_plan:
+                fp_payload = dict(req.exported_plan)
+                ms_dict = (
+                    fp_payload.get("multi_storey")
+                    if isinstance(fp_payload.get("multi_storey"), dict)
+                    else (req.multi_storey.model_dump() if req.multi_storey is not None else None)
+                )
+                if ms_dict is not None and "multi_storey" not in fp_payload:
+                    fp_payload["multi_storey"] = ms_dict
+                if req.plot_polygon is not None and not fp_payload.get("plot_polygon"):
+                    fp_payload["plot_polygon"] = req.plot_polygon.model_dump()
+                if "site_plan" not in fp_payload and isinstance(ms_dict, dict) and ms_dict.get("site_plan"):
+                    fp_payload["site_plan"] = ms_dict.get("site_plan")
+                if not fp_payload.get("plan_verdict"):
+                    fp_payload["plan_verdict"] = compute_plan_verdict(fp_payload)
+                if not fp_payload.get("plan_verdict_reasons"):
+                    fp_payload["plan_verdict_reasons"] = plan_verdict_reasons(fp_payload)
+
+                ms_typ = (ms_dict or {}).get("building_typology") if isinstance(ms_dict, dict) else None
+                typology = req.building_typology or ms_typ or "residential_single"
+                typ_label = str(typology).replace("_", " ").title()
+                total_floors = int(
+                    (ms_dict or {}).get("total_storeys")
+                    if isinstance(ms_dict, dict) and (ms_dict or {}).get("total_storeys")
+                    else (req.floors or 1)
+                )
+                total_sqm = (ms_dict or {}).get("total_built_up_area_sqm") if isinstance(ms_dict, dict) else None
+                built_up_sqft = req.built_up_area_sqft or (
+                    float(total_sqm) * 10.764 if isinstance(total_sqm, (int, float)) else (
+                        (req.plot_width_m or 10.0) * (req.plot_depth_m or 12.0) * 10.764 * (req.ground_coverage_ratio or 0.6)
+                    )
+                )
+                _stable_seed = str(
+                    fp_payload.get("seed")
+                    or ((ms_dict or {}).get("seed") if isinstance(ms_dict, dict) else None)
+                    or req.seed
+                    or "GEN-F01"
+                )
+                _plot_w = req.plot_width_m or ((ms_dict or {}).get("plot_width_m") if isinstance(ms_dict, dict) else None)
+                _plot_d = req.plot_depth_m or ((ms_dict or {}).get("plot_depth_m") if isinstance(ms_dict, dict) else None)
+            else:
+                ms_dict = req.multi_storey.model_dump()
+                typology = req.building_typology or req.multi_storey.building_typology or "residential_single"
+                typ_label = typology.replace("_", " ").title()
+                total_floors = req.multi_storey.total_storeys
+                built_up_sqft = req.built_up_area_sqft or (req.multi_storey.total_built_up_area_sqm * 10.764)
+                first_floor = ms_dict["floors"][0] if ms_dict.get("floors") else {}
+                _ms_floors = ms_dict.get("floors") or []
+                _ms_rooms = [r for _f in _ms_floors for r in (_f.get("rooms") or [])]
+                _ms_usable = sum(
+                    float(r.get("area_sqm") or 0.0) for r in _ms_rooms
+                    if r.get("zone_category") not in ("circulation", "terrace")
+                )
+                _ms_circulation = sum(
+                    float(r.get("area_sqm") or 0.0) for r in _ms_rooms
+                    if r.get("zone_category") == "circulation"
+                )
+                _ms_util_num = sum(float(_f.get("built_up_area_sqm") or 0.0) for _f in _ms_floors)
+                _ms_util_den = sum(
+                    float((_f.get("envelope") or {}).get("area_sqm") or 0.0) for _f in _ms_floors
+                )
+                _ms_vastu = [
+                    float(_f["vastu_score_pct"]) for _f in _ms_floors
+                    if isinstance(_f.get("vastu_score_pct"), (int, float))
                 ]
-            }
-            _stable_seed = str(req.multi_storey.seed if req.multi_storey else "GEN-F01")
+                _ms_plumb = [
+                    float(_f["plumbing_stack_alignment_pct"]) for _f in _ms_floors
+                    if isinstance(_f.get("plumbing_stack_alignment_pct"), (int, float))
+                ]
+                fp_payload = {
+                    "plan_verdict": compute_plan_verdict({
+                        "multi_storey": ms_dict,
+                        "mathematical_certificate": ms_dict.get("mathematical_certificate"),
+                    }),
+                    "multi_storey": ms_dict,
+                    "site_plan": ms_dict.get("site_plan"),
+                    "mathematical_certificate": ms_dict.get("mathematical_certificate"),
+                    "plot_polygon": (req.plot_polygon.model_dump() if req.plot_polygon else ms_dict.get("plot_polygon")),
+                    "plot_width_m": req.plot_width_m or (req.multi_storey.plot_width_m if req.multi_storey else None),
+                    "plot_depth_m": req.plot_depth_m or (req.multi_storey.plot_depth_m if req.multi_storey else None),
+                    "seed": str(req.multi_storey.seed if req.multi_storey else "GEN-F01"),
+                    "metrics": {
+                        "vastu_compliance_pct": (round(sum(_ms_vastu) / len(_ms_vastu), 1) if _ms_vastu else None),
+                        "plumbing_adjacency_score": (round(sum(_ms_plumb) / len(_ms_plumb), 1) if _ms_plumb else None),
+                        "space_utilization_pct": (
+                            round(100.0 * _ms_util_num / _ms_util_den, 1) if _ms_util_den > 0 else None
+                        ),
+                        "plot_coverage_pct": (req.ground_coverage_ratio or 0.6) * 100,
+                        "total_built_up_sqm": req.multi_storey.total_built_up_area_sqm,
+                        "circulation_efficiency_pct": (
+                            round(100.0 * _ms_usable / (_ms_usable + _ms_circulation), 1)
+                            if (_ms_usable + _ms_circulation) > 0 else None
+                        ),
+                    },
+                    "rectangles": {
+                        "envelope": first_floor.get("envelope", {}),
+                        "rooms": first_floor.get("rooms", []),
+                        "doors": first_floor.get("doors", []),
+                        "windows": first_floor.get("windows", []),
+                    },
+                    "placements": [
+                        {
+                            "room_id": r.get("room_id", ""),
+                            "room_name": r.get("room_name", ""),
+                            "row": 0,
+                            "col": 0,
+                            "width": int(r.get("width_m", 1)),
+                            "height": int(r.get("depth_m", 1)),
+                            "area_sqm": r.get("area_sqm", 0),
+                            "width_m": r.get("width_m", 0),
+                            "depth_m": r.get("depth_m", 0),
+                            "zone": r.get("zone", ""),
+                            "vastu_compliant": r.get("vastu_compliant", True),
+                        }
+                        for r in first_floor.get("rooms", [])
+                    ],
+                }
+                _stable_seed = str(req.multi_storey.seed if req.multi_storey else "GEN-F01")
+                _plot_w = req.plot_width_m or (req.multi_storey.plot_width_m if req.multi_storey else None)
+                _plot_d = req.plot_depth_m or (req.multi_storey.plot_depth_m if req.multi_storey else None)
+
             mock_analysis = {
                 "request_id": f"BW-FP-{_stable_seed}",
                 "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
-                # Use the caller's actual site coordinates when
-                # provided instead of a hardcoded Bengaluru placeholder.
                 "coordinates": {"latitude": req.latitude if req.latitude is not None else 0.0, "longitude": req.longitude if req.longitude is not None else 0.0},
                 "formatted_address": (
-                    f"{typ_label} Multi-Storey Architectural Dossier"
-                    + (f" (WGS84 {req.latitude:.5f}, {req.longitude:.5f})" if req.latitude is not None and req.longitude is not None else "")
+                    req.formatted_address
+                    or (
+                        f"{typ_label} Architectural Dossier"
+                        + (f" (WGS84 {req.latitude:.5f}, {req.longitude:.5f})" if req.latitude is not None and req.longitude is not None else "")
+                    )
                 ),
                 "overall_suitability_score": 90.0,
                 "suitability_verdict": "Architectural Design Complete",
@@ -1228,14 +1394,20 @@ async def create_generative_floorplan(
                 "quality_grade": req.quality_grade or "standard",
                 "floors": total_floors,
                 "building_typology": typology,
-                "plot_width_m": req.plot_width_m or (req.multi_storey.plot_width_m if req.multi_storey else None),
-                "plot_depth_m": req.plot_depth_m or (req.multi_storey.plot_depth_m if req.multi_storey else None),
-                "seed": str(req.multi_storey.seed if req.multi_storey else "GEN-F01"),
+                "plot_width_m": _plot_w,
+                "plot_depth_m": _plot_d,
+                "seed": _stable_seed,
                 "engineering_summary": req.client_notes or f"Autonomous architectural spatial allocation generated by BuildWise CF-HSA Multi-Storey Solver for {typ_label}.",
             }
+            _fp_hash = hashlib.sha256(
+                json.dumps(fp_payload, sort_keys=True, default=str).encode("utf-8")
+            ).hexdigest()[:16]
             _cache_key_data = {
-                key: value for key, value in mock_analysis.items()
-                if key not in ("request_id", "timestamp")
+                **{
+                    key: value for key, value in mock_analysis.items()
+                    if key not in ("request_id", "timestamp")
+                },
+                "floor_plan_hash": _fp_hash,
             }
             pdf_stream, cache_hit = await asyncio.to_thread(
                 generate_pdf_report_with_cache,
@@ -1391,14 +1563,22 @@ async def create_generative_floorplan(
                 "seed": str(getattr(response, "seed", None) or (response.multi_storey.seed if response.multi_storey else "GEN-F01")),
                 "engineering_summary": req.client_notes or f"Autonomous architectural spatial allocation generated by BuildWise CF-HSA Multi-Storey Solver for {typ_label}.",
             }
+            _fp_dump = response.model_dump()
+            _fp_hash = hashlib.sha256(
+                json.dumps(_fp_dump, sort_keys=True, default=str).encode("utf-8")
+            ).hexdigest()[:16]
+            mock_analysis["formatted_address"] = req.formatted_address or mock_analysis["formatted_address"]
             _cache_key_data = {
-                key: value for key, value in mock_analysis.items()
-                if key not in ("request_id", "timestamp")
+                **{
+                    key: value for key, value in mock_analysis.items()
+                    if key not in ("request_id", "timestamp")
+                },
+                "floor_plan_hash": _fp_hash,
             }
             pdf_stream, cache_hit = await asyncio.to_thread(
                 generate_pdf_report_with_cache,
                 mock_analysis,
-                floor_plan=response.model_dump(),
+                floor_plan=_fp_dump,
                 dossier_only=True,
                 include_construction_schedules=True,
                 cache_key_data=_cache_key_data,
@@ -1480,7 +1660,18 @@ async def floorplan_remediation(req: RemediationIn):
     from app.services.floorplan.remediation import build_options
 
     try:
-        return await asyncio.to_thread(build_options, req)
+        async with asyncio.timeout(45.0):
+            async with _BLUEPRINT_SEMAPHORE:
+                return await asyncio.wait_for(
+                    asyncio.to_thread(build_options, req, budget_seconds=30.0),
+                    timeout=35.0,
+                )
+    except (asyncio.TimeoutError, TimeoutError):
+        logger.error("Remediation dry-run timed out on server.")
+        raise HTTPException(
+            status_code=504,
+            detail="Floor plan remediation timed out on server (exceeded 35s limit). Please simplify constraints or try fewer changes.",
+        )
     except Exception as exc:  # noqa: BLE001
         logger.exception("Remediation dry-run failed")
         raise HTTPException(status_code=500, detail="An internal error occurred during remediation dry-run.")
@@ -1499,10 +1690,18 @@ async def floorplan_advisory(
     """
     from app.ai.floorplan_advisor import advise
     resolver = ExecutionResolver()
-    plan = resolver.resolve_plan(current_user, req.provider)
+    plan = resolver.resolve_plan(current_user, req.provider, req.model)
 
     try:
-        return await advise(req, api_key=plan.api_key)
+        return await advise(
+            req,
+            api_key=plan.api_key,
+            provider=plan.provider,
+            model=plan.model,
+            base_url=plan.base_url,
+            execution_mode=plan.execution_mode,
+            fallback_reason=plan.fallback_reason,
+        )
     except Exception as exc:  # noqa: BLE001 - the advisor must never break the plan
         logger.warning(f"Floorplan advisor failed: {exc}")
         from app.schemas.remediation import AdvisoryMeta, AdvisoryOut
@@ -1555,7 +1754,8 @@ async def parse_requirements_endpoint(
             req.requirements_text,
             ai_provider=plan.provider,
             api_key=plan.api_key,
-            model=plan.model
+            model=plan.model,
+            base_url=plan.base_url,
         )
     except Exception as e:
         logger.warning(f"Error parsing requirements: {e}")

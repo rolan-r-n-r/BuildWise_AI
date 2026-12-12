@@ -79,6 +79,7 @@ class Settings:
     BREVO_API_KEY: str = os.getenv("BREVO_API_KEY", "")
     BREVO_SENDER_EMAIL: str = os.getenv("BREVO_SENDER_EMAIL", "security@buildwise.ai")
     BREVO_SENDER_NAME: str = os.getenv("BREVO_SENDER_NAME", "BuildWise AI")
+    ENABLE_DEV_OTP_BYPASS: bool = os.getenv("ENABLE_DEV_OTP_BYPASS", "false").lower() in ("true", "1", "yes")
     AI_CREDENTIAL_ENCRYPTION_KEY: str = os.getenv(
         "AI_CREDENTIAL_ENCRYPTION_KEY",
         "buildwise-byok-default-dev-encryption-key-min-32-bytes",
@@ -87,6 +88,11 @@ class Settings:
     @property
     def is_production(self) -> bool:
         return self.ENVIRONMENT.lower() == "production"
+
+    @property
+    def dev_otp_bypass_allowed(self) -> bool:
+        """Dev OTP bypass may only operate outside production when explicitly enabled and Brevo is unset."""
+        return (not self.is_production) and bool(self.ENABLE_DEV_OTP_BYPASS) and (not self.BREVO_API_KEY.strip())
 
     def validate_security(self) -> List[str]:
         warnings = []
@@ -99,6 +105,10 @@ class Settings:
                 warnings.append("SECURITY CRITICAL: AI_CREDENTIAL_ENCRYPTION_KEY is set to the default placeholder in production.")
             elif len(self.AI_CREDENTIAL_ENCRYPTION_KEY) < 32:
                 warnings.append("SECURITY WARNING: AI_CREDENTIAL_ENCRYPTION_KEY is shorter than 32 characters in production.")
+            if self.ENABLE_DEV_OTP_BYPASS:
+                warnings.append("SECURITY CRITICAL: ENABLE_DEV_OTP_BYPASS is enabled in production (ignored by runtime guard).")
+            if not self.BREVO_API_KEY.strip():
+                warnings.append("SECURITY WARNING: BREVO_API_KEY is not configured in production; OTP email delivery is unavailable.")
         return warnings
 
 settings = Settings()

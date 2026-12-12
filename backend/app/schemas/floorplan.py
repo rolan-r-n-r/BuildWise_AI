@@ -14,7 +14,7 @@ class TerraceBandSpec(BaseModel):
     Occupied region = plate minus band.
     """
     edge: Literal["N", "S", "E", "W"] = Field(..., description="Edge along which terrace band is cut (N, S, E, W)")
-    depth_m: float = Field(..., ge=0.0, description="Depth of terrace band in meters")
+    depth_m: float = Field(..., ge=0.0, le=500.0, allow_inf_nan=False, description="Depth of terrace band in meters")
 
 
 class FloorPlanRequest(BaseModel):
@@ -23,8 +23,8 @@ class FloorPlanRequest(BaseModel):
     # was silently clamped to 60 x 60 m). The upper bound therefore only guards
     # against absurd/typo input; coverage - not a dimension clamp - limits the
     # building footprint.
-    plot_width_m: Optional[float] = Field(default=None, ge=6.0, le=2000.0, description="Plot frontage width in meters (bounding box of a captured boundary)")
-    plot_depth_m: Optional[float] = Field(default=None, ge=6.0, le=2000.0, description="Plot depth in meters (bounding box of a captured boundary)")
+    plot_width_m: Optional[float] = Field(default=None, ge=6.0, le=2000.0, allow_inf_nan=False, description="Plot frontage width in meters (bounding box of a captured boundary)")
+    plot_depth_m: Optional[float] = Field(default=None, ge=6.0, le=2000.0, allow_inf_nan=False, description="Plot depth in meters (bounding box of a captured boundary)")
     plot_polygon: Optional[PlotPolygonModel] = Field(
         default=None,
         description="Optional canonical plot polygon [(x_m, y_m)] in local tangent plane"
@@ -45,14 +45,14 @@ class FloorPlanRequest(BaseModel):
     )
     quality_grade: Optional[Literal["basic", "standard", "premium"]] = Field(default="standard", description="Specification grade: basic, standard, premium")
     floors: Optional[int] = Field(default=1, ge=1, le=10, description="Number of storeys/levels")
-    built_up_area_sqft: Optional[float] = Field(default=None, allow_inf_nan=False, description="Total plinth/built-up area in sq ft")
-    ground_coverage_ratio: Optional[float] = Field(default=0.60, allow_inf_nan=False, description="Ground coverage ratio applied")
+    built_up_area_sqft: Optional[float] = Field(default=None, ge=50.0, le=5000000.0, allow_inf_nan=False, description="Total plinth/built-up area in sq ft")
+    ground_coverage_ratio: Optional[float] = Field(default=0.60, ge=0.05, le=1.0, allow_inf_nan=False, description="Ground coverage ratio applied")
     client_notes: Optional[str] = Field(default=None, max_length=240, description="Optional client notes / design requirements")
     ai_provider: Optional[Literal["mock", "deterministic", "groq", "gemini", "openai", "anthropic", "ollama"]] = Field(default="mock", description="AI provider for LLM room program synthesis (mock, deterministic, groq, gemini, openai, anthropic, ollama)")
     ai_model: Optional[str] = Field(default=None, description="Optional model identifier")
     room_program: Optional[RoomProgram] = Field(default=None, description="Explicit LLM or caller-provided room program")
-    solar_axis_degrees: Optional[float] = Field(default=None, allow_inf_nan=False, description="Optimal solar axis in degrees")
-    prevailing_wind_direction_degrees: Optional[float] = Field(default=None, allow_inf_nan=False, description="Prevailing wind azimuth in degrees")
+    solar_axis_degrees: Optional[float] = Field(default=None, ge=0.0, le=360.0, allow_inf_nan=False, description="Optimal solar axis in degrees")
+    prevailing_wind_direction_degrees: Optional[float] = Field(default=None, ge=0.0, le=360.0, allow_inf_nan=False, description="Prevailing wind azimuth in degrees")
     top_vastu_entrances: Optional[List[str]] = Field(default=None, description="Top ranked auspicious entrance orientations")
     program_source: Optional[str] = Field(default=None, description="Pre-computed program source: llm, cache, or fallback")
     bypass_cache: Optional[bool] = Field(default=False, description="Whether to bypass room program cache for fresh generation")
@@ -64,8 +64,8 @@ class FloorPlanRequest(BaseModel):
         default=None,
         description="Optional pre-generated multi-storey building model for direct PDF export or re-rendering"
     )
-    latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0, description="Site latitude for the dossier header (avoids a hardcoded placeholder city)")
-    longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0, description="Site longitude for the dossier header")
+    latitude: Optional[float] = Field(default=None, ge=-90.0, le=90.0, allow_inf_nan=False, description="Site latitude for the dossier header (avoids a hardcoded placeholder city)")
+    longitude: Optional[float] = Field(default=None, ge=-180.0, le=180.0, allow_inf_nan=False, description="Site longitude for the dossier header")
     floor_plate_masks: Optional[Dict[str, Dict[str, Literal["present", "terrace", "void"]]] | Dict[int, Dict[str, Literal["present", "terrace", "void"]]]] = Field(
         default=None,
         description="Per-floor wing presence mask: floor_index -> wing_id -> present|terrace|void"
@@ -128,6 +128,15 @@ class FloorPlanRequest(BaseModel):
             "ladder measures S2 but will not make it the active generation "
             "until this is true; the unconfirmed result stays a remediation card."
         ),
+    )
+    formatted_address: Optional[str] = Field(
+        default=None,
+        max_length=400,
+        description="Optional site address label for direct PDF dossier export",
+    )
+    exported_plan: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Already-solved FloorPlanResponse payload for lossless PDF dossier export without re-solving",
     )
 
     @model_validator(mode="after")

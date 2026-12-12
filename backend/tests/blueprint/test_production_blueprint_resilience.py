@@ -121,23 +121,19 @@ async def test_fewer_than_three_rooms_rejected():
 
 
 @pytest.mark.asyncio
-async def test_blueprint_timeout_returns_504(monkeypatch):
-    """Verify that a hung solver returns 504 Gateway Timeout rather than crashing."""
-    import time
-
-    def mock_hung_solver(req):
-        time.sleep(0.5)
-
+async def test_blueprint_timeout_returns_504():
+    """Verify that a hung solver returns 504 Gateway Timeout without leaking an unawaited to_thread coroutine."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # Patch solve_with_escalation and set a tiny timeout
-        import app.main as main_mod
         from unittest.mock import patch
 
         async def mock_wait_for(fut, timeout):
+            # Explicitly close unawaited inner coroutine (e.g. asyncio.to_thread) to avoid GC RuntimeWarning
+            if asyncio.iscoroutine(fut):
+                fut.close()
             raise asyncio.TimeoutError()
 
-        with patch("asyncio.wait_for", side_effect=asyncio.TimeoutError):
+        with patch("asyncio.wait_for", side_effect=mock_wait_for):
             payload = {
                 "plot_width_m": 10.0,
                 "plot_depth_m": 12.0,

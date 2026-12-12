@@ -181,3 +181,69 @@ def test_plan_hash_is_stable_and_request_bound(fixture, payload):
     assert h1 == h2
     other = payload.request.model_copy(update={"floors": 5})
     assert plan_hash(other, fixture["warnings"], fixture["plan_verdict"]) != h1
+
+
+def test_bw008_remediation_bounds_workers_and_returns_on_timeout(monkeypatch, payload):
+    """BW-008 regression: build_options caps ThreadPoolExecutor workers <= 2 and does not
+    hang waiting for timed-out worker threads past budget_seconds."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor as RealExecutor
+    from app.services.floorplan import remediation as rem_mod
+
+    assert rem_mod.REMEDIATION_MAX_WORKERS <= 2
+
+    observed_workers = []
+
+    class _TrackingExecutor(RealExecutor):
+        def __init__(self, max_workers=None, *args, **kwargs):
+            observed_workers.append(max_workers)
+            super().__init__(max_workers=max_workers, *args, **kwargs)
+
+    def _slow_measure(req, patch, baseline):
+        time.sleep(1.5)
+        return rem_mod.MeasuredEffect(), {}
+
+    monkeypatch.setattr(rem_mod, "ThreadPoolExecutor", _TrackingExecutor)
+    monkeypatch.setattr(rem_mod, "measure", _slow_measure)
+
+    started = time.perf_counter()
+    out = rem_mod.build_options(payload, budget_seconds=0.05)
+    elapsed = time.perf_counter() - started
+
+    assert observed_workers and observed_workers[0] <= 2
+    assert elapsed < 1.0, f"build_options stalled waiting on slow futures: {elapsed:.2f}s"
+    timed_out_errors = [o.error for o in out.options if o.error]
+    assert timed_out_errors and any("timed out" in e.lower() or "budget" in e.lower() for e in timed_out_errors)
+
+
+def test_bw008_remediation_endpoint_uses_semaphore_and_returns_504_on_timeout(monkeypatch, payload):
+    """BW-008 regression: /api/floorplan/remediation acquires _BLUEPRINT_SEMAPHORE and returns 504 on timeout."""
+    from fastapi.testclient import TestClient
+    import app.main as main_mod
+    from app.services.floorplan import remediation as rem_mod
+
+    sem_entries = []
+
+    class _SpySemaphore:
+        def __init__(self):
+            self._sem = main_mod.asyncio.Semaphore(1)
+
+        async def __aenter__(self):
+            sem_entries.append("enter")
+            return await self._sem.__aenter__()
+
+        async def __aexit__(self, exc_type, exc, tb):
+            sem_entries.append("exit")
+            return await self._sem.__aexit__(exc_type, exc, tb)
+
+    def _raising_timeout(*args, **kwargs):
+        raise TimeoutError("simulated remediation timeout")
+
+    monkeypatch.setattr(main_mod, "_BLUEPRINT_SEMAPHORE", _SpySemaphore())
+    monkeypatch.setattr(rem_mod, "build_options", _raising_timeout)
+
+    client = TestClient(main_mod.app)
+    resp = client.post("/api/floorplan/remediation", json=payload.model_dump())
+    assert resp.status_code == 504
+    assert "timed out" in resp.json()["detail"].lower()
+    assert sem_entries == ["enter", "exit"]

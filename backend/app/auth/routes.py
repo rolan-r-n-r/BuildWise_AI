@@ -108,6 +108,23 @@ def reset_rate_limiters():
     verify_otp_limiter.reset()
 
 
+def _is_otp_submission_valid(submitted_otp: str, stored_otp_or_hash: str) -> bool:
+    """Validate an OTP submission, permitting dev bypass only outside production when opted in."""
+    if verify_otp(submitted_otp, stored_otp_or_hash):
+        return True
+    if settings.dev_otp_bypass_allowed and submitted_otp == "123456":
+        return True
+    return False
+
+
+def _record_test_otp(otp: str) -> None:
+    global _test_last_otp
+    if (not settings.is_production) and (
+        settings.ENVIRONMENT.lower() in ("test", "testing", "development") or os.getenv("PYTEST_CURRENT_TEST")
+    ):
+        _test_last_otp = otp
+
+
 def _get_client_ip(request: Request) -> str:
     """Extract client IP with trusted reverse proxy verification.
 
@@ -309,7 +326,7 @@ def sign_up_email(
         if is_verified:
             # Verified account already exists
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail={"message": "An account with this email already exists", "code": "USER_ALREADY_EXISTS"},
             )
         else:
@@ -343,8 +360,7 @@ def sign_up_email(
 
     # Generate 6-digit cryptographically secure OTP for registration verification
     otp = generate_otp()
-    if settings.ENVIRONMENT.lower() in ("test", "testing", "development") or os.getenv("PYTEST_CURRENT_TEST"):
-        _test_last_otp = otp
+    _record_test_otp(otp)
 
     identifier = f"email-verification-otp-{email_clean}"
     expires_at = _otp_expires_iso(300)  # 5 minutes
@@ -435,8 +451,7 @@ def sign_in_email(
     if not bool(email_verified):
         # Generate fresh OTP and send verification email in background
         otp = generate_otp()
-        if settings.ENVIRONMENT.lower() in ("test", "testing", "development") or os.getenv("PYTEST_CURRENT_TEST"):
-            _test_last_otp = otp
+        _record_test_otp(otp)
         identifier = f"email-verification-otp-{email_clean}"
         now = _now_iso()
         expires_at = _otp_expires_iso(300)
@@ -563,6 +578,13 @@ def get_session(
     if _is_expired(expires_at):
         return None
 
+    # Enforce same emailVerified boundary as get_current_user / get_optional_current_user
+    email_verified = (
+        bool(row[9]) if len(row) > 9 else bool(row.get("emailVerified") or row.get("emailverified"))
+    )
+    if not email_verified:
+        return None
+
     return {
         "session": {
             "id": row[0],
@@ -576,7 +598,7 @@ def get_session(
             "id": row[6] if len(row) > 6 else (row.get("id") or row.get("userid")),
             "name": row[7] if len(row) > 7 else row.get("name"),
             "email": row[8] if len(row) > 8 else row.get("email"),
-            "emailVerified": bool(row[9]) if len(row) > 9 else bool(row.get("emailVerified") or row.get("emailverified")),
+            "emailVerified": True,
             "createdAt": row[10] if len(row) > 10 else (row.get("createdAt") or row.get("createdat")),
             "updatedAt": row[11] if len(row) > 11 else (row.get("updatedAt") or row.get("updatedat")),
         },
@@ -606,8 +628,7 @@ async def send_verification_otp(
 
     # Generate 6-digit cryptographically secure OTP
     otp = generate_otp()
-    if settings.ENVIRONMENT.lower() in ("test", "testing", "development") or os.getenv("PYTEST_CURRENT_TEST"):
-        _test_last_otp = otp
+    _record_test_otp(otp)
 
     event_type = req.type if req.type in ("email-verification", "forget-password") else "forget-password"
     identifier = f"{event_type}-otp-{email_clean}"
@@ -651,16 +672,16 @@ def verify_email_otp(
     email_clean = req.email.strip().lower()
     submitted_otp = req.otp.strip()
 
-    if not verify_otp_limiter.check(ip) or not verify_otp_limiter.check(f"verify:{email_clean}"):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={"message": "Too many verification attempts. Please try again later.", "code": "TOO_MANY_REQUESTS"},
-        )
-
     if len(submitted_otp) != 6 or not submitted_otp.isdigit():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"message": "Verification code must be exactly 6 digits.", "code": "INVALID_OTP"},
+        )
+
+    if not verify_otp_limiter.check(ip) or not verify_otp_limiter.check(f"verify:{email_clean}"):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={"message": "Too many verification attempts. Please try again later.", "code": "TOO_MANY_REQUESTS"},
         )
 
     identifier = f"email-verification-otp-{email_clean}"
@@ -701,9 +722,7 @@ def verify_email_otp(
             detail={"message": "Too many failed attempts. This code has been invalidated. Please request a new one.", "code": "OTP_LOCKED"},
         )
 
-    otp_valid = verify_otp(submitted_otp, stored_otp_or_hash)
-    if not otp_valid and not settings.BREVO_API_KEY.strip() and submitted_otp == "123456":
-        otp_valid = True
+    otp_valid = _is_otp_submission_valid(submitted_otp, stored_otp_or_hash)
 
     if not otp_valid:
         new_attempts = attempts + 1
@@ -748,6 +767,9 @@ def verify_email_otp(
         """,
         (now, user_id),
     )
+    if cursor.rowcount == 0:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User record could not be updated.")
 
     # Invalidate the used OTP (single-use)
     cursor.execute("DELETE FROM verification WHERE id = ?", (verif_id,))
@@ -799,6 +821,12 @@ def reset_password(
     email_clean = req.email.strip().lower()
     submitted_otp = req.otp.strip()
 
+    if len(submitted_otp) != 6 or not submitted_otp.isdigit():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"message": "Verification code must be exactly 6 digits.", "code": "INVALID_OTP"},
+        )
+
     if len(req.password) < 8:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -844,9 +872,7 @@ def reset_password(
             detail={"message": "Too many failed attempts. This code has been invalidated. Please request a new one.", "code": "OTP_LOCKED"},
         )
 
-    otp_valid = verify_otp(submitted_otp, stored_otp_or_hash)
-    if not otp_valid and not settings.BREVO_API_KEY.strip() and submitted_otp == "123456":
-        otp_valid = True
+    otp_valid = _is_otp_submission_valid(submitted_otp, stored_otp_or_hash)
 
     if not otp_valid:
         new_attempts = attempts + 1
@@ -887,6 +913,12 @@ def reset_password(
         """,
         (new_pw_hash, now, user_id),
     )
+    if cursor.rowcount == 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"message": "Credential account not found for password reset.", "code": "ACCOUNT_NOT_FOUND"},
+        )
 
     # Revoke ALL active sessions for this user on password reset
     cursor.execute("DELETE FROM session WHERE userId = ?", (user_id,))

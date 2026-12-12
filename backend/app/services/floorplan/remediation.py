@@ -21,7 +21,7 @@ import hashlib
 import json
 import math
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.schemas.floorplan import FloorPlanRequest
@@ -65,6 +65,8 @@ FIXED_PREFIXES = (
 )
 COVERAGE_CEILING = 0.70
 MAX_DROPPED_ROOMS = 3
+REMEDIATION_MAX_WORKERS = 2
+REMEDIATION_BUDGET_SECONDS = 28.0
 
 
 def _warning_codes(warnings: List[str]) -> List[str]:
@@ -310,8 +312,12 @@ def measure(
     return effects, evidence
 
 
-def build_options(payload: RemediationIn) -> RemediationOut:
-    """Derive every applicable option and re-solve each one."""
+def build_options(
+    payload: RemediationIn,
+    *,
+    budget_seconds: float = REMEDIATION_BUDGET_SECONDS,
+) -> RemediationOut:
+    """Derive every applicable option and re-solve each one within bounded concurrency & budget."""
     request = payload.request
     warnings = list(payload.warnings)
     baseline = payload.baseline
@@ -603,26 +609,41 @@ def build_options(payload: RemediationIn) -> RemediationOut:
         )
 
     started = time.perf_counter()
-    if options:
-        with ThreadPoolExecutor(max_workers=min(4, len(options))) as pool:
-            # Constraints have no patch to solve; submitting one would measure
-            # the unmodified plan and dress a refusal up as a recommendation.
-            measurable = [
-                option for option in options if option.available and option.patch
-            ]
+    # Constraints have no patch to solve; submitting one would measure
+    # the unmodified plan and dress a refusal up as a recommendation.
+    measurable = [
+        option for option in options if option.available and option.patch
+    ]
+    if measurable:
+        max_workers = max(1, min(REMEDIATION_MAX_WORKERS, len(measurable)))
+        deadline = started + max(0.05, float(budget_seconds))
+        pool = ThreadPoolExecutor(max_workers=max_workers)
+        timed_out = False
+        try:
             futures = [
                 pool.submit(measure, request, option.patch, baseline)
                 for option in measurable
             ]
             for option, future in zip(measurable, futures):
+                if timed_out:
+                    future.cancel()
+                    option.error = "Remediation dry-run skipped because server time budget expired."
+                    continue
+                remaining = max(0.01, deadline - time.perf_counter())
                 try:
-                    effect, evidence = future.result()
+                    effect, evidence = future.result(timeout=remaining)
                     option.effect = effect
                     option.details = {**option.details, **evidence}
                     if option.id == "enlarge_plate" and effect.plate_area_m2:
                         option.title = f"Enlarge the plate to {effect.plate_area_m2:.1f} m²"
+                except (FuturesTimeoutError, TimeoutError):
+                    timed_out = True
+                    future.cancel()
+                    option.error = "Remediation dry-run timed out within server time budget."
                 except Exception as exc:  # noqa: BLE001 - one option must not sink the rest
                     option.error = str(exc)[:240]
+        finally:
+            pool.shutdown(wait=not timed_out, cancel_futures=timed_out)
 
     # When no validated configuration certifies, every card says so with the
     # best measured numbers instead of implying that Apply will certify it.

@@ -81,7 +81,11 @@ def test_unauthenticated_request_rejected(multi_user_env):
 def test_expired_session_rejected(multi_user_env):
     client = multi_user_env["client"]
     token = multi_user_env["token_expired"]
-    resp = client.get("/api/projects", cookies={"better-auth.session_token": f"{token}.sig"})
+    client.cookies.set("better-auth.session_token", f"{token}.sig")
+    try:
+        resp = client.get("/api/projects")
+    finally:
+        client.cookies.clear()
     assert resp.status_code == 401
     assert "Invalid or expired session" in resp.json()["detail"]
 
@@ -97,11 +101,17 @@ def test_multi_user_project_and_report_isolation(multi_user_env):
     token_a = multi_user_env["token_a"]
     token_b = multi_user_env["token_b"]
 
-    auth_a = {"cookies": {"better-auth.session_token": f"{token_a}.sig"}}
+    def _as_user_a(method: str, url: str, **kwargs):
+        client.cookies.set("better-auth.session_token", f"{token_a}.sig")
+        try:
+            return getattr(client, method)(url, **kwargs)
+        finally:
+            client.cookies.clear()
+
     auth_b = {"headers": {"Authorization": f"Bearer {token_b}"}}
 
     # Verify profile endpoints
-    me_a = client.get("/api/auth/me", **auth_a).json()
+    me_a = _as_user_a("get", "/api/auth/me").json()
     assert me_a["email"] == "alice@example.com"
     assert me_a["id"] == "user_a"
 
@@ -124,7 +134,7 @@ def test_multi_user_project_and_report_isolation(multi_user_env):
         },
         "is_bookmarked": True,
     }
-    resp_create_a = client.post("/api/projects", json=create_payload_a, **auth_a)
+    resp_create_a = _as_user_a("post", "/api/projects", json=create_payload_a)
     assert resp_create_a.status_code == 201
     proj_a = resp_create_a.json()
     proj_a_id = proj_a["id"]
@@ -159,7 +169,7 @@ def test_multi_user_project_and_report_isolation(multi_user_env):
     assert resp_create_b_same_name.json()["user_id"] == "user_b"
 
     # Step 4: User A lists projects -> sees ONLY User A's projects
-    list_a = client.get("/api/projects", **auth_a).json()
+    list_a = _as_user_a("get", "/api/projects").json()
     assert list_a["total"] == 1
     assert list_a["items"][0]["id"] == proj_a_id
     assert list_a["items"][0]["name"] == "Project Alpha"
@@ -197,7 +207,7 @@ def test_multi_user_project_and_report_isolation(multi_user_env):
     assert idor_report.status_code == 404
 
     # Step 10: Verify User A's project remains completely untampered and intact
-    get_a = client.get(f"/api/projects/{proj_a_id}", **auth_a)
+    get_a = _as_user_a("get", f"/api/projects/{proj_a_id}")
     assert get_a.status_code == 200
     detail_a = get_a.json()
     assert detail_a["name"] == "Project Alpha"
@@ -205,18 +215,18 @@ def test_multi_user_project_and_report_isolation(multi_user_env):
     assert detail_a["is_bookmarked"] is True
 
     # User A can export their own report
-    report_a = client.get(f"/api/projects/{proj_a_id}/report", **auth_a)
+    report_a = _as_user_a("get", f"/api/projects/{proj_a_id}/report")
     assert report_a.status_code == 200
     assert report_a.headers["content-type"] == "application/pdf"
     assert len(report_a.content) > 1000
 
     # Step 11: User A deletes their project
-    del_a = client.delete(f"/api/projects/{proj_a_id}", **auth_a)
+    del_a = _as_user_a("delete", f"/api/projects/{proj_a_id}")
     assert del_a.status_code == 200
     assert del_a.json()["status"] == "deleted"
 
     # User A verified 404 after deletion
-    assert client.get(f"/api/projects/{proj_a_id}", **auth_a).status_code == 404
+    assert _as_user_a("get", f"/api/projects/{proj_a_id}").status_code == 404
 
 
 def test_auth_endpoints_full_cycle(multi_user_env):
@@ -309,7 +319,11 @@ def test_auth_endpoints_full_cycle(multi_user_env):
     assert dup_resp.status_code == 422
 
     # 8. Get session now works and shows verified user
-    sess_resp = client.get("/api/auth/get-session", cookies={"better-auth.session_token": token})
+    client.cookies.set("better-auth.session_token", token)
+    try:
+        sess_resp = client.get("/api/auth/get-session")
+    finally:
+        client.cookies.clear()
     assert sess_resp.status_code == 200
     sess_data = sess_resp.json()
     assert sess_data["user"]["name"] == "Diana Prince"
@@ -373,7 +387,11 @@ def test_auth_endpoints_full_cycle(multi_user_env):
     assert reset_resp.json() == {"success": True}
 
     # 14. Verify pre-reset session was revoked
-    old_sess_resp = client.get("/api/auth/get-session", cookies={"better-auth.session_token": new_token})
+    client.cookies.set("better-auth.session_token", new_token)
+    try:
+        old_sess_resp = client.get("/api/auth/get-session")
+    finally:
+        client.cookies.clear()
     assert old_sess_resp.status_code == 200
     assert old_sess_resp.json() is None
 
@@ -793,5 +811,244 @@ def test_existing_account_grandfathering():
         os.remove(path)
     except OSError:
         pass
+
+
+@pytest.mark.asyncio
+async def test_bw001_otp_bypass_security_matrix(multi_user_env, monkeypatch, caplog):
+    """BW-001 regression: hardcoded '123456' OTP bypass must NEVER operate in production
+    and must require explicit opt-in outside production."""
+    from app.auth import routes
+    from app.auth.brevo import send_brevo_otp_email
+    from app.auth.crypto import hash_otp
+
+    client = multi_user_env["client"]
+    db_path = multi_user_env["db_path"]
+
+    def _seed_otp(email: str, event_type: str, real_otp: str):
+        now = datetime.now(timezone.utc)
+        now_iso = now.isoformat()
+        exp_iso = (now + timedelta(minutes=5)).isoformat()
+        ident = f"{event_type}-otp-{email}"
+        with get_connection(db_path) as conn:
+            conn.execute("DELETE FROM verification WHERE identifier = ?", (ident,))
+            conn.execute(
+                """
+                INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (f"v_{event_type}_{email}", ident, f"{hash_otp(real_otp)}:0", exp_iso, now_iso, now_iso),
+            )
+            conn.commit()
+
+    # Create an unverified user for email-verification tests
+    with get_connection(db_path) as conn:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            "INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 0, ?, ?)",
+            ("otp_sec_u", "OTP Sec", "otpsec@example.com", now_iso, now_iso),
+        )
+        conn.execute(
+            "INSERT INTO account (id, accountId, providerId, userId, password, createdAt, updatedAt) VALUES (?, ?, 'credential', ?, ?, ?, ?)",
+            ("otp_sec_acc", "otpsec@example.com", "otp_sec_u", "dummyhash", now_iso, now_iso),
+        )
+        conn.commit()
+
+    # 1. Production + empty Brevo key (even with ENABLE_DEV_OTP_BYPASS=True) + OTP "123456" -> REJECTED
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "")
+    monkeypatch.setattr(settings, "ENABLE_DEV_OTP_BYPASS", True)
+    routes.reset_rate_limiters()
+
+    _seed_otp("otpsec@example.com", "email-verification", "739182")
+    r_verif_123 = client.post(
+        "/api/auth/email-otp/verify-email",
+        json={"email": "otpsec@example.com", "otp": "123456"},
+    )
+    assert r_verif_123.status_code == 400
+    assert r_verif_123.json()["detail"]["code"] == "INVALID_OTP"
+
+    _seed_otp("otpsec@example.com", "forget-password", "849201")
+    r_reset_123 = client.post(
+        "/api/auth/email-otp/reset-password",
+        json={"email": "otpsec@example.com", "otp": "123456", "password": "NewStrongPassword1!"},
+    )
+    assert r_reset_123.status_code == 400
+    assert r_reset_123.json()["detail"]["code"] == "INVALID_OTP"
+
+    # Brevo helper in production with empty key returns False and never logs 123456
+    with caplog.at_level("WARNING"):
+        delivered = await send_brevo_otp_email("otpsec@example.com", "739182", "email-verification")
+    assert delivered is False
+    assert "123456" not in caplog.text
+
+    # 2. Production + empty Brevo key + arbitrary OTP -> REJECTED
+    r_arb = client.post(
+        "/api/auth/email-otp/verify-email",
+        json={"email": "otpsec@example.com", "otp": "999888"},
+    )
+    assert r_arb.status_code == 400
+    assert r_arb.json()["detail"]["code"] == "INVALID_OTP"
+
+    # 3. Production + valid real OTP -> ACCEPTED
+    _seed_otp("otpsec@example.com", "email-verification", "739182")
+    r_real_verif = client.post(
+        "/api/auth/email-otp/verify-email",
+        json={"email": "otpsec@example.com", "otp": "739182"},
+    )
+    assert r_real_verif.status_code == 200
+    assert r_real_verif.json()["user"]["emailVerified"] is True
+
+    _seed_otp("otpsec@example.com", "forget-password", "849201")
+    r_real_reset = client.post(
+        "/api/auth/email-otp/reset-password",
+        json={"email": "otpsec@example.com", "otp": "849201", "password": "NewStrongPassword1!"},
+    )
+    assert r_real_reset.status_code == 200
+    assert r_real_reset.json() == {"success": True}
+
+    # 4. Development + bypass disabled -> OTP "123456" REJECTED
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    monkeypatch.setattr(settings, "ENABLE_DEV_OTP_BYPASS", False)
+    _seed_otp("otpsec@example.com", "forget-password", "654321")
+    r_dev_disabled = client.post(
+        "/api/auth/email-otp/reset-password",
+        json={"email": "otpsec@example.com", "otp": "123456", "password": "AnotherPassword1!"},
+    )
+    assert r_dev_disabled.status_code == 400
+    assert r_dev_disabled.json()["detail"]["code"] == "INVALID_OTP"
+    assert await send_brevo_otp_email("otpsec@example.com", "654321", "forget-password") is False
+
+    # 5. Development + bypass explicitly enabled + empty Brevo key -> "123456" accepted
+    monkeypatch.setattr(settings, "ENABLE_DEV_OTP_BYPASS", True)
+    _seed_otp("otpsec@example.com", "forget-password", "654321")
+    r_dev_enabled = client.post(
+        "/api/auth/email-otp/reset-password",
+        json={"email": "otpsec@example.com", "otp": "123456", "password": "DevBypassPassword1!"},
+    )
+    assert r_dev_enabled.status_code == 200
+    assert r_dev_enabled.json() == {"success": True}
+    assert await send_brevo_otp_email("otpsec@example.com", "654321", "forget-password") is True
+
+
+def test_bw011_get_session_and_rowcount_consistency(multi_user_env):
+    """BW-011 regression:
+    1) /api/auth/get-session returns null when user.emailVerified is 0.
+    2) /api/auth/email-otp/reset-password rejects malformed OTPs and returns 404 if no credential account row exists.
+    """
+    from datetime import datetime, timedelta, timezone
+    from app.auth.crypto import hash_otp
+    from app.db.database import get_connection
+
+    client = multi_user_env["client"]
+    temp_db_path = multi_user_env["db_path"]
+
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    exp_iso = (datetime.now(timezone.utc) + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+    with get_connection(temp_db_path) as conn:
+        conn.execute(
+            "INSERT INTO \"user\" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 0, ?, ?)",
+            ("unverif_u", "Unverified", "unverif11@example.com", now_iso, now_iso),
+        )
+        conn.execute(
+            "INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId) VALUES (?, ?, ?, ?, ?, ?)",
+            ("unverif_s", exp_iso, "tok_unverif_11", now_iso, now_iso, "unverif_u"),
+        )
+        conn.execute(
+            "INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+            ("verif_11", "forget-password-otp-unverif11@example.com", f"{hash_otp('424242')}:0", exp_iso, now_iso, now_iso),
+        )
+        conn.commit()
+
+    sess_resp = client.get("/api/auth/get-session", headers={"Authorization": "Bearer tok_unverif_11"})
+    assert sess_resp.status_code == 200
+    assert sess_resp.json() is None
+
+    # Non-6-digit OTP rejected cleanly
+    bad_otp = client.post(
+        "/api/auth/email-otp/reset-password",
+        json={"email": "unverif11@example.com", "otp": "12AB", "password": "StrongPassword1!"},
+    )
+    assert bad_otp.status_code == 400
+    assert bad_otp.json()["detail"]["code"] == "INVALID_OTP"
+
+    # Missing credential account row triggers 404 instead of silent success
+    no_acct = client.post(
+        "/api/auth/email-otp/reset-password",
+        json={"email": "unverif11@example.com", "otp": "424242", "password": "StrongPassword1!"},
+    )
+    assert no_acct.status_code == 404
+    assert no_acct.json()["detail"]["code"] == "ACCOUNT_NOT_FOUND"
+
+
+def test_bw018_csrf_origin_referer_protection_on_cookie_mutations(multi_user_env, monkeypatch):
+    """BW-018 regression: cookie-authenticated mutating requests enforce trusted Origin/Referer,
+    especially in production (SameSite=None) while permitting Vercel/Render & Bearer API requests."""
+    from app.config import settings
+
+    client = multi_user_env["client"]
+    token = multi_user_env["token_a"]
+
+    # Mutating endpoint payload (AI preference update)
+    payload = {"preferred_provider": "deterministic", "fallback_to_deterministic": True}
+
+    # 1. Cross-site evil Origin with session cookie -> 403 CSRF rejected
+    client.cookies.set("better-auth.session_token", token)
+    try:
+        r_evil_orig = client.put(
+            "/api/ai/preference",
+            json=payload,
+            headers={"Origin": "https://evil.example.com"},
+        )
+        assert r_evil_orig.status_code == 403
+        assert "csrf" in r_evil_orig.json()["detail"].lower()
+
+        # 2. Sandboxed 'Origin: null' -> 403 CSRF rejected
+        r_null_orig = client.put(
+            "/api/ai/preference",
+            json=payload,
+            headers={"Origin": "null"},
+        )
+        assert r_null_orig.status_code == 403
+
+        # 3. Malicious Referer without Origin -> 403 CSRF rejected
+        r_evil_ref = client.put(
+            "/api/ai/preference",
+            json=payload,
+            headers={"Referer": "https://evil.example.com/phish.html"},
+        )
+        assert r_evil_ref.status_code == 403
+
+        # 4. Production + missing Origin and Referer with cookie -> 403 CSRF rejected
+        monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+        r_prod_missing = client.put("/api/ai/preference", json=payload)
+        assert r_prod_missing.status_code == 403
+
+        # 5. Production + legitimate Vercel origin & preview deployment -> ALLOWED (200)
+        for trusted_origin in (
+            "https://buildwise-studio.vercel.app",
+            "https://buildwise-studio-git-main-team.vercel.app",
+            "http://localhost:5173",
+        ):
+            r_ok = client.put(
+                "/api/ai/preference",
+                json=payload,
+                headers={"Origin": trusted_origin},
+            )
+            assert r_ok.status_code == 200, (trusted_origin, r_ok.text)
+    finally:
+        client.cookies.clear()
+
+    # 6. Production + Bearer header WITHOUT session cookie and no Origin -> ALLOWED (200)
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    r_bearer = client.put(
+        "/api/ai/preference",
+        json=payload,
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert r_bearer.status_code == 200, r_bearer.text
+
+
+
 
 
