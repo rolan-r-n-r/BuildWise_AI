@@ -69,7 +69,7 @@ class ExecutionResolver:
                     return ExecutionPlan(
                         execution_mode="byok_ai",
                         provider=req_p,
-                        model=requested_model or (settings.GROQ_MODEL if req_p == "groq" else "gemini-2.0-flash"),
+                        model=requested_model or (settings.GROQ_MODEL if req_p == "groq" else "gemini-2.5-flash"),
                         api_key=dev_key,
                         is_developer_fallback=True
                     )
@@ -111,7 +111,7 @@ class ExecutionResolver:
                     return ExecutionPlan(
                         execution_mode="byok_ai",
                         provider=clean_target,
-                        model=requested_model or (settings.GROQ_MODEL if clean_target == "groq" else "gemini-2.0-flash"),
+                        model=requested_model or (settings.GROQ_MODEL if clean_target == "groq" else "gemini-2.5-flash"),
                         api_key=dev_key,
                         is_developer_fallback=True
                     )
@@ -223,9 +223,24 @@ class ExecutionResolver:
                 meta["fallback_used"] = True
                 meta["fallback_reason"] = fallback_reason
                 meta["provider_requested"] = plan.provider
-                # Check if it was an auth failure to update DB
-                if user and ("401" in fallback_reason or "invalid" in fallback_reason.lower()):
+                raw_status = meta.get("status_code")
+                parsed_status = int(raw_status) if str(raw_status).isdigit() else None
+                if "is_credential_failure" in meta:
+                    is_cred_fail = bool(meta["is_credential_failure"])
+                    err_code = meta.get("error_code")
+                else:
+                    err_info = classify_provider_error(
+                        RuntimeError(fallback_reason),
+                        status_code=parsed_status,
+                        raw_response=fallback_reason,
+                    )
+                    is_cred_fail = err_info.is_credential_failure
+                    err_code = err_info.code
+                    meta.setdefault("error_code", err_code)
+                if user and is_cred_fail:
                     self.repo.update_credential_status(user.id, plan.provider, "invalid_key")
+                elif user and err_code == ProviderErrorCode.RATE_LIMITED:
+                    self.repo.update_credential_status(user.id, plan.provider, "rate_limited")
             else:
                 meta["execution_mode"] = "byok_ai"
                 meta["provider_requested"] = plan.provider

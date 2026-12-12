@@ -1,10 +1,14 @@
 import hashlib
 import json
 import logging
+import threading
 import time
+from collections import OrderedDict
 from typing import Dict, List, Tuple, Any, Optional
 
 import httpx
+from app.ai.execution_resolver import ExecutionResolver
+from app.ai.ssrf import validate_outbound_url
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -16,8 +20,10 @@ SYSTEM_PROMPT = (
     "Respond ONLY JSON: {\"verdict\": \"pass\"|\"fail\", \"violations\": [\"str\"]}."
 )
 
-# 1-hour in-memory cache for critic evaluations: layout_hash -> (timestamp, verdict, violations)
-_CRITIC_CACHE: Dict[str, Tuple[float, str, List[str]]] = {}
+# Bounded thread-safe 1-hour LRU cache for critic evaluations: hash -> (timestamp, verdict, violations)
+_CRITIC_CACHE: "OrderedDict[str, Tuple[float, str, List[str]]]" = OrderedDict()
+_CRITIC_CACHE_LOCK = threading.Lock()
+_CRITIC_CACHE_MAX_SIZE = 256
 CACHE_TTL = 3600.0
 
 
@@ -87,99 +93,195 @@ def evaluate_layout_critic(
     rect_model: Any,
     plot_w: float,
     plot_d: float,
-    ai_provider: Optional[str] = "mock"
+    ai_provider: Optional[str] = "mock",
+    user: Optional[Any] = None,
+    api_key: Optional[str] = None,
+    model: Optional[str] = None,
+    base_url: Optional[str] = None,
 ) -> Tuple[str, List[str]]:
     """
     LLM Layout Critic (Blueprint Spatial Logic v12).
-    Evaluates layout geometry against architectural sanity rules using the configured LLM provider.
+    Resolves provider credentials cleanly through ExecutionResolver and supports all BYOK providers.
     Returns: (verdict: 'pass' | 'fail' | 'skipped', violations: List[str])
     """
-    provider = (ai_provider or "mock").lower().strip()
-
-    # Skip in mock mode or zero-config
-    if provider in ("mock", "none", "off"):
+    req_provider = (ai_provider or "mock").lower().strip()
+    if req_provider in ("mock", "none", "off", "deterministic"):
         return "skipped", []
 
-    # Check cache
-    layout_hash = _compute_layout_hash(rect_model, plot_w, plot_d)
+    if api_key or base_url:
+        target_provider = req_provider
+        target_key = api_key or ""
+        target_model = model
+        target_base_url = base_url
+    else:
+        plan = ExecutionResolver().resolve_plan(
+            user=user,
+            requested_provider=req_provider,
+            requested_model=model,
+        )
+        if plan.execution_mode == "deterministic":
+            return "skipped", []
+        target_provider = plan.provider
+        target_key = plan.api_key or ""
+        target_model = plan.model or model
+        target_base_url = plan.base_url
+
+    # Check cache (scoped by provider & model)
+    layout_hash = f"{_compute_layout_hash(rect_model, plot_w, plot_d)}:{target_provider}:{target_model or 'default'}"
     now = time.time()
-    if layout_hash in _CRITIC_CACHE:
-        ts, cached_verdict, cached_violations = _CRITIC_CACHE[layout_hash]
-        if now - ts < CACHE_TTL:
-            return cached_verdict, cached_violations
+    with _CRITIC_CACHE_LOCK:
+        entry = _CRITIC_CACHE.get(layout_hash)
+        if entry is not None:
+            ts, cached_verdict, cached_violations = entry
+            if now - ts < CACHE_TTL:
+                _CRITIC_CACHE.move_to_end(layout_hash)
+                return cached_verdict, cached_violations
+            _CRITIC_CACHE.pop(layout_hash, None)
 
     payload = _format_critic_payload(rect_model, plot_w, plot_d)
     user_prompt = f"Layout Geometry to evaluate:\n{json.dumps(payload, indent=2)}"
 
-    # Dispatch to configured provider
-    if provider == "groq":
-        api_key = getattr(settings, "GROQ_API_KEY", None)
-        if not api_key or api_key.startswith("your_"):
+    def _parse_verdict(raw_text: str) -> Optional[Tuple[str, List[str]]]:
+        parsed = json.loads(raw_text)
+        verdict = str(parsed.get("verdict", "pass")).lower()
+        violations = parsed.get("violations", [])
+        if not isinstance(violations, list):
+            violations = []
+        with _CRITIC_CACHE_LOCK:
+            _CRITIC_CACHE[layout_hash] = (now, verdict, violations)
+            _CRITIC_CACHE.move_to_end(layout_hash)
+            while len(_CRITIC_CACHE) > _CRITIC_CACHE_MAX_SIZE:
+                _CRITIC_CACHE.popitem(last=False)
+        return verdict, violations
+
+    # Dispatch strictly to resolved provider
+    if target_provider == "groq":
+        if not target_key:
             return "skipped", []
         try:
             with httpx.Client(timeout=4.0) as client:
-                headers = {
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json"
-                }
+                headers = {"Authorization": f"Bearer {target_key}", "Content-Type": "application/json"}
                 body = {
-                    "model": getattr(settings, "GROQ_MODEL", "llama-3.3-70b-versatile"),
+                    "model": target_model or getattr(settings, "GROQ_MODEL", "llama-3.3-70b-versatile"),
                     "response_format": {"type": "json_object"},
                     "messages": [
                         {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": user_prompt}
+                        {"role": "user", "content": user_prompt},
                     ],
                     "temperature": 0.1,
-                    "max_tokens": 400
+                    "max_tokens": 400,
                 }
                 resp = client.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=body)
                 if resp.status_code == 200:
-                    data = resp.json()
-                    content = data["choices"][0]["message"]["content"]
-                    parsed = json.loads(content)
-                    verdict = parsed.get("verdict", "pass").lower()
-                    violations = parsed.get("violations", [])
-                    _CRITIC_CACHE[layout_hash] = (now, verdict, violations)
-                    return verdict, violations
+                    result = _parse_verdict(resp.json()["choices"][0]["message"]["content"])
+                    if result:
+                        return result
         except Exception as e:
             logger.warning(f"Groq layout critic evaluation failed: {e}")
             return "skipped", []
 
-    elif provider == "gemini":
-        api_key = getattr(settings, "GEMINI_API_KEY", None)
-        if not api_key or api_key.startswith("your_"):
+    elif target_provider == "gemini":
+        if not target_key:
             return "skipped", []
         try:
             with httpx.Client(timeout=4.0) as client:
-                candidate_models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite"]
-                for target_model in candidate_models:
-                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{target_model}:generateContent"
-                    headers = {
-                        "x-goog-api-key": api_key,
-                        "Content-Type": "application/json",
-                    }
+                candidate_models = [m for m in [target_model, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"] if m]
+                for cand_model in dict.fromkeys(candidate_models):
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{cand_model}:generateContent"
+                    headers = {"x-goog-api-key": target_key, "Content-Type": "application/json"}
                     body = {
                         "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
                         "contents": [{"parts": [{"text": user_prompt}]}],
-                        "generationConfig": {
-                            "temperature": 0.1,
-                            "maxOutputTokens": 400,
-                            "responseMimeType": "application/json"
-                        }
+                        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 400, "responseMimeType": "application/json"},
                     }
                     resp = client.post(url, headers=headers, json=body)
                     if resp.status_code == 200:
-                        data = resp.json()
-                        cands = data.get("candidates", [])
+                        cands = resp.json().get("candidates", [])
                         if cands:
                             text = cands[0].get("content", {}).get("parts", [{}])[0].get("text", "")
-                            parsed = json.loads(text)
-                            verdict = parsed.get("verdict", "pass").lower()
-                            violations = parsed.get("violations", [])
-                            _CRITIC_CACHE[layout_hash] = (now, verdict, violations)
-                            return verdict, violations
+                            result = _parse_verdict(text)
+                            if result:
+                                return result
         except Exception as e:
             logger.warning(f"Gemini layout critic evaluation failed: {e}")
+            return "skipped", []
+
+    elif target_provider == "openai":
+        if not target_key:
+            return "skipped", []
+        try:
+            with httpx.Client(timeout=5.0) as client:
+                headers = {"Authorization": f"Bearer {target_key}", "Content-Type": "application/json"}
+                body = {
+                    "model": target_model or "gpt-4o-mini",
+                    "response_format": {"type": "json_object"},
+                    "messages": [
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "temperature": 0.1,
+                    "max_tokens": 400,
+                }
+                resp = client.post("https://api.openai.com/v1/chat/completions", headers=headers, json=body)
+                if resp.status_code == 200:
+                    result = _parse_verdict(resp.json()["choices"][0]["message"]["content"])
+                    if result:
+                        return result
+        except Exception as e:
+            logger.warning(f"OpenAI layout critic evaluation failed: {e}")
+            return "skipped", []
+
+    elif target_provider == "anthropic":
+        if not target_key:
+            return "skipped", []
+        try:
+            with httpx.Client(timeout=5.0) as client:
+                headers = {
+                    "x-api-key": target_key,
+                    "anthropic-version": "2023-06-01",
+                    "Content-Type": "application/json",
+                }
+                body = {
+                    "model": target_model or "claude-3-5-haiku-20241022",
+                    "system": SYSTEM_PROMPT,
+                    "messages": [{"role": "user", "content": user_prompt}],
+                    "temperature": 0.1,
+                    "max_tokens": 400,
+                }
+                resp = client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
+                if resp.status_code == 200:
+                    blocks = resp.json().get("content", [])
+                    text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+                    result = _parse_verdict(text)
+                    if result:
+                        return result
+        except Exception as e:
+            logger.warning(f"Anthropic layout critic evaluation failed: {e}")
+            return "skipped", []
+
+    elif target_provider == "ollama":
+        try:
+            validated_base = validate_outbound_url((target_base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/"))
+            with httpx.Client(timeout=6.0) as client:
+                body = {
+                    "model": target_model or "llama3:latest",
+                    "format": "json",
+                    "stream": False,
+                    "messages": [
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "options": {"temperature": 0.1},
+                }
+                resp = client.post(f"{validated_base}/api/chat", json=body)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    content = data.get("message", {}).get("content", "") or data.get("response", "")
+                    result = _parse_verdict(content)
+                    if result:
+                        return result
+        except Exception as e:
+            logger.warning(f"Ollama layout critic evaluation failed: {e}")
             return "skipped", []
 
     return "skipped", []

@@ -104,3 +104,153 @@ async def test_blueprint_ai_advisor_service_execution_and_caching():
     # Second call should hit the LRU cache
     resp2 = await service.analyze_blueprint(req, user=None)
     assert resp2.blueprint_assessment.overall_status_summary == resp1.blueprint_assessment.overall_status_summary
+
+
+def _has_empty_object_node(node):
+    if not isinstance(node, dict):
+        return False
+    if node.get("type") == "OBJECT" and not node.get("properties"):
+        return True
+    for prop in (node.get("properties") or {}).values():
+        if _has_empty_object_node(prop):
+            return True
+    if "items" in node and _has_empty_object_node(node["items"]):
+        return True
+    return False
+
+
+@pytest.mark.asyncio
+async def test_bw006_gemini_schema_strips_freeform_meta_dict(monkeypatch, isolated_db):
+    """BW-006 regression: BlueprintAIAnalysisResponse responseSchema sent to Gemini must not
+    contain free-form OBJECT types with empty properties (which cause HTTP 400)."""
+    import json
+    import httpx
+    from app.ai.gemini_adapter import to_gemini_schema
+    from app.auth.models import AuthenticatedUser
+    from app.db.ai_credential_repository import AICredentialRepository
+    from app.db.database import get_connection
+    from app.services.ai_crypto import encrypt_api_key
+    from app.services.blueprint_ai_advisor import _LRU_CACHE
+
+    converted = to_gemini_schema(BlueprintAIAnalysisResponse.model_json_schema())
+    assert "meta" not in converted.get("properties", {})
+    assert not _has_empty_object_node(converted)
+
+    now = "2026-11-16T12:00:00Z"
+    with get_connection(isolated_db) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+            ("user_bw006_gem", "Gem Tester", "gem006@buildwise.ai", 1, now, now),
+        )
+        conn.commit()
+    repo = AICredentialRepository()
+    repo.upsert_credential(
+        user_id="user_bw006_gem",
+        provider="gemini",
+        encrypted_api_key=encrypt_api_key("AIzaSyBW006Key", "user_bw006_gem", "gemini"),
+        key_hint="...6Key",
+        selected_model="gemini-2.5-flash",
+        status="connected",
+    )
+    user = AuthenticatedUser(
+        id="user_bw006_gem", name="Gem Tester", email="gem006@buildwise.ai",
+        email_verified=True, image=None, session_id="s_bw6_g", token="t_bw6_g",
+    )
+
+    sample_ai_resp = DeterministicWarningAnalyzer.analyze_deterministic(
+        BlueprintAIAnalysisRequest(warnings=["NBC 2016: Kitchen area check"], floors=1)
+    ).model_dump()
+    sample_ai_resp.pop("meta", None)
+    captured_schemas = []
+
+    async def mock_gemini_post(self, url: str, headers=None, json=None, **kwargs):
+        schema_sent = (json or {}).get("generationConfig", {}).get("responseSchema", {})
+        captured_schemas.append(schema_sent)
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": __import__("json").dumps(sample_ai_resp)}]}}]},
+            request=httpx.Request("POST", str(url)),
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_gemini_post)
+    _LRU_CACHE.clear()
+    service = BlueprintAIAdvisorService()
+    req = BlueprintAIAnalysisRequest(
+        warnings=["NBC 2016: Kitchen area check"],
+        floors=1,
+        ai_provider="gemini",
+    )
+    resp = await service.analyze_blueprint(req, user=user)
+    assert resp.meta["execution_mode"] == "byok_ai"
+    assert len(captured_schemas) == 1
+    assert not _has_empty_object_node(captured_schemas[0])
+
+
+@pytest.mark.asyncio
+async def test_bw006_ollama_routing_and_honest_provenance(monkeypatch, isolated_db):
+    """BW-006 regression: Ollama routes to /api/chat when healthy, and falls back with
+    explicit deterministic provenance when unreachable (never claiming byok_ai)."""
+    import httpx
+    from app.auth.models import AuthenticatedUser
+    from app.db.ai_credential_repository import AICredentialRepository
+    from app.db.database import get_connection
+    from app.services.ai_crypto import encrypt_api_key
+    from app.services.blueprint_ai_advisor import _LRU_CACHE
+
+    now = "2026-11-16T12:00:00Z"
+    with get_connection(isolated_db) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+            ("user_bw006_oll", "Ollama Tester", "oll006@buildwise.ai", 1, now, now),
+        )
+        conn.commit()
+    repo = AICredentialRepository()
+    repo.upsert_credential(
+        user_id="user_bw006_oll",
+        provider="ollama",
+        encrypted_api_key=encrypt_api_key("local-ollama", "user_bw006_oll", "ollama"),
+        key_hint="local",
+        base_url="http://localhost:11434",
+        selected_model="llama3:latest",
+        status="connected",
+    )
+    user = AuthenticatedUser(
+        id="user_bw006_oll", name="Ollama Tester", email="oll006@buildwise.ai",
+        email_verified=True, image=None, session_id="s_bw6_o", token="t_bw6_o",
+    )
+
+    sample_ai_resp = DeterministicWarningAnalyzer.analyze_deterministic(
+        BlueprintAIAnalysisRequest(warnings=["Circulation clearance check"], floors=1)
+    ).model_dump()
+    sample_ai_resp.pop("meta", None)
+    called_urls = []
+
+    async def mock_ollama_ok(self, url: str, json=None, **kwargs):
+        called_urls.append((str(url), (json or {}).get("model")))
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": __import__("json").dumps(sample_ai_resp)}},
+            request=httpx.Request("POST", str(url)),
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_ollama_ok)
+    _LRU_CACHE.clear()
+    service = BlueprintAIAdvisorService()
+    req = BlueprintAIAnalysisRequest(warnings=["Circulation clearance check"], floors=1, ai_provider="ollama")
+    resp_ok = await service.analyze_blueprint(req, user=user)
+    assert called_urls == [("http://localhost:11434/api/chat", "llama3:latest")]
+    assert resp_ok.meta["execution_mode"] == "byok_ai"
+    assert resp_ok.meta["provider_used"] == "ollama (llama3:latest)"
+    assert resp_ok.meta["fallback_used"] is False
+
+    # Now simulate Ollama unreachable -> MUST report deterministic_fallback, NOT byok_ai
+    async def mock_ollama_down(self, url: str, **kwargs):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_ollama_down)
+    _LRU_CACHE.clear()
+    resp_down = await service.analyze_blueprint(req, user=user)
+    assert resp_down.meta["execution_mode"] == "deterministic"
+    assert resp_down.meta["provider_used"] == "deterministic_fallback"
+    assert resp_down.meta["fallback_used"] is True
+

@@ -83,7 +83,7 @@ async def test_residential_premium_with_notes():
     }
 
     program, source = await generate_room_program(params, provider="mock")
-    assert source in ("llm", "cache")
+    assert source == "deterministic"
     room_names = [r.name.lower() for r in program.rooms]
     assert any("office" in r for r in room_names)
     assert any("powder" in r for r in room_names)
@@ -216,7 +216,7 @@ def test_program_cache_hit():
 
     # First run: generates and caches
     prog1, src1 = generate_room_program_sync(params)
-    assert src1 in ("llm", "cache")
+    assert src1 == "deterministic"
 
     # Second run: must hit in-memory cache
     prog2, src2 = generate_room_program_sync(params)
@@ -318,3 +318,69 @@ def test_llm_json_resilience():
     assert sum(r.max_area_pct for r in prog.rooms) >= 100.0
     assert sum(r.min_area_pct for r in prog.rooms) <= 95.0
     assert all("Garden" not in r.adjacency for r in prog.rooms)
+
+
+@pytest.mark.asyncio
+async def test_bw006_ollama_routing_and_honest_program_provenance(monkeypatch):
+    """BW-006 regression:
+    1) provider='ollama' routes to <base_url>/api/chat and returns 'llm'.
+    2) LLM provider failure never claims 'llm' even when notes are empty or required_rooms exist.
+    3) Deterministic/mock requests return 'deterministic' on both initial and repeated calls.
+    """
+    import httpx
+    from app.ai.blueprint_program import _PROGRAM_CACHE
+
+    called_urls = []
+
+    async def mock_ollama_post(self, url: str, json=None, **kwargs):
+        called_urls.append((str(url), json))
+        payload = {
+            "design_intent": "Ollama local architectural zoning per NBC and Vastu.",
+            "rooms": [
+                {"name": "Living Room", "min_area_pct": 22.0, "max_area_pct": 35.0, "vastu_zone": "NE", "adjacency": ["Kitchen"], "requires_plumbing": False, "priority": 1},
+                {"name": "Kitchen", "min_area_pct": 14.0, "max_area_pct": 22.0, "vastu_zone": "SE", "adjacency": ["Living Room"], "requires_plumbing": True, "priority": 2},
+                {"name": "Master Bedroom", "min_area_pct": 20.0, "max_area_pct": 30.0, "vastu_zone": "SW", "adjacency": [], "requires_plumbing": False, "priority": 2},
+                {"name": "Common Bath", "min_area_pct": 8.0, "max_area_pct": 15.0, "vastu_zone": "NW", "adjacency": ["Kitchen"], "requires_plumbing": True, "priority": 3},
+            ],
+            "solver_hints": {"target_utilization": 0.9, "allow_corridors": True},
+        }
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": __import__("json").dumps(payload)}},
+            request=httpx.Request("POST", str(url)),
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_ollama_post)
+    _PROGRAM_CACHE.clear()
+
+    prog, src = await generate_room_program(
+        {"typology": "residential_single", "built_up_area": 2100.0, "client_notes": "vastu home", "bypass_cache": True},
+        provider="ollama",
+        model="qwen2.5:latest",
+        base_url="http://localhost:11434",
+    )
+    assert src == "llm"
+    assert len(called_urls) == 1
+    assert called_urls[0][0] == "http://localhost:11434/api/chat"
+    assert called_urls[0][1]["model"] == "qwen2.5:latest"
+    assert len(prog.rooms) == 4
+
+    # Provider failure / missing key on empty-notes BYOK request must say 'fallback', NOT 'llm'
+    monkeypatch.setattr("app.config.settings.GEMINI_API_KEY", "", raising=False)
+    _PROGRAM_CACHE.clear()
+    prog_fail, src_fail = await generate_room_program(
+        {"typology": "residential_single", "built_up_area": 2100.0, "client_notes": ""},
+        provider="gemini",
+        api_key="",
+    )
+    assert prog_fail is not None
+    assert src_fail == "fallback"
+
+    # Deterministic/mock mode never reports 'llm' or 'cache'
+    _PROGRAM_CACHE.clear()
+    det_params = {"typology": "residential_single", "built_up_area": 1800.0, "client_notes": "bw006 det check"}
+    _, det_src1 = await generate_room_program(det_params, provider="deterministic")
+    _, det_src2 = await generate_room_program(det_params, provider="deterministic")
+    assert det_src1 == "deterministic"
+    assert det_src2 == "deterministic"
+

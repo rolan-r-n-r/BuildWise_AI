@@ -110,7 +110,8 @@ class AdvisoryIn(BaseModel):
     warning_counts: Dict[str, int] = Field(default_factory=dict)
     options: List[AdvisoryOption] = Field(default_factory=list)
     allowed_numbers: List[str] = Field(default_factory=list)
-    provider: Optional[str] = "groq"
+    provider: Optional[str] = None
+    model: Optional[str] = None
 
 
 class AdvisoryMeta(BaseModel):

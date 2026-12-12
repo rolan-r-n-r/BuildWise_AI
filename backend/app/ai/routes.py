@@ -3,8 +3,9 @@ routes.py — REST API router for AI provider management and Bring Your Own API 
 Enforces authenticated multi-user isolation, credential encryption at rest, and zero exposure of plaintext keys.
 """
 import logging
+import threading
 import time
-from collections import defaultdict
+from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -37,19 +38,31 @@ repo = AICredentialRepository()
 
 _VALIDATE_RATE_LIMIT_WINDOW = 60.0
 _VALIDATE_MAX_REQUESTS = 20
-_validate_request_history = defaultdict(list)
+_VALIDATE_MAX_TRACKED_USERS = 2048
+# NOTE: Per-process in-memory sliding window. Appropriate for single-worker
+# deployments (e.g. Render 512 MB free tier); horizontally scaled multi-worker
+# deployments should back rate limiting with Redis or an external shared store.
+_validate_request_history: "OrderedDict[str, List[float]]" = OrderedDict()
+_validate_rate_limit_lock = threading.Lock()
 
 
 def _check_ai_rate_limit(user_id: str) -> None:
     now = time.time()
-    history = _validate_request_history[user_id]
-    _validate_request_history[user_id] = [t for t in history if now - t < _VALIDATE_RATE_LIMIT_WINDOW]
-    if len(_validate_request_history[user_id]) >= _VALIDATE_MAX_REQUESTS:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Rate limit exceeded for AI provider configuration. Please wait 60 seconds."
-        )
-    _validate_request_history[user_id].append(now)
+    with _validate_rate_limit_lock:
+        active = [t for t in _validate_request_history.get(user_id, []) if now - t < _VALIDATE_RATE_LIMIT_WINDOW]
+        if len(active) >= _VALIDATE_MAX_REQUESTS:
+            _validate_request_history[user_id] = active
+            _validate_request_history.move_to_end(user_id)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Rate limit exceeded for AI provider configuration. Please wait 60 seconds."
+            )
+        active.append(now)
+        _validate_request_history[user_id] = active
+        _validate_request_history.move_to_end(user_id)
+        # Evict oldest user buckets when capacity is reached to keep memory bounded
+        while len(_validate_request_history) > _VALIDATE_MAX_TRACKED_USERS:
+            _validate_request_history.popitem(last=False)
 
 SUPPORTED_PROVIDERS = {
     "deterministic": {
@@ -303,7 +316,7 @@ async def connect_or_update_provider(
     if not clean_key and clean_p != "ollama":
         if not existing_rec:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"API key is required to connect {SUPPORTED_PROVIDERS[clean_p]['name']}."
             )
         try:

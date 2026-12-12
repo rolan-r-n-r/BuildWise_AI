@@ -344,4 +344,11 @@ class ExtractedClientConstraints(BaseModel):
     orientation_preferences: List[OrientationPreferenceConstraint] = Field(default_factory=list)
     explicit_exclusions: List[str] = Field(default_factory=list)
     raw_notes: Optional[str] = None
-    extraction_source: Literal["groq_llm", "gemini_llm", "regex_fallback"] = "regex_fallback"
+    extraction_source: Literal[
+        "groq_llm",
+        "gemini_llm",
+        "openai_llm",
+        "anthropic_llm",
+        "ollama_llm",
+        "regex_fallback",
+    ] = "regex_fallback"

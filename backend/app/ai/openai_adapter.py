@@ -115,6 +115,8 @@ class OpenAIExplanationAdapter(BaseExplanationAdapter):
 
         target_model = self.model or "gpt-4o-mini"
         last_error = "OpenAI request failed"
+        last_status_code: Optional[int] = None
+        last_exc: Optional[Exception] = None
 
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
@@ -194,19 +196,33 @@ class OpenAIExplanationAdapter(BaseExplanationAdapter):
                         "structured_narrative": structured_narrative
                     }
                 else:
+                    last_status_code = resp.status_code
                     last_error = f"OpenAI HTTP {resp.status_code}: {resp.text[:120]}"
                     logger.warning(last_error)
         except ValidationError as val_err:
+            last_exc = val_err
             last_error = f"Pydantic ValidationError on OpenAI output: {str(val_err)[:120]}"
             logger.warning(last_error)
         except Exception as exc:
+            last_exc = exc
+            last_status_code = getattr(getattr(exc, "response", None), "status_code", None)
             last_error = f"OpenAI exception: {type(exc).__name__} ({str(exc)[:120]})"
             logger.warning(last_error)
 
         # Fallback to deterministic mock
+        from app.ai.errors import classify_provider_error
+
+        err_info = classify_provider_error(
+            last_exc or RuntimeError(last_error),
+            status_code=last_status_code,
+            raw_response=last_error,
+        )
         logger.warning(f"OpenAI call failed. Falling back to deterministic mock. Reason: {last_error}")
         summary, recs, meta = await self.mock.generate_explanation(analysis_data)
         meta["provider_requested"] = "openai"
         meta["provider_used"] = "mock_fallback"
         meta["fallback_reason"] = last_error
+        meta["error_code"] = err_info.code
+        meta["status_code"] = err_info.status_code
+        meta["is_credential_failure"] = err_info.is_credential_failure
         return summary, recs, meta

@@ -69,32 +69,41 @@ FALLBACK_PROGRAMS: Dict[str, RoomProgram] = {
     )
 }
 
-# Bounded thread-safe in-memory cache: hash_key -> (timestamp, RoomProgram)
-_PROGRAM_CACHE: "OrderedDict[str, Tuple[float, RoomProgram]]" = OrderedDict()
+# Bounded thread-safe in-memory cache: hash_key -> (timestamp, RoomProgram, origin_source)
+_PROGRAM_CACHE: "OrderedDict[str, Tuple[float, RoomProgram, str]]" = OrderedDict()
 _PROGRAM_CACHE_LOCK = threading.Lock()
 CACHE_TTL_SECONDS = 3600.0  # 1 hour
 CACHE_MAX_ENTRIES = 256
 
 
-def _cache_get_program(key: str) -> Optional[RoomProgram]:
+def _cache_get_program_with_source(key: str) -> Optional[Tuple[RoomProgram, str]]:
     now = time.time()
     with _PROGRAM_CACHE_LOCK:
         entry = _PROGRAM_CACHE.get(key)
         if entry is None:
             return None
-        cached_time, prog = entry
+        if len(entry) == 2:
+            cached_time, prog = entry
+            origin_source = "llm"
+        else:
+            cached_time, prog, origin_source = entry
         if now - cached_time < CACHE_TTL_SECONDS:
             _PROGRAM_CACHE.move_to_end(key)
-            return prog
+            return prog, origin_source
         else:
             _PROGRAM_CACHE.pop(key, None)
             return None
 
 
-def _cache_put_program(key: str, prog: RoomProgram) -> None:
+def _cache_get_program(key: str) -> Optional[RoomProgram]:
+    res = _cache_get_program_with_source(key)
+    return res[0] if res is not None else None
+
+
+def _cache_put_program(key: str, prog: RoomProgram, origin_source: str = "llm") -> None:
     now = time.time()
     with _PROGRAM_CACHE_LOCK:
-        _PROGRAM_CACHE[key] = (now, prog)
+        _PROGRAM_CACHE[key] = (now, prog, origin_source)
         _PROGRAM_CACHE.move_to_end(key)
         while len(_PROGRAM_CACHE) > CACHE_MAX_ENTRIES:
             _PROGRAM_CACHE.popitem(last=False)
@@ -111,6 +120,7 @@ def _compute_cache_key(
     plot_depth: Optional[float] = None,
     vastu_strictness: Optional[str] = None,
     built_up_area: Optional[float] = None,
+    provider_scope: str = "",
 ) -> str:
     clean_notes = (notes or "").strip().lower()
     rooms_key = ",".join(sorted(str(r).strip().lower() for r in (required_rooms or [])))
@@ -123,7 +133,7 @@ def _compute_cache_key(
     area_key = round(float(built_up_area), -1) if built_up_area is not None else ""
     raw = (
         f"{typology.strip().lower()}:{grade.strip().lower()}:{str(storeys).strip().lower()}:"
-        f"{str(coverage).strip()}:{clean_notes}:{rooms_key}:{pw}:{pd}:{vs}:{area_key}"
+        f"{str(coverage).strip()}:{clean_notes}:{rooms_key}:{pw}:{pd}:{vs}:{area_key}:{provider_scope}"
     )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -369,7 +379,7 @@ async def generate_room_program(
     """
     Synthesizes an architectural RoomProgram matching NBC 2016 and Vastu Shastra.
     Called BEFORE the geometry solver. Supports BYOK AI providers and deterministic mock generation.
-    Returns: (RoomProgram, program_source: 'llm' | 'cache' | 'fallback')
+    Returns: (RoomProgram, program_source: 'llm' | 'cache' | 'deterministic' | 'fallback')
     """
     typology = params.get("typology") or params.get("building_typology") or "residential_single"
     built_up_area = float(params.get("built_up_area") or params.get("built_up_area_sqft") or 2000.0)
@@ -387,6 +397,7 @@ async def generate_room_program(
     bypass_cache = bool(params.get("bypass_cache", False))
 
     selected_provider = (provider or params.get("ai_provider") or settings.DEFAULT_AI_PROVIDER or "mock").lower().strip()
+    is_llm_provider = selected_provider in ("groq", "gemini", "openai", "anthropic", "ollama")
 
     # 1. Check in-memory cache (TTL 1h) - bypassed on explicit regeneration
     cache_key = _compute_cache_key(
@@ -396,11 +407,13 @@ async def generate_room_program(
         plot_depth=plot_depth,
         vastu_strictness=vastu_strictness,
         built_up_area=built_up_area,
+        provider_scope="llm" if is_llm_provider else "deterministic",
     )
     if not bypass_cache:
-        cached_program = _cache_get_program(cache_key)
-        if cached_program is not None:
-            return cached_program, "cache"
+        cached = _cache_get_program_with_source(cache_key)
+        if cached is not None:
+            cached_program, origin_source = cached
+            return cached_program, ("cache" if origin_source == "llm" else origin_source)
 
     # 2. Build User Prompt with explicit context
     req_rooms_note = ""
@@ -570,12 +583,15 @@ async def generate_room_program(
         if target_key and not target_key.startswith("your_"):
             try:
                 gemini_schema = to_gemini_schema(RoomProgram.model_json_schema())
-                active_model = model if model and model not in ("gemini-2.0-flash", "gemini-1.5-flash", "gemini-2.5-flash") else "gemini-2.5-flash-lite"
                 candidate_models = [
-                    active_model,
-                    "gemini-2.5-flash-lite",
-                    "gemini-3.5-flash",
-                    "gemini-3.5-flash-lite",
+                    m for m in [
+                        model,
+                        "gemini-2.5-flash",
+                        "gemini-2.5-flash-lite",
+                        "gemini-2.0-flash",
+                        "gemini-flash-latest",
+                    ]
+                    if m
                 ]
                 seen_m = set()
                 candidate_models = [m for m in candidate_models if not (m in seen_m or seen_m.add(m))]
@@ -676,14 +692,44 @@ async def generate_room_program(
             except Exception as e:
                 logger.warning(f"Anthropic room program generation failed: {e}")
 
-    # 4. Mock intelligent synthesis (handles zero-config, testing, and mock/deterministic provider)
+    elif selected_provider == "ollama":
+        try:
+            from app.ai.ssrf import validate_outbound_url
+
+            target_base = (base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
+            validated_base = validate_outbound_url(target_base)
+            target_model = model or "llama3:latest"
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                payload = {
+                    "model": target_model,
+                    "format": "json",
+                    "stream": False,
+                    "messages": [
+                        {"role": "system", "content": f"{SYSTEM_PROMPT}\n\nSchema:\n{schema_json}"},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "options": {"temperature": 0.4},
+                }
+                resp = await client.post(f"{validated_base}/api/chat", json=payload)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    content = data.get("message", {}).get("content", "") or data.get("response", "")
+                    prog = _clean_and_parse_llm_json(content, typology)
+                    if prog:
+                        _cache_put_program(cache_key, prog, "llm")
+                        return prog, "llm"
+        except Exception as e:
+            logger.warning(f"Ollama room program generation failed: {e}")
+
+    # 4. Deterministic intelligent synthesis (never labeled as 'llm')
     if selected_provider in ("mock", "default", "deterministic") or not notes or required_rooms:
         try:
             mock_prog = _generate_mock_program(typology, grade, storeys, coverage, notes, built_up_area, required_rooms=required_rooms)
-            _cache_put_program(cache_key, mock_prog)
-            return mock_prog, "llm"
+            honest_source = "deterministic" if selected_provider in ("mock", "default", "deterministic") else "fallback"
+            _cache_put_program(cache_key, mock_prog, honest_source)
+            return mock_prog, honest_source
         except Exception as e:
-            logger.warning(f"Mock program generation fallback triggered: {e}")
+            logger.warning(f"Deterministic program synthesis fallback triggered: {e}")
 
     # 5. Deterministic Typology Fallback
     fallback = FALLBACK_PROGRAMS.get(typology.lower(), FALLBACK_PROGRAMS["residential_single"])
@@ -719,16 +765,16 @@ def generate_room_program_sync(
         built_up_area=built_up_area,
     )
     if not bypass_cache:
-        cached_program = _cache_get_program(cache_key)
-        if cached_program is not None:
-            return cached_program, "cache"
+        cached = _cache_get_program_with_source(cache_key)
+        if cached is not None:
+            return cached[0], "cache"
 
     try:
         mock_prog = _generate_mock_program(typology, grade, storeys, coverage, notes, built_up_area, required_rooms=required_rooms)
-        _cache_put_program(cache_key, mock_prog)
-        return mock_prog, "llm"
+        _cache_put_program(cache_key, mock_prog, "deterministic")
+        return mock_prog, "deterministic"
     except Exception as e:
-        logger.warning(f"Sync mock program generation fallback triggered: {e}")
+        logger.warning(f"Sync deterministic program generation fallback triggered: {e}")
         fallback = FALLBACK_PROGRAMS.get(typology.lower(), FALLBACK_PROGRAMS["residential_single"])
         return fallback, "fallback"
 

@@ -134,15 +134,24 @@ def to_gemini_schema(schema: Dict[str, Any], root_schema: Optional[Dict[str, Any
                     }
                 }
             else:
-                clean["properties"][k] = to_gemini_schema(v, root_schema)
+                sub = to_gemini_schema(v, root_schema)
+                # Gemini's Schema proto rejects OBJECT types with empty/missing `properties`
+                # (e.g., Pydantic `Dict[str, Any]` fields such as `meta`). Omit free-form dicts.
+                if sub.get("type") == "OBJECT" and not sub.get("properties"):
+                    continue
+                clean["properties"][k] = sub
+
+        if "required" in clean and isinstance(clean["required"], list):
+            clean["required"] = [req for req in clean["required"] if req in clean["properties"]]
 
     return clean
 
 
 SUPPORTED_GEMINI_MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
     "gemini-2.0-flash",
-    "gemini-1.5-flash",
-    "gemini-1.5-pro",
+    "gemini-2.5-pro",
 ]
 
 
@@ -189,17 +198,21 @@ async def validate_gemini_key(api_key: str) -> Tuple[bool, str, List[str]]:
                     if "generateContent" in methods and name.startswith("gemini"):
                         raw_models.append(name)
 
-                # Prioritize active, official generation models: 2.0-flash, 1.5-flash, 1.5-pro
+                # Prioritize active, official generation models: 2.5-flash, 2.0-flash, 1.5-flash, 2.5-pro
                 def model_sort_key(m_name: str) -> int:
-                    if m_name == "gemini-2.0-flash":
+                    if m_name == "gemini-2.5-flash":
                         return 0
-                    if m_name == "gemini-1.5-flash":
+                    if m_name == "gemini-2.0-flash":
                         return 1
-                    if m_name == "gemini-1.5-pro":
+                    if m_name == "gemini-2.5-flash-lite":
                         return 2
-                    if "flash" in m_name:
+                    if m_name == "gemini-1.5-flash":
                         return 3
-                    return 4
+                    if m_name in ("gemini-2.5-pro", "gemini-1.5-pro"):
+                        return 4
+                    if "flash" in m_name:
+                        return 5
+                    return 6
 
                 sorted_models = sorted(raw_models, key=model_sort_key)
                 return True, "Google Gemini credentials successfully verified.", sorted_models or SUPPORTED_GEMINI_MODELS
@@ -226,7 +239,7 @@ class GeminiExplanationAdapter(BaseExplanationAdapter):
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         self.mock = MockExplanationAdapter()
         self.api_key = api_key if api_key is not None else settings.GEMINI_API_KEY
-        self.model = model or "gemini-3.5-flash"
+        self.model = model or "gemini-2.5-flash"
 
     async def generate_explanation(
         self,
@@ -257,15 +270,17 @@ class GeminiExplanationAdapter(BaseExplanationAdapter):
 
         gemini_schema = to_gemini_schema(AnalysisResponse.model_json_schema())
 
-        # Build candidate list starting with the requested/configured model (routing away from deprecated models)
-        candidate_models = []
-        if self.model and self.model not in ("gemini-2.0-flash", "gemini-1.5-flash", "gemini-2.5-flash"):
+        # Build candidate list starting with the user's selected/configured model
+        candidate_models: List[str] = []
+        if self.model:
             candidate_models.append(self.model)
-        for fb_model in ("gemini-2.5-flash-lite", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"):
+        for fb_model in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-flash-latest"):
             if fb_model not in candidate_models:
                 candidate_models.append(fb_model)
 
         last_error = "Gemini API call failed or timed out"
+        last_status_code: Optional[int] = None
+        last_exc: Optional[Exception] = None
         dynamic_discovery_performed = False
 
         for target_model in candidate_models:
@@ -357,6 +372,8 @@ class GeminiExplanationAdapter(BaseExplanationAdapter):
                                 "structured_narrative": structured_narrative
                             }
                     elif resp.status_code == 404:
+                        last_status_code = resp.status_code
+                        last_exc = None
                         last_error = f"Gemini status 404 on {target_model}: {resp.text[:100]}"
                         logger.warning(f"Gemini model {target_model} is unavailable (HTTP 404).")
                         # Dynamically probe available models for this specific API key if not yet done
@@ -367,19 +384,37 @@ class GeminiExplanationAdapter(BaseExplanationAdapter):
                                 if live_m not in candidate_models:
                                     candidate_models.append(live_m)
                     else:
+                        last_status_code = resp.status_code
+                        last_exc = None
                         last_error = f"Gemini status {resp.status_code} on {target_model}: {resp.text[:100]}"
                         logger.warning(last_error)
+                        if resp.status_code in (401, 403):
+                            break
             except ValidationError as v_err:
+                last_status_code = None
+                last_exc = v_err
                 last_error = f"Pydantic ValidationError on model {target_model}: {str(v_err)[:150]}"
                 logger.warning(last_error)
             except Exception as e:
+                last_status_code = getattr(getattr(e, "response", None), "status_code", None)
+                last_exc = e
                 last_error = f"Gemini exception on {target_model}: {type(e).__name__} ({str(e)})"
                 logger.warning(last_error)
 
         # Fallback to deterministic mock on error or validation failure
+        from app.ai.errors import classify_provider_error
+
+        err_info = classify_provider_error(
+            last_exc or RuntimeError(last_error),
+            status_code=last_status_code,
+            raw_response=last_error,
+        )
         logger.warning(f"Gemini failed completely. Falling back to deterministic mock. Reason: {last_error}")
         summary, recs, meta = await self.mock.generate_explanation(analysis_data)
         meta["provider_requested"] = "gemini"
         meta["provider_used"] = "mock_fallback"
         meta["fallback_reason"] = last_error
+        meta["error_code"] = err_info.code
+        meta["status_code"] = err_info.status_code
+        meta["is_credential_failure"] = err_info.is_credential_failure
         return summary, recs, meta

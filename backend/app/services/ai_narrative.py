@@ -20,7 +20,7 @@ silent.
 from __future__ import annotations
 
 import re
-from typing import List, Tuple
+from typing import Any, List, Tuple
 
 CURRENCY_CLAIM = re.compile(
     # The token needs a word boundary and at least one digit: without both, the
@@ -72,3 +72,36 @@ def sanitize_narrative(text: str) -> Tuple[str, List[str]]:
             redactions.append(kind)
 
     return clean, redactions
+
+
+def sanitize_narrative_list(items: List[str]) -> Tuple[List[str], List[str]]:
+    """Sanitize a list of prose recommendations/bullets."""
+    clean_items: List[str] = []
+    redactions: List[str] = []
+    for item in items or []:
+        clean_item, item_redactions = sanitize_narrative(str(item))
+        clean_items.append(clean_item)
+        for kind in item_redactions:
+            if kind not in redactions:
+                redactions.append(kind)
+    return clean_items, redactions
+
+
+def sanitize_structured_narrative(data: Any) -> Tuple[Any, List[str]]:
+    """Recursively sanitize every string and list inside a structured AI narrative payload."""
+    redactions: List[str] = []
+
+    def _walk(node: Any) -> Any:
+        if isinstance(node, str):
+            clean_str, node_redactions = sanitize_narrative(node)
+            for kind in node_redactions:
+                if kind not in redactions:
+                    redactions.append(kind)
+            return clean_str
+        if isinstance(node, list):
+            return [_walk(item) for item in node]
+        if isinstance(node, dict):
+            return {k: _walk(v) for k, v in node.items()}
+        return node
+
+    return _walk(data), redactions

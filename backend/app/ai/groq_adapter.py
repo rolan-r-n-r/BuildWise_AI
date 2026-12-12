@@ -152,6 +152,8 @@ class GroqExplanationAdapter(BaseExplanationAdapter):
                 deduped_models.append(m)
 
         last_error = "Groq API call failed or timed out"
+        last_status_code: Optional[int] = None
+        last_exc: Optional[Exception] = None
         for target_model in deduped_models:
             try:
                 async with httpx.AsyncClient(timeout=15.0) as client:
@@ -239,19 +241,37 @@ class GroqExplanationAdapter(BaseExplanationAdapter):
                             "structured_narrative": structured_narrative
                         }
                     else:
+                        last_status_code = resp.status_code
+                        last_exc = None
                         last_error = f"Groq status {resp.status_code}: {resp.text[:100]}"
                         logger.warning(f"Groq API error on model {target_model}: {last_error}")
+                        if resp.status_code in (401, 403):
+                            break
             except ValidationError as v_err:
+                last_status_code = None
+                last_exc = v_err
                 last_error = f"Pydantic ValidationError on model {target_model}: {str(v_err)[:150]}"
                 logger.warning(last_error)
             except Exception as e:
+                last_status_code = getattr(getattr(e, "response", None), "status_code", None)
+                last_exc = e
                 last_error = f"Groq request exception on model {target_model}: {type(e).__name__} ({str(e)})"
                 logger.warning(last_error)
 
         # Fallback to deterministic mock on error or validation failure
+        from app.ai.errors import classify_provider_error
+
+        err_info = classify_provider_error(
+            last_exc or RuntimeError(last_error),
+            status_code=last_status_code,
+            raw_response=last_error,
+        )
         logger.warning(f"Groq failed completely. Falling back to deterministic mock. Reason: {last_error}")
         summary, recs, meta = await self.mock.generate_explanation(analysis_data)
         meta["provider_requested"] = "groq"
         meta["provider_used"] = "mock_fallback"
         meta["fallback_reason"] = last_error
+        meta["error_code"] = err_info.code
+        meta["status_code"] = err_info.status_code
+        meta["is_credential_failure"] = err_info.is_credential_failure
         return summary, recs, meta

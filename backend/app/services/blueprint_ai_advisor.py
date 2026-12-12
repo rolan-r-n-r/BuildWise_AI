@@ -14,6 +14,7 @@ import json
 import time
 import hashlib
 import logging
+import threading
 from collections import OrderedDict
 from typing import Dict, List, Optional, Any, Tuple
 
@@ -25,13 +26,16 @@ from app.schemas.blueprint_ai import (
     BlueprintAIAnalysisResponse,
     BlueprintAIAnalysisRequest,
 )
+from app.config import settings
 from app.ai.execution_resolver import ExecutionResolver
-from app.ai.errors import classify_provider_error
+from app.ai.errors import ProviderErrorCode, ProviderHTTPStatusError, classify_provider_error
+from app.ai.ssrf import validate_outbound_url
 
 logger = logging.getLogger(__name__)
 
-# LRU Cache for Blueprint Analysis
+# Bounded thread-safe LRU Cache for Blueprint Analysis
 _LRU_CACHE: OrderedDict[str, Tuple[BlueprintAIAnalysisResponse, float]] = OrderedDict()
+_LRU_CACHE_LOCK = threading.Lock()
 _CACHE_MAX_SIZE = 128
 _CACHE_TTL_SECONDS = 3600.0  # 1 hour
 
@@ -401,13 +405,15 @@ class BlueprintAIAdvisorService:
 
         # 1. Check LRU Cache
         cache_key = _get_cache_key(request, user_id)
-        if cache_key in _LRU_CACHE:
-            cached_resp, cached_time = _LRU_CACHE[cache_key]
-            if time.time() - cached_time < _CACHE_TTL_SECONDS:
-                logger.info(f"Blueprint AI analysis cache hit: {cache_key[:12]}")
-                # Move to end for LRU behavior
-                _LRU_CACHE.move_to_end(cache_key)
-                return cached_resp
+        with _LRU_CACHE_LOCK:
+            entry = _LRU_CACHE.get(cache_key)
+            if entry is not None:
+                cached_resp, cached_time = entry
+                if time.time() - cached_time < _CACHE_TTL_SECONDS:
+                    logger.info(f"Blueprint AI analysis cache hit: {cache_key[:12]}")
+                    _LRU_CACHE.move_to_end(cache_key)
+                    return cached_resp
+                _LRU_CACHE.pop(cache_key, None)
 
         # 2. Resolve Execution Plan (BYOK or Deterministic)
         plan = self.resolver.resolve_plan(
@@ -419,9 +425,10 @@ class BlueprintAIAdvisorService:
         # If deterministic mode resolved, execute immediately
         if plan.execution_mode == "deterministic" or not request.warnings:
             resp = self.deterministic_engine.analyze_deterministic(request)
-            resp.meta["provider_requested"] = request.ai_provider or "deterministic"
+            resp.meta["provider_requested"] = request.ai_provider or plan.provider or "deterministic"
+            resp.meta["provider_used"] = "deterministic_warning_engine"
             resp.meta["execution_mode"] = "deterministic"
-            resp.meta["fallback_used"] = plan.fallback_used
+            resp.meta["fallback_used"] = bool(plan.fallback_used)
             if plan.fallback_reason:
                 resp.meta["fallback_reason"] = plan.fallback_reason
             self._save_cache(cache_key, resp)
@@ -434,16 +441,27 @@ class BlueprintAIAdvisorService:
             resp.meta["generation_time_ms"] = duration_ms
             resp.meta["execution_mode"] = "byok_ai"
             resp.meta["provider_requested"] = plan.provider
-            resp.meta["provider_used"] = plan.provider
+            resp.meta["provider_used"] = f"{plan.provider} ({plan.model})" if plan.model else plan.provider
+            resp.meta["fallback_used"] = False
             resp.meta["model"] = plan.model
             self._save_cache(cache_key, resp)
             return resp
 
         except Exception as exc:
-            err_info = classify_provider_error(exc)
-            logger.warning(
-                f"BYOK Blueprint analysis failed on {plan.provider}: {err_info.message}. Falling back to deterministic."
+            err_info = classify_provider_error(
+                exc,
+                status_code=getattr(exc, "status_code", None),
+                raw_response=getattr(exc, "raw_response", None),
             )
+            logger.warning(
+                f"BYOK Blueprint analysis failed on {plan.provider}: {err_info.message} ({err_info.code}). Falling back to deterministic."
+            )
+
+            if user and getattr(user, "id", None) and getattr(self.resolver, "repo", None):
+                if err_info.is_credential_failure:
+                    self.resolver.repo.update_credential_status(user.id, plan.provider, "invalid_key")
+                elif err_info.code == ProviderErrorCode.RATE_LIMITED:
+                    self.resolver.repo.update_credential_status(user.id, plan.provider, "rate_limited")
 
             fallback_resp = self.deterministic_engine.analyze_deterministic(request)
             duration_ms = round((time.time() - start_time) * 1000.0, 2)
@@ -454,6 +472,7 @@ class BlueprintAIAdvisorService:
             fallback_resp.meta["fallback_used"] = True
             fallback_resp.meta["fallback_reason"] = err_info.message
             fallback_resp.meta["error_code"] = err_info.code
+            fallback_resp.meta["is_credential_failure"] = err_info.is_credential_failure
 
             self._save_cache(cache_key, fallback_resp)
             return fallback_resp
@@ -500,7 +519,13 @@ class BlueprintAIAdvisorService:
         if plan.provider == "gemini":
             from app.ai.gemini_adapter import to_gemini_schema
 
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{plan.model or 'gemini-3.5-flash'}:generateContent"
+            raw_schema = BlueprintAIAnalysisResponse.model_json_schema()
+            if isinstance(raw_schema.get("properties"), dict):
+                raw_schema["properties"].pop("meta", None)
+            if isinstance(raw_schema.get("required"), list):
+                raw_schema["required"] = [r for r in raw_schema["required"] if r != "meta"]
+
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{plan.model or 'gemini-2.5-flash'}:generateContent"
             headers = {"x-goog-api-key": plan.api_key, "Content-Type": "application/json"}
             payload = {
                 "systemInstruction": {"parts": [{"text": system_prompt}]},
@@ -509,13 +534,17 @@ class BlueprintAIAdvisorService:
                     "temperature": 0.2,
                     "maxOutputTokens": 4096,
                     "responseMimeType": "application/json",
-                    "responseSchema": to_gemini_schema(BlueprintAIAnalysisResponse.model_json_schema()),
+                    "responseSchema": to_gemini_schema(raw_schema),
                 },
             }
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(url, headers=headers, json=payload)
                 if resp.status_code != 200:
-                    raise RuntimeError(f"Gemini API returned status {resp.status_code}: {resp.text[:120]}")
+                    raise ProviderHTTPStatusError(
+                        f"Gemini API returned status {resp.status_code}: {resp.text[:120]}",
+                        status_code=resp.status_code,
+                        raw_response=resp.text,
+                    )
                 data = resp.json()
                 text = data["candidates"][0]["content"]["parts"][0]["text"]
                 return BlueprintAIAnalysisResponse.model_validate_json(_extract_json_object(text))
@@ -537,7 +566,11 @@ class BlueprintAIAdvisorService:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(url, headers=headers, json=payload)
                 if resp.status_code != 200:
-                    raise RuntimeError(f"Groq API returned status {resp.status_code}: {resp.text[:120]}")
+                    raise ProviderHTTPStatusError(
+                        f"Groq API returned status {resp.status_code}: {resp.text[:120]}",
+                        status_code=resp.status_code,
+                        raw_response=resp.text,
+                    )
                 raw_content = resp.json()["choices"][0]["message"]["content"]
                 return BlueprintAIAnalysisResponse.model_validate_json(_extract_json_object(raw_content))
 
@@ -558,7 +591,11 @@ class BlueprintAIAdvisorService:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(url, headers=headers, json=payload)
                 if resp.status_code != 200:
-                    raise RuntimeError(f"OpenAI returned status {resp.status_code}: {resp.text[:120]}")
+                    raise ProviderHTTPStatusError(
+                        f"OpenAI returned status {resp.status_code}: {resp.text[:120]}",
+                        status_code=resp.status_code,
+                        raw_response=resp.text,
+                    )
                 raw_content = resp.json()["choices"][0]["message"]["content"]
                 return BlueprintAIAnalysisResponse.model_validate_json(_extract_json_object(raw_content))
 
@@ -580,16 +617,52 @@ class BlueprintAIAdvisorService:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 resp = await client.post(url, headers=headers, json=payload)
                 if resp.status_code != 200:
-                    raise RuntimeError(f"Anthropic returned status {resp.status_code}: {resp.text[:120]}")
+                    raise ProviderHTTPStatusError(
+                        f"Anthropic returned status {resp.status_code}: {resp.text[:120]}",
+                        status_code=resp.status_code,
+                        raw_response=resp.text,
+                    )
                 blocks = resp.json().get("content", [])
                 text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
                 return BlueprintAIAnalysisResponse.model_validate_json(_extract_json_object(text))
 
+        elif plan.provider == "ollama":
+            target_base = (plan.base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
+            validated_base = validate_outbound_url(target_base)
+            url = f"{validated_base}/api/chat"
+            schema_str = json.dumps(BlueprintAIAnalysisResponse.model_json_schema(), indent=2)
+            payload = {
+                "model": plan.model or "llama3:latest",
+                "format": "json",
+                "stream": False,
+                "messages": [
+                    {"role": "system", "content": f"{system_prompt}\n\nSchema:\n{schema_str}"},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "options": {"temperature": 0.2},
+            }
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(url, json=payload)
+                if resp.status_code != 200:
+                    raise ProviderHTTPStatusError(
+                        f"Ollama returned status {resp.status_code}: {resp.text[:120]}",
+                        status_code=resp.status_code,
+                        raw_response=resp.text,
+                    )
+                data = resp.json()
+                raw_content = data.get("message", {}).get("content", "") or data.get("response", "")
+                return BlueprintAIAnalysisResponse.model_validate_json(_extract_json_object(raw_content))
+
         else:
-            # For Ollama or other local engines, rely on deterministic classifier
-            return self.deterministic_engine.analyze_deterministic(request)
+            raise ProviderHTTPStatusError(
+                f"Unsupported AI provider '{plan.provider}' for blueprint analysis.",
+                status_code=400,
+                raw_response=f"unsupported_provider:{plan.provider}",
+            )
 
     def _save_cache(self, key: str, response: BlueprintAIAnalysisResponse) -> None:
-        if len(_LRU_CACHE) >= _CACHE_MAX_SIZE:
-            _LRU_CACHE.popitem(last=False)
-        _LRU_CACHE[key] = (response, time.time())
+        with _LRU_CACHE_LOCK:
+            _LRU_CACHE[key] = (response, time.time())
+            _LRU_CACHE.move_to_end(key)
+            while len(_LRU_CACHE) > _CACHE_MAX_SIZE:
+                _LRU_CACHE.popitem(last=False)

@@ -207,6 +207,7 @@ async def parse_client_requirements(
     ai_provider: Optional[str] = None,
     api_key: Optional[str] = None,
     model: Optional[str] = None,
+    base_url: Optional[str] = None,
 ) -> ExtractedClientConstraints:
     """
     Parses client requirements via configured AI provider (Groq, Gemini, OpenAI, Anthropic).
@@ -332,12 +333,15 @@ async def parse_client_requirements(
         target_key = api_key or settings.GEMINI_API_KEY
         if target_key and not target_key.startswith("your_"):
             try:
-                active_model = model if model and model not in ("gemini-2.0-flash", "gemini-1.5-flash", "gemini-2.5-flash") else "gemini-2.5-flash-lite"
                 candidate_models = [
-                    active_model,
-                    "gemini-2.5-flash-lite",
-                    "gemini-3.5-flash",
-                    "gemini-3.5-flash-lite",
+                    m for m in [
+                        model,
+                        "gemini-2.5-flash",
+                        "gemini-2.5-flash-lite",
+                        "gemini-2.0-flash",
+                        "gemini-flash-latest",
+                    ]
+                    if m
                 ]
                 seen_m = set()
                 candidate_models = [m for m in candidate_models if not (m in seen_m or seen_m.add(m))]
@@ -370,6 +374,38 @@ async def parse_client_requirements(
                                     return ExtractedClientConstraints.model_validate(data)
             except Exception as e:
                 logger.warning(f"Gemini client requirements extraction failed: {e}; applying regex fallback.")
+
+    # 5. Attempt Ollama (local / private-tunnel endpoint)
+    elif provider == "ollama":
+        try:
+            from app.ai.ssrf import validate_outbound_url
+
+            target_base = (base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
+            validated_base = validate_outbound_url(target_base)
+            target_model = model or "llama3:latest"
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                payload = {
+                    "model": target_model,
+                    "format": "json",
+                    "stream": False,
+                    "messages": [
+                        {"role": "system", "content": f"{SYSTEM_PROMPT}\n\nSchema:\n{schema_json}"},
+                        {"role": "user", "content": user_msg},
+                    ],
+                    "options": {"temperature": 0.1},
+                }
+                resp = await client.post(f"{validated_base}/api/chat", json=payload)
+                if resp.status_code == 200:
+                    body = resp.json()
+                    content = (body.get("message") or {}).get("content", "") or body.get("response", "")
+                    match = re.search(r"\{.*\}", content, re.DOTALL)
+                    if match:
+                        data = json.loads(match.group(0))
+                        data["raw_notes"] = text.strip()
+                        data["extraction_source"] = "ollama_llm"
+                        return ExtractedClientConstraints.model_validate(data)
+        except Exception as e:
+            logger.warning(f"Ollama client requirements extraction failed: {e}; applying regex fallback.")
 
     # Fallback to deterministic regex parser
     return parse_client_requirements_fallback(text)

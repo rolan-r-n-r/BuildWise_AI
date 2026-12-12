@@ -161,7 +161,7 @@ class MockExplanationAdapter(BaseExplanationAdapter):
         if vent_rating in ("Good", "Optimal", "Excellent"):
             key_strengths.append(f"High natural cross-ventilation rating ({vent_rating}) aligning with prevailing local wind vectors.")
         if top_ent.get("score", 0) >= 80.0:
-            key_strengths.append(f"Optimal Vastu orientation with {top_ent.get('direction', 'NE')} primary facade entrance ({top_ent.get('score', 100):.0f}/100 rating).")
+            key_strengths.append(f"Optimal Vastu orientation with {top_ent.get('direction', 'NE')} primary facade entrance (certified high compliance tier).")
         key_strengths.append(f"Bioclimatic longitudinal orientation ({optimal_axis:.0f}° {axis_label}) reduces direct thermal radiation.")
 
         key_concerns = []
@@ -209,7 +209,7 @@ class MockExplanationAdapter(BaseExplanationAdapter):
 
         structured_narrative = {
             "executive_summary": executive_summary,
-            "overall_assessment": f"The proposed {built_up_area:,.0f} sq ft {grade_str}-grade {storeys_str} development is rated as {verdict} (Composite Index: {score:.1f}/100). The site exhibits strong foundational viability with manageable engineering considerations.",
+            "overall_assessment": f"The proposed {built_up_area:,.0f} sq ft {grade_str}-grade {storeys_str} development is rated as {verdict}. The site exhibits strong foundational viability with manageable engineering considerations.",
             "key_strengths": key_strengths,
             "key_concerns": key_concerns,
             "engineering_considerations": engineering_considerations,

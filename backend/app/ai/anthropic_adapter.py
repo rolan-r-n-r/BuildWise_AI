@@ -113,6 +113,8 @@ class AnthropicExplanationAdapter(BaseExplanationAdapter):
 
         target_model = self.model or "claude-3-5-haiku-20241022"
         last_error = "Anthropic request failed"
+        last_status_code: Optional[int] = None
+        last_exc: Optional[Exception] = None
 
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
@@ -197,19 +199,33 @@ class AnthropicExplanationAdapter(BaseExplanationAdapter):
                         "structured_narrative": structured_narrative
                     }
                 else:
+                    last_status_code = resp.status_code
                     last_error = f"Anthropic HTTP {resp.status_code}: {resp.text[:120]}"
                     logger.warning(last_error)
         except ValidationError as val_err:
+            last_exc = val_err
             last_error = f"Pydantic ValidationError on Anthropic output: {str(val_err)[:120]}"
             logger.warning(last_error)
         except Exception as exc:
+            last_exc = exc
+            last_status_code = getattr(getattr(exc, "response", None), "status_code", None)
             last_error = f"Anthropic exception: {type(exc).__name__} ({str(exc)[:120]})"
             logger.warning(last_error)
 
         # Fallback to deterministic mock
+        from app.ai.errors import classify_provider_error
+
+        err_info = classify_provider_error(
+            last_exc or RuntimeError(last_error),
+            status_code=last_status_code,
+            raw_response=last_error,
+        )
         logger.warning(f"Anthropic call failed. Falling back to deterministic mock. Reason: {last_error}")
         summary, recs, meta = await self.mock.generate_explanation(analysis_data)
         meta["provider_requested"] = "anthropic"
         meta["provider_used"] = "mock_fallback"
         meta["fallback_reason"] = last_error
+        meta["error_code"] = err_info.code
+        meta["status_code"] = err_info.status_code
+        meta["is_credential_failure"] = err_info.is_credential_failure
         return summary, recs, meta
