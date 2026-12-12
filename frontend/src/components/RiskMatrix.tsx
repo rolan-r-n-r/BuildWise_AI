@@ -45,7 +45,7 @@ export const RiskMatrix: React.FC<RiskMatrixProps> = ({ risks, showHeader = true
   };
 
   return (
-    <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3.5 w-full min-w-0">
+    <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3.5 w-full min-w-0">
       {/* Header */}
       {showHeader && (
         <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2 min-w-0">
@@ -73,7 +73,7 @@ export const RiskMatrix: React.FC<RiskMatrixProps> = ({ risks, showHeader = true
                   {risk.title}
                 </span>
                 <span
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] text-[11px] font-semibold capitalize shrink-0"
                   style={{
                     backgroundColor: style.bg,
                     color: style.text,

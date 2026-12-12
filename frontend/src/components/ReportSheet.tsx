@@ -806,19 +806,17 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Site Feasibility Report"
-        className="fixed inset-3 max-lg:inset-0 rounded-[24px] max-lg:rounded-none z-[2000] report-sheet-surface border border-[var(--panel-border-color)] shadow-2xl flex flex-col overflow-hidden animate-sheet-open pointer-events-auto"
+        className="fixed inset-3 max-lg:inset-0 rounded-[18px] max-lg:rounded-none z-[2000] report-sheet-surface border border-[var(--hairline)] shadow-2xl flex flex-col overflow-hidden animate-sheet-open pointer-events-auto"
         style={{
           backgroundColor: 'var(--sheet-bg)',
-          backdropFilter: 'blur(40px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(40px) saturate(180%)',
         }}
       >
-        {/* Sticky Sheet Header (56px) */}
-        <header className="h-[56px] min-h-[56px] border-b border-[var(--hairline)] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 shrink-0 select-none bg-[var(--sheet-bg)] backdrop-blur-md">
+        {/* Sticky Sheet Header (52px) */}
+        <header className="h-[52px] min-h-[52px] border-b border-[var(--hairline)] px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-3 shrink-0 select-none bg-[var(--sheet-bg)]">
           {/* Left: Shield Icon + "Site Feasibility Report" 15px/600 + Ref Copy Pill */}
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-ink)] flex items-center justify-center shrink-0">
-              <Icon name="shield" size={16} />
+            <div className="w-7 h-7 rounded-[6px] bg-[var(--accent-tint)] border border-[var(--accent)]/20 text-[var(--accent-ink)] flex items-center justify-center shrink-0">
+              <Icon name="shield" size={15} />
             </div>
             <h1 className="text-[14px] sm:text-[15px] font-semibold text-[var(--text-1)] tracking-tight truncate">
               <span className="hidden xs:inline">Site Feasibility </span>Report
@@ -826,7 +824,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
             <button
               type="button"
               onClick={handleCopyRef}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[12px] font-mono text-[var(--text-2)] hover:text-[var(--text-1)] transition-colors cursor-pointer select-none shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[11.5px] font-mono text-[var(--text-2)] hover:text-[var(--text-1)] transition-colors cursor-pointer select-none shrink-0"
               title="Click to copy analysis reference ID"
             >
               <Icon
@@ -885,7 +883,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
               <button
                 type="button"
                 onClick={onSaveProject}
-                className="h-8 px-2.5 sm:px-3 rounded-[10px] bg-[var(--accent)] hover:brightness-105 active:brightness-95 text-white text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer select-none"
+                className="h-8 px-2.5 sm:px-3 rounded-[9px] bg-[var(--accent)] hover:brightness-105 active:brightness-95 text-white text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer select-none"
                 title="Save feasibility study to database"
               >
                 <Icon name="bookmark" size={13} />
@@ -900,18 +898,18 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="hidden sm:flex h-8 px-3 rounded-[10px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[12px] font-medium items-center gap-1.5 transition-colors cursor-pointer select-none"
+              className="hidden sm:flex h-8 px-3 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[12px] font-medium items-center gap-1.5 transition-colors cursor-pointer select-none"
               title="Print comprehensive report"
             >
               <Icon name="printer" size={14} />
               <span>Print</span>
             </button>
 
-            {/* Close button (32px --fill circle) */}
+            {/* Close button */}
             <button
               type="button"
               onClick={onClose}
-              className="report-sheet-close-btn w-8 h-8 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="report-sheet-close-btn w-8 h-8 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[var(--text-2)] hover:text-[var(--text-1)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
               aria-label="Close report sheet"
               title="Close (Esc)"
             >
@@ -926,7 +924,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
             tab body by its own height whenever a switch landed on a tab without
             anchors, so the anchor-less tabs had to carry an invisible strip
             that ate pane space and frosted the content scrolling under it. */}
-        <div className="print-hide flex items-center gap-x-3 px-3 sm:px-6 py-1 min-h-[38px] border-b border-[var(--hairline)] bg-[var(--sheet-bg)] backdrop-blur-md shrink-0">
+        <div className="print-hide flex items-center gap-x-3 px-3 sm:px-5 py-1 min-h-[38px] border-b border-[var(--hairline)] bg-[var(--surface-secondary)] shrink-0">
           {/* The read-out gets a FIXED box, not a content-sized one: it was the
               only measured layout shift in this row (0.00034 at the widest
               switch) because every element after a content-sized box — the
@@ -956,7 +954,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
               onClick={handleBackToTop}
               /* --text-2, not --text-3: measured 3.76:1 in the dark sheet at
                  11.5px (below AA); --text-2 clears it at 4.96:1 dark / 4.94:1 light. */
-              className="print-hide ml-auto shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+              className="print-hide ml-auto shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[9px] text-[12px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)] hover:bg-[var(--fill)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
               title="Scroll back to the top of this tab"
             >
               <Icon name="arrow-up" size={13} className="shrink-0" />
@@ -967,10 +965,10 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
 
         {/* Compact Horizontal Sub-Header Tabs (<1024px; mounted only here) */}
         {!desktopTabs && (
-        <div className="report-sheet-tabs-nav border-b border-[var(--hairline)] px-4 py-2 bg-[var(--sheet-bg)] backdrop-blur-md bw-tab-strip bw-fade-x shrink-0">
+        <div className="report-sheet-tabs-nav border-b border-[var(--hairline)] px-4 py-2 bg-[var(--sheet-bg)] bw-tab-strip bw-fade-x shrink-0">
           <div
             role="tablist"
-            className="bg-[var(--fill)] rounded-[10px] p-[2px] flex items-center gap-1 min-w-max text-[12px] font-medium"
+            className="bg-[var(--surface-secondary)] border border-[var(--hairline)] rounded-[10px] p-[2px] flex items-center gap-1 min-w-max text-[12px] font-medium"
           >
             {TABS.map((tab) => (
               <button
@@ -990,7 +988,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                 {tab.label}
                 {tab.id === 'hazards' && warningCount > 0 && (
                   <span
-                    className={`inline-flex items-center justify-center min-w-[1.1rem] h-[1.1rem] px-1 rounded-full text-[10px] font-bold ui-font-tabular shrink-0 ${
+                    className={`inline-flex items-center justify-center min-w-[1.1rem] h-[1.1rem] px-1 rounded-[6px] text-[10px] font-bold ui-font-tabular shrink-0 ${
                       activeTab === tab.id ? 'bg-[var(--accent)] text-white' : 'bg-[var(--accent-tint)] text-[var(--accent-ink)]'
                     }`}
                     title={`${warningCount} degradation notice${warningCount === 1 ? '' : 's'}`}
@@ -1073,7 +1071,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                   </section>
 
                   {/* c) BELOW: full-width export / download strip */}
-                  <div className="rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-3.5 px-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px] text-[var(--text-2)]">
+                  <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-3.5 px-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px] text-[var(--text-2)] shadow-xs">
                     <div className="flex items-center gap-2 min-w-0">
                       <Icon name="file-text" size={16} className="text-[var(--text-2)] shrink-0" />
                       <span className="truncate">
@@ -1086,7 +1084,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                         <button
                           type="button"
                           onClick={onSaveProject}
-                          className="h-8 px-3 rounded-[10px] bg-[var(--accent)] hover:brightness-105 active:brightness-95 text-white text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer select-none"
+                          className="h-8 px-3 rounded-[9px] bg-[var(--accent)] hover:brightness-105 active:brightness-95 text-white text-[12px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer select-none"
                           title="Save feasibility study to database"
                         >
                           <Icon name="bookmark" size={13} />
@@ -1097,7 +1095,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                       <button
                         type="button"
                         onClick={handlePrint}
-                        className="h-8 px-3 rounded-[10px] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer select-none"
+                        className="h-8 px-3 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer select-none"
                       >
                         <Icon name="printer" size={14} />
                         <span>Print Report</span>
@@ -1177,7 +1175,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
 
                   {/* Below: 2-col grid OrientationCompass + VastuAdvisoryCard side by side */}
                   <section data-report-section="orientation" aria-label="Orientation and vastu">
-                    <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] mb-4">
+                    <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] mb-4">
                       <h2 className="text-[14px] font-semibold text-[var(--text-1)] tracking-tight mb-3">
                         Bioclimatic orientation
                       </h2>
@@ -1232,7 +1230,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                     const basicDelta = activeRate - (GRADE_RATES_INR_PER_SQFT.find((g) => g.id === 'basic')?.rate ?? activeRate);
                     const fmtDelta = (v: number) => `${v >= 0 ? '+' : '−'}₹${formatIN(Math.abs(v))}`;
                     return (
-                      <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-3.5 mb-3.5 space-y-2">
+                      <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-3.5 mb-3.5 space-y-2">
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <span className="text-[12px] font-semibold text-[var(--text-1)]">Specification grade → cost</span>
                           <span className="inline-flex items-center gap-1 min-w-0">
@@ -1252,10 +1250,10 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                               <span
                                 key={g.id}
                                 title={isActive ? 'Active specification grade for this analysis' : `CPWD rate for ${g.label} grade`}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ui-font-tabular ${
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-semibold border ui-font-tabular ${
                                   isActive
-                                    ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)] border-[var(--accent)]/30'
-                                    : 'bg-[var(--fill)] text-[var(--text-2)] border-[var(--hairline)]'
+                                    ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)] border-[var(--accent)]/35'
+                                    : 'bg-[var(--surface-secondary)] text-[var(--text-2)] border-[var(--hairline)]'
                                 }`}
                               >
                                 {g.label} @ ₹{formatIN(g.rate)}
@@ -1272,9 +1270,9 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                     );
                   })()}
 
-                  {/* Summary Tiles Row (4 tiles with room: label 12px, value 22px/600) */}
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                    <div className="bw-card bg-[var(--card-bg-subtle)] border border-[var(--hairline)] p-4 rounded-[16px] min-w-0">
+                  {/* Summary Metrics Ledger (4 cells in hairline-divided grid) */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--hairline)] border border-[var(--hairline)] rounded-[8px] overflow-hidden">
+                    <div className="bg-[var(--card-bg-subtle)] p-4 min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="text-[12px] font-normal text-[var(--text-3)]">
                           Plinth area base rate
@@ -1296,7 +1294,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                       </span>
                     </div>
 
-                    <div className="bw-card bg-[var(--card-bg-subtle)] border border-[var(--hairline)] p-4 rounded-[16px] min-w-0">
+                    <div className="bg-[var(--card-bg-subtle)] p-4 min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="text-[12px] font-normal text-[var(--text-3)]">
                           Topographic modifier
@@ -1317,7 +1315,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                       </span>
                     </div>
 
-                    <div className="bw-card bg-[var(--card-bg-subtle)] border border-[var(--hairline)] p-4 rounded-[16px] min-w-0">
+                    <div className="bg-[var(--card-bg-subtle)] p-4 min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="text-[12px] font-normal text-[var(--text-3)]">
                           Total civil budget
@@ -1337,7 +1335,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                       </span>
                     </div>
 
-                    <div className="bw-card bg-[var(--card-bg-subtle)] border border-[var(--hairline)] p-4 rounded-[16px] min-w-0">
+                    <div className="bg-[var(--card-bg-subtle)] p-4 min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="text-[12px] font-normal text-[var(--text-3)]">
                           Combined project total
@@ -1363,7 +1361,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
 
                   {/* Full-width Cost Breakdown Table */}
                   <section data-report-section="breakdown" id="sec-breakdown" aria-label="Cost breakdown">
-                  <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px]">
+                  <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px]">
                     <h2 className="text-[14px] font-semibold text-[var(--text-1)] tracking-tight mb-3">
                       Cost spread &amp; composition
                     </h2>

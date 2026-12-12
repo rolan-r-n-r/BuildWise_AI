@@ -87,29 +87,29 @@ PAGE_MARGIN_MM = 18.0
 PAGE_MARGIN_PT = PAGE_MARGIN_MM * mm  # ~51.02 pt
 CONTENT_WIDTH_PT = A4[0] - (2.0 * PAGE_MARGIN_PT)  # ~493.23 pt (174.0 mm >= 165mm)
 
-COLOR_TEXT_PRIMARY = colors.HexColor("#1D1D1F")
-COLOR_TEXT_SECONDARY = colors.HexColor("#6E6E73")
-COLOR_TEXT_TERTIARY = colors.HexColor("#86868B")
+COLOR_TEXT_PRIMARY = colors.HexColor("#17191D")
+COLOR_TEXT_SECONDARY = colors.HexColor("#5B6068")
+COLOR_TEXT_TERTIARY = colors.HexColor("#636870")
 
-COLOR_ACCENT = colors.HexColor("#0071E3")
-COLOR_ACCENT_TINT = colors.HexColor("#E5F1FC")  # 12% fill
+COLOR_ACCENT = colors.HexColor("#2257D6")
+COLOR_ACCENT_TINT = colors.HexColor("#E9EFFC")
 
-COLOR_HAIRLINE = colors.HexColor("#E5E5EA")  # rgba(0,0,0,0.10) equivalent on white
-COLOR_BG_SUBTLE = colors.HexColor("#F5F5F7")  # 4% gray fill
-COLOR_TRACK_GRAY = colors.HexColor("#EBEBED")  # 8% gray fill
+COLOR_HAIRLINE = colors.HexColor("#E4E3DE")
+COLOR_BG_SUBTLE = colors.HexColor("#F6F5F1")
+COLOR_TRACK_GRAY = colors.HexColor("#F0F0EC")
 
-# Semantic colors & 12% tint fills
-COLOR_GREEN_TEXT = colors.HexColor("#1B873F")
-COLOR_GREEN_TINT = colors.HexColor("#EBF9F0")
-COLOR_GREEN_BORDER = colors.HexColor("#34C759")
+# Semantic colors & subtle tint fills
+COLOR_GREEN_TEXT = colors.HexColor("#165E3B")
+COLOR_GREEN_TINT = colors.HexColor("#EDF6F1")
+COLOR_GREEN_BORDER = colors.HexColor("#2A7B52")
 
-COLOR_AMBER_TEXT = colors.HexColor("#B25E00")
-COLOR_AMBER_TINT = colors.HexColor("#FFF4E5")
-COLOR_AMBER_BORDER = colors.HexColor("#FF9500")
+COLOR_AMBER_TEXT = colors.HexColor("#854D00")
+COLOR_AMBER_TINT = colors.HexColor("#FBF4E6")
+COLOR_AMBER_BORDER = colors.HexColor("#C27400")
 
-COLOR_RED_TEXT = colors.HexColor("#D70015")
-COLOR_RED_TINT = colors.HexColor("#FDECEB")
-COLOR_RED_BORDER = colors.HexColor("#FF3B30")
+COLOR_RED_TEXT = colors.HexColor("#A61F18")
+COLOR_RED_TINT = colors.HexColor("#FBEEED")
+COLOR_RED_BORDER = colors.HexColor("#D9382E")
 
 
 # =============================================================================

@@ -116,7 +116,7 @@ export const OrientationCompass: React.FC<OrientationCompassProps> = ({ orientat
 
   return (
     <div
-      className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3 w-full min-w-0"
+      className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3 w-full min-w-0"
       data-testid="orientation-compass-card"
     >
       {/* 1. Section Header */}
@@ -138,7 +138,7 @@ export const OrientationCompass: React.FC<OrientationCompassProps> = ({ orientat
       </p>
 
       {/* 2. Prominent Building Orientation Visualisation (Area A) */}
-      <div className="flex flex-col items-center justify-center p-2.5 sm:p-3 bg-[var(--fill)] rounded-[12px] border border-[var(--hairline)] min-w-0">
+      <div className="flex flex-col items-center justify-center p-2.5 sm:p-3 bg-[var(--surface-secondary)] rounded-[9px] border border-[var(--hairline)] min-w-0">
         <svg
           viewBox="0 0 280 236"
           className="w-full max-w-[265px] sm:max-w-[280px] h-auto select-none block"
@@ -428,7 +428,7 @@ export const OrientationCompass: React.FC<OrientationCompassProps> = ({ orientat
       {/* 3. Key Performance Insights (Area B) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 min-w-0">
         {/* Metric 1: Building Axis */}
-        <div className="bg-[var(--fill)] rounded-[8px] p-2 border border-[var(--hairline)] flex flex-col justify-between min-w-0">
+        <div className="bg-[var(--fill)] rounded-[9px] p-2 border border-[var(--hairline)] flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1 mb-1">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)] truncate">
               Axis
@@ -449,7 +449,7 @@ export const OrientationCompass: React.FC<OrientationCompassProps> = ({ orientat
         </div>
 
         {/* Metric 2: Natural Ventilation */}
-        <div className="bg-[var(--fill)] rounded-[8px] p-2 border border-[var(--hairline)] flex flex-col justify-between min-w-0">
+        <div className="bg-[var(--fill)] rounded-[9px] p-2 border border-[var(--hairline)] flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1 mb-1">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)] truncate">
               Airflow
@@ -473,7 +473,7 @@ export const OrientationCompass: React.FC<OrientationCompassProps> = ({ orientat
         </div>
 
         {/* Metric 3: Solar Exposure */}
-        <div className="bg-[var(--fill)] rounded-[8px] p-2 border border-[var(--hairline)] flex flex-col justify-between min-w-0">
+        <div className="bg-[var(--fill)] rounded-[9px] p-2 border border-[var(--hairline)] flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1 mb-1">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)] truncate">
               Solar

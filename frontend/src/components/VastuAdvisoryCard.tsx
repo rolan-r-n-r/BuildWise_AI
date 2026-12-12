@@ -25,7 +25,7 @@ export const VastuAdvisoryCard: React.FC<VastuAdvisoryCardProps> = ({
   const gridMap = new Map((room_grid || []).map((z) => [z.zone, z]));
 
   return (
-    <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3 w-full min-w-0">
+    <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3 w-full min-w-0">
       {/* Header — natural flow, never sticky to viewport */}
       <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -36,11 +36,11 @@ export const VastuAdvisoryCard: React.FC<VastuAdvisoryCardProps> = ({
         </div>
         <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-3)] shrink-0">
           {road_approach.is_fallback ? (
-            <span className="px-2.5 py-0.5 rounded-full bg-[var(--fill)] text-[var(--text-2)]">
+            <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[var(--text-2)]">
               Approach road: Auto
             </span>
           ) : (
-            <span className="px-2.5 py-0.5 rounded-full bg-[var(--fill)] text-[var(--text-2)]">
+            <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[var(--text-2)]">
               Approach: {road_approach.approach_side}
             </span>
           )}
@@ -59,14 +59,14 @@ export const VastuAdvisoryCard: React.FC<VastuAdvisoryCardProps> = ({
             <div key={ent.direction} className="py-2 space-y-1 min-w-0 first:pt-1 last:pb-1">
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-[var(--fill)] text-[var(--text-1)] text-[11px] flex items-center justify-center font-bold">
+                  <span className="w-5 h-5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[var(--text-1)] text-[11px] font-mono flex items-center justify-center font-bold">
                     {idx + 1}
                   </span>
                   <span className="text-[13px] font-semibold text-[var(--text-1)]">
                     {ent.direction.endsWith('Facing') ? ent.direction : `${ent.direction} Facing`}
                   </span>
                   {ent.is_approach_side && (
-                    <span className="text-[11px] font-medium bg-[var(--accent-tint)] text-[var(--accent-ink)] px-2 py-0.5 rounded-full">
+                    <span className="text-[11px] font-medium bg-[var(--accent-tint)] text-[var(--accent-ink)] px-2 py-0.5 rounded-[6px]">
                       Road facade
                     </span>
                   )}
@@ -101,7 +101,7 @@ export const VastuAdvisoryCard: React.FC<VastuAdvisoryCardProps> = ({
           <span className="text-[11px]">Click cell for details</span>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 bg-[var(--fill)] p-1.5 rounded-[12px]">
+        <div className="grid grid-cols-3 gap-1.5 bg-[var(--surface-secondary)] border border-[var(--hairline)] p-1.5 rounded-[10px]">
           {quadrantOrder.map((quad) => {
             const zone = gridMap.get(quad);
             const isSelected = selectedZone?.zone === quad;
@@ -197,7 +197,7 @@ export const VastuAdvisoryCard: React.FC<VastuAdvisoryCardProps> = ({
           </span>
           <div className="space-y-1.5">
             {reconciliation_notes.map((item, idx) => (
-              <div key={idx} className="p-2.5 bg-[var(--fill)] rounded-[8px] space-y-1 text-[12px]">
+              <div key={idx} className="p-2.5 bg-[var(--fill)] rounded-[9px] space-y-1 text-[12px]">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-[var(--text-1)] text-[12px]">{item.topic}</span>
                   <span

@@ -168,7 +168,7 @@ export const MethodologyPopover: React.FC<MethodologyPopoverProps> = ({
             aria-label={`${factorName} methodology`}
             tabIndex={-1}
             data-testid={`methodology-popover-${factorName.replace(/\s+/g, '-').toLowerCase()}`}
-            className="animate-popover-open fixed z-[var(--z-popover,1050)] rounded-[12px] border border-[var(--panel-border-color)] bg-[var(--sheet-bg)] shadow-xl p-3.5 space-y-2.5 text-left"
+            className="animate-popover-open fixed z-[var(--z-popover,1050)] rounded-[12px] border border-[var(--panel-border-color)] vibrancy-panel shadow-xl p-3.5 space-y-2.5 text-left"
             style={{ top: coords.top, left: coords.left, width: coords.width }}
           >
             <React.Suspense fallback={<PanelSkeleton />}>

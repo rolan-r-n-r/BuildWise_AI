@@ -65,7 +65,7 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
     <section
       aria-label={title}
       className={`w-full min-w-0 ${
-        isCard ? 'bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)]' : ''
+        isCard ? 'bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)]' : ''
       }`}
     >
       <button
@@ -74,7 +74,7 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
         className={`w-full flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-left cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
           isCard
             ? 'p-4 sm:p-[18px] pb-3 sm:pb-3.5'
-            : 'py-1.5 rounded-[8px]'
+            : 'py-1 rounded-[9px]'
         }`}
         aria-expanded={open}
         aria-controls={contentId}

@@ -23,7 +23,7 @@ export const CostBreakdownTable: React.FC<CostBreakdownTableProps> = ({
   };
 
   return (
-    <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-3.5 w-full min-w-0">
+    <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-3.5 w-full min-w-0">
       {/* Section Header */}
       <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -56,7 +56,7 @@ export const CostBreakdownTable: React.FC<CostBreakdownTableProps> = ({
           </div>
 
           {/* Total Estimated Civil Budget */}
-          <div className="bg-[var(--fill)] p-3.5 rounded-[12px] space-y-1">
+          <div className="bg-[var(--surface-secondary)] border border-[var(--hairline)] p-3.5 rounded-[9px] space-y-1">
             <div className="flex items-center justify-between text-[12px] text-[var(--text-3)]">
               <span className="font-normal">
                 Total estimated civil budget
@@ -85,9 +85,9 @@ export const CostBreakdownTable: React.FC<CostBreakdownTableProps> = ({
 
             {/* 4px Progress Bar */}
             <div className="space-y-1">
-              <div className="w-full bg-[var(--fill)] rounded-full h-1 overflow-hidden">
+              <div className="w-full bg-[var(--fill)] rounded-[2px] h-1 overflow-hidden">
                 <div
-                  className="bg-[var(--accent)] h-full rounded-full transition-[width] duration-500"
+                  className="bg-[var(--accent)] h-full rounded-[2px] transition-[width] duration-500"
                   style={{ width: `${Math.min(100, Math.max(0, item.percentage))}%` }}
                 />
               </div>

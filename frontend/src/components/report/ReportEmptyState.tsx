@@ -25,9 +25,9 @@ export const ReportEmptyState: React.FC<ReportEmptyStateProps> = ({
 }) => (
   <div
     role="status"
-    className={`rounded-[16px] border border-dashed border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-5 text-center space-y-2.5 w-full min-w-0 ${className}`}
+    className={`rounded-[12px] border border-dashed border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-5 text-center space-y-2.5 w-full min-w-0 ${className}`}
   >
-    <div className="w-9 h-9 mx-auto rounded-full bg-[var(--fill)] text-[var(--text-2)] flex items-center justify-center">
+    <div className="w-9 h-9 mx-auto rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[var(--text-2)] flex items-center justify-center">
       <Icon name={icon} size={18} />
     </div>
     <div className="space-y-1 max-w-sm mx-auto">
@@ -38,7 +38,7 @@ export const ReportEmptyState: React.FC<ReportEmptyStateProps> = ({
       <button
         type="button"
         onClick={action.onClick}
-        className="inline-flex items-center gap-1.5 px-3.5 h-8 bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] rounded-full text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+        className="inline-flex items-center gap-1.5 px-3.5 h-8 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
       >
         <Icon name="refresh" size={12} />
         <span>{action.label}</span>

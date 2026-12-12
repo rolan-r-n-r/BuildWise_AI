@@ -982,7 +982,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       data-testid={isModal ? 'blueprint-modal-view-modes' : 'blueprint-view-modes'}
       role="group"
       aria-label="Drawing framing"
-      className="flex items-center bg-[var(--fill)] rounded-[8px] sm:rounded-[9px] p-[2px] sm:p-[3px] bw-segmented-track shrink-0"
+      className="flex items-center bg-[var(--fill)] rounded-[10px] p-[2px] sm:p-[3px] bw-segmented-track shrink-0"
     >
       {BLUEPRINT_VIEW_MODES.map((option) => {
         const unavailable = option.id === 'plan' && !planFocusSupported;
@@ -998,7 +998,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             disabled={unavailable}
             title={unavailable ? 'This sheet has no addressable plan layers to focus' : `${option.label} — ${option.hint}`}
             onClick={() => changeViewMode(option.id)}
-            className={`bw-touch-target h-7 sm:h-8 px-2 sm:px-2.5 rounded-[6px] sm:rounded-[7px] text-[10px] sm:text-[11px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 disabled:opacity-40 disabled:cursor-not-allowed ${active
+            className={`bw-touch-target h-7 sm:h-8 px-2 sm:px-2.5 rounded-[8px] text-[10px] sm:text-[11px] font-semibold transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 disabled:opacity-40 disabled:cursor-not-allowed ${active
                 ? 'bg-[var(--segmented-active-bg)] text-[var(--segmented-active-label)] bw-segmented-active-shadow cursor-default'
                 : 'text-[var(--text-1)] cursor-pointer active:scale-[0.97]'
               }`}
@@ -1055,15 +1055,15 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             data-testid="tab-site-plan"
             aria-pressed={viewTab === 'site'}
             onClick={() => setViewTab('site')}
-            className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-[8px] sm:rounded-[9px] text-[11px] sm:text-[12px] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${viewTab === 'site'
-                ? 'bg-emerald-700 text-white shadow-xs font-semibold ring-1 ring-white/20'
+            className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-[5px] text-[11px] sm:text-[12px] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${viewTab === 'site'
+                ? 'bg-[var(--accent)] text-white shadow-xs font-semibold'
                 : 'bg-[var(--fill)] text-[var(--text-1)] hover:text-[var(--text-1)] hover:bg-[var(--fill-hover)] font-medium'
               }`}
           >
             <Icon name="compass" size={13} />
             <span>Site Plan</span>
             <span
-              className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase tracking-wider ${viewTab === 'site' ? 'bg-black/20 text-white' : 'bg-emerald-500/20 text-emerald-900 dark:text-emerald-200'
+              className={`text-[9px] px-1.5 py-0.2 rounded-[3px] font-bold uppercase tracking-wider ${viewTab === 'site' ? 'bg-black/20 text-white' : 'bg-[var(--accent-tint)] text-[var(--accent-ink)]'
                 }`}
             >
               10.SP
@@ -1091,14 +1091,14 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 setViewTab('floor');
                 setActiveFloorIndex(idx);
               }}
-              className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-[8px] sm:rounded-[9px] text-[11px] sm:text-[12px] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${isActive
-                  ? 'bg-[var(--accent)] text-white shadow-xs font-semibold ring-1 ring-white/20'
+              className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-[5px] text-[11px] sm:text-[12px] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${isActive
+                  ? 'bg-[var(--accent)] text-white shadow-xs font-semibold'
                   : 'bg-[var(--fill)] text-[var(--text-2)] hover:text-[var(--text-1)] hover:bg-[var(--fill-hover)] font-medium'
                 }`}
             >
               <span>{tabLabel}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${isActive ? 'bg-black/20 text-white' : 'bg-black/5 dark:bg-white/10 text-[var(--text-1)]'
+                className={`text-[10px] px-1.5 py-0.2 rounded-[3px] font-mono ${isActive ? 'bg-black/20 text-white' : 'bg-black/5 dark:bg-white/10 text-[var(--text-1)]'
                   }`}
               >
                 +{elevation}m
@@ -1121,7 +1121,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   return (
     <div
       id="blueprint-viewer-container"
-      className="flex flex-col w-full min-w-0 rounded-[16px] vibrancy-panel border border-[var(--panel-border-color)] shadow-md overflow-hidden @container"
+      className="flex flex-col w-full min-w-0 rounded-[12px] bg-[var(--card-bg-subtle)] border border-[var(--hairline)] shadow-sm overflow-hidden @container"
     >
       {/* 1. Header: title + visible freshness token + CAD/Storey chip */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 sm:py-2.5 border-b border-[var(--hairline)]">
@@ -1134,11 +1134,11 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           </div>
           <div className="flex items-center gap-1 shrink-0 sm:hidden">
             {isMultiStorey && currentFloor && (
-              <span className="font-mono text-[10px] font-semibold text-[var(--accent-ink)] bg-[var(--accent-tint)] px-1.5 py-0.5 rounded-[5px] whitespace-nowrap">
+              <span className="font-mono text-[10px] font-semibold text-[var(--accent-ink)] bg-[var(--accent-tint)] px-1.5 py-0.5 rounded-[6px] whitespace-nowrap">
                 +{(currentFloor.floor_index * 3.0).toFixed(1)}m
               </span>
             )}
-            <span className="text-[10px] font-semibold text-[var(--accent-ink)] bg-[var(--accent-tint)] px-1.5 py-0.5 rounded-[5px] uppercase tracking-wider whitespace-nowrap">
+            <span className="text-[10px] font-semibold text-[var(--accent-ink)] bg-[var(--accent-tint)] px-1.5 py-0.5 rounded-[6px] uppercase tracking-wider whitespace-nowrap">
               {isMultiStorey ? `${multiStorey?.total_storeys}F CAD` : 'CAD 2D'}
             </span>
           </div>
@@ -1185,7 +1185,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       {multiStorey && (
         <div
           data-testid="generated-typology-strip"
-          className="flex flex-col gap-1 px-3 sm:px-3.5 py-2 border-b border-[var(--hairline)] bg-emerald-500/[0.06]"
+          className="flex flex-col gap-1 px-3 sm:px-3.5 py-2 border-b border-[var(--hairline)] bg-[var(--surface-secondary)]"
         >
           <div className="flex items-center gap-1.5 flex-wrap min-w-0 text-[11px]">
             <span className="font-semibold uppercase tracking-wider text-[var(--text-3)] shrink-0">
@@ -1193,7 +1193,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             </span>
             <span
               data-testid="generated-typology-badge"
-              className="px-2 py-0.5 rounded-[5px] font-mono font-bold text-[10px] bg-emerald-700 text-white tracking-tight select-none"
+              className="px-2 py-0.5 rounded-[6px] font-mono font-bold text-[10px] bg-[var(--text-1)] text-[var(--bg-page)] tracking-tight select-none"
             >
               {generatedProfile.shortCode}
             </span>
@@ -1209,7 +1209,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             {typologyMismatch && (
               <span
                 data-testid="generated-typology-mismatch"
-                className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold uppercase tracking-wider bg-amber-500/20 text-[var(--semantic-amber-ink)] border border-amber-500/40"
+                className="px-1.5 py-0.5 rounded-[6px] text-[9px] font-bold uppercase tracking-wider bg-amber-500/20 text-[var(--semantic-amber-ink)] border border-amber-500/40"
               >
                 Request now says {getTypologyProfile(requestedTypology).shortCode}
               </span>
@@ -1244,11 +1244,11 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
       <div className="flex items-center justify-between gap-1 sm:gap-2 px-2 sm:px-3.5 py-1.5 sm:py-2 border-b border-[var(--hairline)] bg-[var(--fill)]/30 flex-nowrap overflow-x-auto scrollbar-none">
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {/* Mode Selector: CAD vs Paper */}
-          <div className="flex items-center bg-[var(--fill)] rounded-[8px] sm:rounded-[9px] p-[2px] sm:p-[3px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
+          <div className="flex items-center bg-[var(--fill)] rounded-[10px] p-[2px] sm:p-[3px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
             <button
               type="button"
               onClick={() => setMode('cad')}
-              className={`h-6 px-1.5 sm:px-2.5 rounded-[6px] sm:rounded-[7px] text-[10px] sm:text-[11px] font-semibold flex items-center transition-colors duration-150 ease-out cursor-pointer active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 ${mode === 'cad'
+              className={`h-6 px-1.5 sm:px-2.5 rounded-[8px] text-[10px] sm:text-[11px] font-semibold flex items-center transition-colors duration-150 ease-out cursor-pointer active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 ${mode === 'cad'
                   ? 'bg-[var(--segmented-active-bg)] text-[var(--segmented-active-label)] bw-segmented-active-shadow'
                   : 'text-[var(--text-2)] hover:text-[var(--text-1)]'
                 }`}
@@ -1258,7 +1258,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             <button
               type="button"
               onClick={() => setMode('paper')}
-              className={`h-6 px-1.5 sm:px-2.5 rounded-[6px] sm:rounded-[7px] text-[10px] sm:text-[11px] font-semibold flex items-center transition-colors duration-150 ease-out cursor-pointer active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 ${mode === 'paper'
+              className={`h-6 px-1.5 sm:px-2.5 rounded-[8px] text-[10px] sm:text-[11px] font-semibold flex items-center transition-colors duration-150 ease-out cursor-pointer active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 ${mode === 'paper'
                   ? 'bg-[var(--segmented-active-bg)] text-[var(--segmented-active-label)] bw-segmented-active-shadow'
                   : 'text-[var(--text-2)] hover:text-[var(--text-1)]'
                 }`}
@@ -1282,7 +1282,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                     ? 'Hide F0 Core Ghost Overlay'
                     : 'Show F0 Core Ghost Overlay (Verifying vertical stacking alignment)'
               }
-              className={`h-6 sm:h-7 px-1.5 sm:px-2.5 rounded-[7px] sm:rounded-[9px] text-[10px] sm:text-[11px] font-semibold flex items-center gap-1 sm:gap-1.5 transition-colors duration-150 ease-out cursor-pointer select-none active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 disabled:active:scale-100 ${activeFloorIndex === 0
+              className={`h-6 sm:h-7 px-1.5 sm:px-2.5 rounded-[9px] text-[10px] sm:text-[11px] font-semibold flex items-center gap-1 sm:gap-1.5 transition-colors duration-150 ease-out cursor-pointer select-none active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 disabled:active:scale-100 ${activeFloorIndex === 0
                   ? 'opacity-50 cursor-not-allowed bg-[var(--fill)] text-[var(--text-3)]'
                   : showGhostOverlay
                     ? 'bg-amber-500/15 text-[var(--semantic-amber-ink)] border border-amber-500/30 shadow-[inset_0_0_0_1px_rgba(245,158,11,0.12),0_1px_3px_rgba(245,158,11,0.15)]'
@@ -1302,7 +1302,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
 
         {/* Zoom Controls & Expand Action (segmented cluster) */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          <div className="flex items-center gap-0.5 bg-[var(--fill)] rounded-[8px] sm:rounded-[9px] p-[2px] sm:p-[3px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
+          <div className="flex items-center gap-0.5 bg-[var(--fill)] rounded-[10px] p-[2px] sm:p-[3px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
             <button
               type="button"
               onClick={handleZoomOut}
@@ -1352,7 +1352,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 : 'Export Multi-Page Architectural PDF Dossier (Cover Sheet 10.0 + Floor Sheets 10.1-10.N)'
             }
             aria-label="Export Dossier (PDF)"
-            className={`h-6 sm:h-7 px-1.5 sm:px-2.5 rounded-[7px] sm:rounded-[9px] text-[10px] sm:text-[11px] font-semibold flex items-center gap-1 sm:gap-1.5 transition-colors duration-150 ease-out select-none ${isStale
+            className={`h-6 sm:h-7 px-1.5 sm:px-2.5 rounded-[9px] text-[10px] sm:text-[11px] font-semibold flex items-center gap-1 sm:gap-1.5 transition-colors duration-150 ease-out select-none ${isStale
                 ? 'opacity-40 cursor-not-allowed bg-[var(--fill)] text-[var(--text-3)] border border-[var(--hairline)]'
                 : 'bg-red-500/10 hover:bg-red-500/20 active:bg-red-500/25 text-red-800 dark:text-red-200 border border-red-500/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.15),0_1px_2px_rgba(220,38,38,0.12)] cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100'
               }`}
@@ -1378,7 +1378,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             onClick={() => setIsModalOpen(true)}
             title="Open Fullscreen Blueprint Modal"
             aria-label="Open Fullscreen Blueprint"
-            className="bw-touch-target w-6 h-6 sm:w-8 sm:h-8 rounded-[7px] sm:rounded-[9px] bg-[var(--accent-tint)] text-[var(--accent-ink)] hover:brightness-105 active:scale-[0.92] flex items-center justify-center transition-colors duration-150 ease-out cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
+            className="bw-touch-target w-6 h-6 sm:w-8 sm:h-8 rounded-[9px] bg-[var(--accent-tint)] text-[var(--accent-ink)] hover:brightness-105 active:scale-[0.92] flex items-center justify-center transition-colors duration-150 ease-out cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
           >
             <Icon name="maximize" size={13} />
           </button>
@@ -1516,15 +1516,15 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
 
           {/* Parking Envelope & ECS Coexistence */}
           {effectiveSitePlan.parking && (
-            <div className={`p-2.5 rounded-[8px] border text-[11px] flex flex-col gap-1.5 ${effectiveSitePlan.parking.coexistence_status === 'COEXISTENT'
-                ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-800 dark:text-emerald-200'
-                : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200'
+            <div className={`p-2.5 rounded-[6px] border text-[11px] flex flex-col gap-1.5 ${effectiveSitePlan.parking.coexistence_status === 'COEXISTENT'
+                ? 'bg-[var(--semantic-green)]/10 border-[var(--semantic-green)]/25 text-[var(--semantic-green-ink)]'
+                : 'bg-[var(--semantic-amber)]/10 border-[var(--semantic-amber)]/30 text-[var(--semantic-amber-ink)]'
               }`}>
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
-                  <span className={`inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${effectiveSitePlan.parking.coexistence_status === 'COEXISTENT'
-                      ? 'bg-emerald-500/25 text-emerald-800 dark:text-emerald-200'
-                      : 'bg-amber-500/25 text-amber-800 dark:text-amber-200'
+                  <span className={`inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded-[4px] font-bold uppercase tracking-wider ${effectiveSitePlan.parking.coexistence_status === 'COEXISTENT'
+                      ? 'bg-[var(--semantic-green)]/20 text-[var(--semantic-green-ink)]'
+                      : 'bg-[var(--semantic-amber)]/20 text-[var(--semantic-amber-ink)]'
                     }`}>
                     Parking ({effectiveSitePlan.parking.provided_ecs}/{effectiveSitePlan.parking.required_ecs} ECS)
                     {ECS_DISCLOSURE}
@@ -1629,16 +1629,16 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           {/* Annotation Status Taxonomy Legend */}
           <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-[var(--hairline)]/50 text-[10px]">
             <span className="font-semibold text-[var(--text-3)] uppercase tracking-wider">Status Taxonomy:</span>
-            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-[var(--semantic-green-ink)] font-mono font-semibold border border-emerald-500/30">
+            <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--semantic-green)]/12 text-[var(--semantic-green-ink)] font-mono font-semibold border border-[var(--semantic-green)]/30">
               VERIFIED: Closed Polygon
             </span>
-            <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 font-mono font-semibold border border-blue-500/30">
+            <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--accent-tint)] text-[var(--accent-ink)] font-mono font-semibold border border-[var(--accent)]/30">
               CALCULATED: Formula / Setback
             </span>
-            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-[var(--semantic-amber-ink)] font-mono font-semibold border border-amber-500/30">
+            <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--semantic-amber)]/12 text-[var(--semantic-amber-ink)] font-mono font-semibold border border-[var(--semantic-amber)]/30">
               ASSUMED: Inferred Boundary
             </span>
-            <span className="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 font-mono font-semibold border border-purple-500/30">
+            <span className="px-1.5 py-0.5 rounded-[4px] bg-[var(--surface-secondary)] text-[var(--text-2)] font-mono font-semibold border border-[var(--hairline)]">
               RECOMMENDED: Best-Practice Access
             </span>
           </div>
@@ -1662,18 +1662,18 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               data-testid={`room-chip-${chip.roomId}`}
               aria-pressed={activeRoomId === chip.roomId}
               onClick={() => setSelectedRoomId((current) => (current === chip.roomId ? null : chip.roomId))}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium whitespace-nowrap select-none border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 ${activeRoomId === chip.roomId
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-medium whitespace-nowrap select-none border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 ${activeRoomId === chip.roomId
                   ? 'ring-2 ring-[var(--accent)]/60 border-[var(--accent)]/60'
                   : ''
                 } ${chip.isCore
-                  ? 'bg-purple-500/10 border-purple-500/30 text-purple-700 dark:text-purple-300'
+                  ? 'bg-[var(--accent-tint)] border-[var(--accent)]/30 text-[var(--accent-ink)]'
                   : chip.isTerraceBand
-                    ? 'bg-sky-500/10 border-sky-500/30 text-sky-800 dark:text-sky-200'
-                    : 'bg-[var(--fill)] border-transparent text-[var(--text-1)]'
+                    ? 'bg-[var(--surface-secondary)] border-[var(--hairline)] text-[var(--text-1)]'
+                    : 'bg-[var(--fill)] border-[var(--hairline)] text-[var(--text-1)]'
                 }`}
             >
               <span
-                className="w-2.5 h-2.5 rounded-full shrink-0 shadow-2xs"
+                className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: chip.chipDotColor }}
               />
               <span className="text-[11px] font-mono font-semibold">[{pIdx + 1}]</span>
@@ -1683,12 +1683,12 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               )}
               <span className="text-[10px] text-[var(--text-3)] font-normal">({chip.chipZone})</span>
               {chip.isCore && (
-                <span className="text-[9px] px-1 py-0.2 rounded font-bold uppercase bg-purple-500/20 text-purple-800 dark:text-purple-200 tracking-wider">
+                <span className="text-[9px] px-1 py-0.2 rounded-[3px] font-bold uppercase bg-[var(--accent)]/15 text-[var(--accent-ink)] tracking-wider">
                   Core
                 </span>
               )}
               {chip.isTerraceBand && (
-                <span className="text-[9px] px-1.5 py-0.2 rounded font-bold uppercase bg-sky-500/20 text-sky-700 dark:text-sky-300 tracking-wider">
+                <span className="text-[9px] px-1.5 py-0.2 rounded-[3px] font-bold uppercase bg-[var(--fill)] text-[var(--text-2)] tracking-wider">
                   TERRACE / Non-Carpet
                 </span>
               )}
@@ -1697,11 +1697,11 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
           {selectedRoom && (
             <div
               data-testid="room-inspector"
-              className="w-full mt-1 rounded-[10px] border border-[var(--hairline)] bg-[var(--card-bg)] p-2.5 space-y-2"
+              className="w-full mt-1 rounded-[6px] border border-[var(--hairline)] bg-[var(--card-bg)] p-2.5 space-y-2"
             >
               <div className="flex items-start justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-emerald-500" />
+                  <span className="w-2 h-2 rounded-full shrink-0 bg-[var(--accent)]" />
                   <span className="text-[12px] font-semibold text-[var(--text-1)]">
                     {selectedRoom.identity?.name || selectedRoom.room_name}
                   </span>
@@ -1820,7 +1820,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               aria-modal="true"
               aria-label={`${isMultiStorey && currentFloor ? currentFloor.floor_name : 'Architectural floor plan'} — fullscreen blueprint`}
               tabIndex={-1}
-              className="vibrancy-panel rounded-[20px] max-w-[92vw] max-h-[88vh] w-full h-full flex flex-col shadow-2xl border border-[var(--panel-border-color)] overflow-hidden outline-none"
+              className="vibrancy-panel rounded-[18px] max-w-[92vw] max-h-[88vh] w-full h-full flex flex-col shadow-2xl border border-[var(--panel-border-color)] overflow-hidden outline-none"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
@@ -1855,7 +1855,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                           <span
                             data-testid="modal-generated-typology-chip"
                             title={generatedProfile.intent}
-                            className="font-mono text-[10px] font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 rounded-[6px] whitespace-nowrap"
+                            className="font-mono text-[10px] font-semibold text-[var(--accent-ink)] bg-[var(--accent-tint)] border border-[var(--accent)]/25 px-1.5 py-0.5 rounded-[4px] whitespace-nowrap"
                           >
                             {generatedProfile.shortCode}
                           </span>
@@ -1881,7 +1881,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
 
                 <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap justify-between sm:justify-end w-full sm:w-auto">
                   {/* Mode switcher in modal */}
-                  <div className="flex items-center bg-[var(--fill)] rounded-[8px] sm:rounded-[9px] p-[2px] sm:p-[3px] mr-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
+                  <div className="flex items-center bg-[var(--fill)] rounded-[10px] p-[2px] sm:p-[3px] mr-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
                     <button
                       type="button"
                       onClick={() => setMode('cad')}
@@ -1935,14 +1935,14 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                   )}
 
                   {/* Modal Zoom Controls (segmented cluster) */}
-                  <div className="flex items-center gap-0.5 bg-[var(--fill)] rounded-[8px] sm:rounded-[9px] p-[2px] sm:p-[3px] mr-1 sm:mr-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
+                  <div className="flex items-center gap-0.5 bg-[var(--fill)] rounded-[10px] p-[2px] sm:p-[3px] mr-1 sm:mr-2 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)]">
                     <button
                       type="button"
                       onClick={handleModalZoomOut}
                       disabled={modalZoom <= 0.5}
                       title="Zoom Out"
                       aria-label="Zoom Out"
-                      className="bw-touch-target w-6 h-6 sm:w-7 sm:h-8 rounded-[5px] sm:rounded-[6px] hover:bg-[var(--fill-hover)] disabled:opacity-40 disabled:hover:bg-transparent text-[var(--text-1)] flex items-center justify-center transition-colors duration-150 ease-out cursor-pointer active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
+                      className="bw-touch-target w-6 h-6 sm:w-7 sm:h-8 rounded-[9px] hover:bg-[var(--fill-hover)] disabled:opacity-40 disabled:hover:bg-transparent text-[var(--text-1)] flex items-center justify-center transition-colors duration-150 ease-out cursor-pointer active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
                     >
                       <Icon name="minus" size={13} />
                     </button>
@@ -1958,7 +1958,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                       disabled={modalZoom >= 3.5}
                       title="Zoom In"
                       aria-label="Zoom In"
-                      className="bw-touch-target w-6 h-6 sm:w-7 sm:h-8 rounded-[5px] sm:rounded-[6px] hover:bg-[var(--fill-hover)] disabled:opacity-40 disabled:hover:bg-transparent text-[var(--text-1)] flex items-center justify-center transition-colors duration-150 ease-out cursor-pointer active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
+                      className="bw-touch-target w-6 h-6 sm:w-7 sm:h-8 rounded-[9px] hover:bg-[var(--fill-hover)] disabled:opacity-40 disabled:hover:bg-transparent text-[var(--text-1)] flex items-center justify-center transition-colors duration-150 ease-out cursor-pointer active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
                     >
                       <Icon name="plus" size={13} />
                     </button>
@@ -2132,16 +2132,16 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                       data-testid={`modal-room-chip-${chip.roomId}`}
                       aria-pressed={activeRoomId === chip.roomId}
                       onClick={() => setSelectedRoomId((current) => (current === chip.roomId ? null : chip.roomId))}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium whitespace-nowrap select-none border cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 ${activeRoomId === chip.roomId ? 'ring-2 ring-[var(--accent)]/60 border-[var(--accent)]/60' : ''
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-medium whitespace-nowrap select-none border cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 ${activeRoomId === chip.roomId ? 'ring-2 ring-[var(--accent)]/60 border-[var(--accent)]/60' : ''
                         } ${chip.isCore
-                          ? 'bg-purple-500/10 border-purple-500/30 text-purple-700 dark:text-purple-300'
+                          ? 'bg-[var(--accent-tint)] border-[var(--accent)]/30 text-[var(--accent-ink)]'
                           : chip.isTerraceBand
-                            ? 'bg-sky-500/10 border-sky-500/30 text-sky-800 dark:text-sky-200'
-                            : 'bg-[var(--fill)] border-transparent text-[var(--text-1)]'
+                            ? 'bg-[var(--surface-secondary)] border-[var(--hairline)] text-[var(--text-1)]'
+                            : 'bg-[var(--fill)] border-[var(--hairline)] text-[var(--text-1)]'
                         }`}
                     >
                       <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0 shadow-2xs"
+                        className="w-2 h-2 rounded-full shrink-0"
                         style={{ backgroundColor: chip.chipDotColor }}
                       />
                       <span className="text-[11px] font-mono font-semibold">[{pIdx + 1}]</span>
@@ -2151,12 +2151,12 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                       )}
                       <span className="text-[11px] text-[var(--text-3)] font-normal">({chip.chipZone})</span>
                       {chip.isCore && (
-                        <span className="text-[9px] px-1 py-0.2 rounded font-bold uppercase bg-purple-500/20 text-purple-800 dark:text-purple-200 tracking-wider">
+                        <span className="text-[9px] px-1 py-0.2 rounded-[3px] font-bold uppercase bg-[var(--accent)]/15 text-[var(--accent-ink)] tracking-wider">
                           Core
                         </span>
                       )}
                       {chip.isTerraceBand && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded font-bold uppercase bg-sky-500/20 text-sky-700 dark:text-sky-300 tracking-wider">
+                        <span className="text-[9px] px-1.5 py-0.2 rounded-[3px] font-bold uppercase bg-[var(--fill)] text-[var(--text-2)] tracking-wider">
                           TERRACE / Non-Carpet
                         </span>
                       )}

@@ -109,9 +109,9 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
       case 'high':
         return 'bg-[var(--semantic-amber)]/15 text-[var(--semantic-amber-ink)] border-[var(--semantic-amber)]/30';
       case 'medium':
-        return 'bg-blue-500/15 text-blue-800 dark:text-blue-300 border-blue-500/30';
+        return 'bg-[var(--accent-tint)] text-[var(--accent-ink)] border-[var(--accent)]/30';
       case 'low':
-        return 'bg-purple-500/15 text-purple-800 dark:text-purple-300 border-purple-500/30';
+        return 'bg-[var(--fill)] text-[var(--text-2)] border-[var(--hairline)]';
       default:
         return 'bg-[var(--semantic-green)]/15 text-[var(--semantic-green-ink)] border-[var(--semantic-green)]/30';
     }
@@ -122,11 +122,11 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
   }
 
   return (
-    <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-5 space-y-4 w-full min-w-0">
+    <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-5 space-y-4 w-full min-w-0">
       {/* Top Header & Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--hairline)] pb-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[var(--accent-tint)] border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent-ink)] shrink-0">
+          <div className="w-8 h-8 rounded-[9px] bg-[var(--accent-tint)] border border-[var(--accent)]/25 flex items-center justify-center text-[var(--accent-ink)] shrink-0">
             <Icon name="sparkles" size={16} />
           </div>
           <div>
@@ -134,7 +134,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
               <h3 className="text-[14.5px] font-semibold text-[var(--text-1)] tracking-tight">
                 AI Blueprint Advisory & Plan Diagnostics
               </h3>
-              <span className="text-[11px] px-2 py-0.5 rounded-full font-mono bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]">
+              <span className="text-[11px] px-2 py-0.5 rounded-[6px] font-mono bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]">
                 {cleanWarnings.length} condition{cleanWarnings.length === 1 ? '' : 's'}
               </span>
             </div>
@@ -199,7 +199,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
           )}
 
           {error && (
-            <div className="p-3.5 rounded-xl bg-[var(--semantic-red)]/10 border border-[var(--semantic-red)]/25 text-[12.5px] text-[var(--semantic-red-ink)] flex items-center justify-between">
+            <div className="p-3.5 rounded-[9px] bg-[var(--semantic-red)]/10 border border-[var(--semantic-red)]/25 text-[12.5px] text-[var(--semantic-red-ink)] flex items-center justify-between">
               <span>{error}</span>
               <button
                 type="button"
@@ -215,7 +215,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
             <div className="space-y-4">
               {/* Overall Blueprint Assessment Card */}
               <div
-                className={`p-4 rounded-[14px] border ${
+                className={`p-4 rounded-[12px] border ${
                   analysis.blueprint_assessment.ready_for_review
                     ? 'bg-[var(--semantic-green)]/8 border-[var(--semantic-green)]/25'
                     : 'bg-[var(--semantic-amber)]/8 border-[var(--semantic-amber)]/25'
@@ -224,7 +224,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-bold uppercase tracking-wider ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[6px] text-[11.5px] font-bold uppercase tracking-wider ${
                         analysis.blueprint_assessment.ready_for_review
                           ? 'bg-[var(--semantic-green)]/20 text-[var(--semantic-green-ink)]'
                           : 'bg-[var(--semantic-amber)]/20 text-[var(--semantic-amber-ink)]'
@@ -242,7 +242,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
                     </span>
 
                     {analysis.blueprint_assessment.professional_review_required && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10.5px] font-medium bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]">
                         <Icon name="shield" size={11} />
                         Professional Sign-off Required
                       </span>
@@ -336,10 +336,10 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
                     {analysis.prioritized_actions.map((act, idx) => (
                       <div
                         key={idx}
-                        className="p-3.5 rounded-[12px] bg-[var(--fill)]/50 border border-[var(--hairline)] flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                        className="p-3.5 rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] flex flex-col sm:flex-row sm:items-start justify-between gap-3"
                       >
                         <div className="flex items-start gap-3">
-                          <span className="w-6 h-6 rounded-full bg-[var(--card-bg)] border border-[var(--hairline)] text-[11px] font-bold text-[var(--text-1)] flex items-center justify-center shrink-0 mt-0.5">
+                          <span className="w-6 h-6 rounded-[6px] bg-[var(--card-bg)] border border-[var(--hairline)] text-[11px] font-mono font-bold text-[var(--text-1)] flex items-center justify-center shrink-0 mt-0.5">
                             {idx + 1}
                           </span>
                           <div className="space-y-1">
@@ -348,7 +348,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
                                 {act.action_title}
                               </span>
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${getPriorityStyle(
+                                className={`px-2 py-0.5 rounded-[4px] text-[10px] font-bold uppercase tracking-wider border ${getPriorityStyle(
                                   act.priority
                                 )}`}
                               >
@@ -385,7 +385,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
                   </div>
 
                   {analysis.grouped_issues.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-[var(--fill)]/40 text-[12.5px] text-[var(--text-3)] text-center">
+                    <div className="p-4 rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[12.5px] text-[var(--text-3)] text-center">
                       No multi-warning clustering detected. Warnings are isolated conditions.
                     </div>
                   ) : (
@@ -393,7 +393,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
                       {analysis.grouped_issues.map((group, idx) => (
                         <div
                           key={idx}
-                          className="p-4 rounded-[12px] bg-[var(--card-bg)] border border-[var(--hairline)] space-y-3 shadow-sm"
+                          className="p-4 rounded-[12px] bg-[var(--card-bg)] border border-[var(--hairline)] space-y-3"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="space-y-1">
@@ -405,7 +405,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
                                 {group.underlying_cause}
                               </p>
                             </div>
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-[var(--fill)] text-[var(--text-2)] shrink-0">
+                            <span className="px-2 py-0.5 rounded-[6px] text-[11px] font-mono bg-[var(--fill)] text-[var(--text-2)] shrink-0">
                               {group.related_warnings.length} issues linked
                             </span>
                           </div>
@@ -466,7 +466,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
                                 </span>
                               )}
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold uppercase tracking-wider border ${getPriorityStyle(
+                                className={`px-2 py-0.5 rounded-[4px] text-[10.5px] font-bold uppercase tracking-wider border ${getPriorityStyle(
                                   detail.ai_priority
                                 )}`}
                               >

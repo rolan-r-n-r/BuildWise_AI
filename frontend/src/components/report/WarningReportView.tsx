@@ -28,7 +28,7 @@ interface WarningReportViewProps {
 }
 
 const chip =
-  'inline-flex max-w-full min-w-0 items-center rounded-[5px] px-1.5 py-0.5 text-[10px] font-mono font-semibold leading-tight';
+  'inline-flex max-w-full min-w-0 items-center rounded-[6px] px-1.5 py-0.5 text-[10px] font-mono font-semibold leading-tight';
 const tierTone: Record<string, string> = {
   T1: 'bg-[var(--semantic-red)]/12 text-[var(--semantic-red-ink)]',
   T2: 'bg-[var(--semantic-amber)]/15 text-[var(--semantic-amber-ink)]',
@@ -100,7 +100,7 @@ function EntryRow({
       data-tier={entry.tier}
       data-code={entry.code}
       data-messages={entry.occurrences}
-      className="min-w-0 rounded-[8px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] px-2.5 py-2"
+      className="min-w-0 rounded-[9px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] px-2.5 py-2"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <span className={`${chip} ${tierTone[entry.tier]}`}>{entry.code}</span>
@@ -167,7 +167,7 @@ function DeviationRow({
       data-room={row.roomId}
       data-rule={row.ruleId}
       data-source={row.source}
-      className="min-w-0 rounded-[8px] border border-[var(--semantic-amber)]/25 bg-[var(--semantic-amber)]/[0.06] px-2.5 py-2"
+      className="min-w-0 rounded-[9px] border border-[var(--semantic-amber)]/25 bg-[var(--semantic-amber)]/[0.06] px-2.5 py-2"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <span className={`${chip} bg-[var(--semantic-amber)]/15 text-[var(--semantic-amber-ink)]`}>
@@ -290,10 +290,10 @@ export const WarningReportView: React.FC<WarningReportViewProps> = ({
       ? 'Plan verified and certified.'
       : 'Plan verdict not reported.';
   const badge = critical
-    ? { text: 'PLAN NOT CERTIFIED', cls: 'bg-rose-600 text-white' }
+    ? { text: 'PLAN NOT CERTIFIED', cls: 'bg-[var(--semantic-red)] text-white' }
     : planVerdict === 'ADVISORY'
-    ? { text: 'CERTIFIED · ADVISORIES', cls: 'bg-amber-500 text-white' }
-    : { text: 'VERIFIED & CERTIFIED', cls: 'bg-emerald-600 text-white' };
+    ? { text: 'CERTIFIED · ADVISORIES', cls: 'bg-[var(--semantic-amber)] text-white' }
+    : { text: 'VERIFIED & CERTIFIED', cls: 'bg-[var(--semantic-green)] text-white' };
 
   const rowOpen = (key: string) => expandAll || Boolean(openRows[key]);
   const toggleRow = (key: string) =>
@@ -321,8 +321,8 @@ export const WarningReportView: React.FC<WarningReportViewProps> = ({
       aria-label="Plan warning report"
       className={`mt-2.5 min-w-0 max-w-full overflow-x-clip rounded-[12px] border p-3 space-y-2.5 ${
         critical
-          ? 'bg-rose-500/10 border-rose-500/30'
-          : 'bg-amber-500/10 border-amber-500/25'
+          ? 'bg-[var(--semantic-red)]/8 border-[var(--semantic-red)]/30'
+          : 'bg-[var(--semantic-amber)]/8 border-[var(--semantic-amber)]/25'
       }`}
     >
       {/* Verdict chip + one-line verdict */}
@@ -341,7 +341,7 @@ export const WarningReportView: React.FC<WarningReportViewProps> = ({
         <span
           data-testid="plan-verdict"
           data-verdict={planVerdict ?? 'UNKNOWN'}
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider ${badge.cls}`}
+          className={`inline-flex items-center rounded-[6px] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider ${badge.cls}`}
         >
           {badge.text}
         </span>
@@ -394,7 +394,7 @@ export const WarningReportView: React.FC<WarningReportViewProps> = ({
             <li
               key={`${idx}:${failure}`}
               data-testid="certificate-failure-row"
-              className="min-w-0 rounded-[8px] border border-[var(--semantic-red)]/25 bg-[var(--semantic-red)]/[0.06] px-2.5 py-2"
+              className="min-w-0 rounded-[9px] border border-[var(--semantic-red)]/25 bg-[var(--semantic-red)]/[0.06] px-2.5 py-2"
             >
               <p className="min-w-0 break-words text-[11.5px] leading-snug text-[var(--text-2)]">
                 {failure}
@@ -453,7 +453,7 @@ export const WarningReportView: React.FC<WarningReportViewProps> = ({
               <div
                 role="note"
                 data-testid="relaxation-policy"
-                className="absolute left-0 top-full z-20 mt-1 w-[min(22rem,100%)] max-w-full break-words rounded-[10px] border border-[var(--panel-border-color)] bg-[var(--surface)] p-2.5 text-[10.5px] leading-snug text-[var(--text-2)] shadow-xl"
+                className="absolute left-0 top-full z-20 mt-1 w-[min(22rem,100%)] max-w-full break-words rounded-[12px] border border-[var(--panel-border-color)] vibrancy-panel p-2.5 text-[10.5px] leading-snug text-[var(--text-2)] shadow-xl"
               >
                 <p className="font-semibold text-[var(--text-1)]">Relaxation policy</p>
                 <p className="mt-1">{report.relaxations.policy}</p>

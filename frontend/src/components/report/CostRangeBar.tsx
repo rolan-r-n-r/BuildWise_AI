@@ -20,27 +20,27 @@ export const CostRangeBar: React.FC<CostRangeBarProps> = ({ cost }) => {
   const fmt = (v: number) =>
     v >= 10_000_000 ? `₹${(v / 10_000_000).toFixed(2)} Cr` : `₹${(v / 100_000).toFixed(1)} L`;
   const hueFor = (i: number) =>
-    ['var(--semantic-green)', 'var(--accent)', 'var(--semantic-amber)', 'var(--semantic-red)', 'var(--text-3)'][i % 5];
+    ['var(--accent)', 'var(--accent-ink)', 'var(--text-2)', 'var(--text-3)', 'var(--hairline-strong)'][i % 5];
 
   return (
     <div className="space-y-3" data-testid="cost-range-bar">
       <div className="pt-1.5">
         {/* Track */}
-        <div className="relative h-1.5 rounded-full bg-[var(--fill)]">
+        <div className="relative h-1.5 rounded-[2px] bg-[var(--fill)]">
           <div
-            className="absolute h-1.5 rounded-full bg-[var(--accent)]/25"
+            className="absolute h-1.5 rounded-[2px] bg-[var(--accent)]/25"
             style={{ left: 0, width: `${totalPos}%` }}
           />
           {/* min marker */}
-          <div className="absolute -top-1 h-3.5 w-0.5 rounded bg-[var(--text-3)]" style={{ left: '0%' }} aria-hidden="true" />
+          <div className="absolute -top-1 h-3.5 w-0.5 bg-[var(--text-3)]" style={{ left: '0%' }} aria-hidden="true" />
           {/* total marker */}
           <div
-            className="absolute -top-[3px] h-[15px] w-0.5 rounded bg-[var(--accent)]"
+            className="absolute -top-[3px] h-[15px] w-0.5 bg-[var(--accent)]"
             style={{ left: `${totalPos}%` }}
             aria-hidden="true"
           />
           {/* max marker */}
-          <div className="absolute -top-1 h-3.5 w-0.5 rounded bg-[var(--text-3)]" style={{ left: '100%' }} aria-hidden="true" />
+          <div className="absolute -top-1 h-3.5 w-0.5 bg-[var(--text-3)]" style={{ left: '100%' }} aria-hidden="true" />
         </div>
         <div className="flex justify-between mt-1.5 text-[11px] text-[var(--text-3)]">
           <span className={TABULAR_NUMS_CLASS}>{fmt(min)}</span>
@@ -57,9 +57,9 @@ export const CostRangeBar: React.FC<CostRangeBarProps> = ({ cost }) => {
             <span className="text-[11px] text-[var(--text-2)] w-28 truncate" title={item.category}>
               {item.category}
             </span>
-            <div className="flex-1 h-1 rounded-full bg-[var(--fill)] overflow-hidden">
+            <div className="flex-1 h-1 rounded-[2px] bg-[var(--fill)] overflow-hidden">
               <div
-                className="h-full rounded-full"
+                className="h-full rounded-[2px]"
                 style={{ width: `${Math.min(100, item.percentage)}%`, backgroundColor: hueFor(i) }}
               />
             </div>

@@ -63,7 +63,7 @@ export const DataHealthStrip: React.FC<DataHealthStripProps> = ({ data }) => {
           <span
             key={chip.key}
             title={chip.title}
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${chip.className}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] text-[11px] font-semibold ${chip.className}`}
           >
             <Icon name={chip.icon} size={11} className="shrink-0" />
             <span className="tabular-nums">{count}</span>

@@ -60,7 +60,7 @@ export const SiteVisionCard: React.FC<SiteVisionCardProps> = ({
   const strokeDashoffset = circumference - (greenPct / 100) * circumference;
 
   return (
-    <div className={`bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-4 w-full min-w-0 ${className}`}>
+    <div className={`bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-4 w-full min-w-0 ${className}`}>
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -75,19 +75,19 @@ export const SiteVisionCard: React.FC<SiteVisionCardProps> = ({
         {data && (
           <div className="flex items-center gap-1.5 shrink-0">
             {data.mode === 'segformer' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--semantic-green)]/12 text-[var(--semantic-green-ink)]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-semibold bg-[var(--semantic-green)]/12 text-[var(--semantic-green-ink)]">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--semantic-green)]" />
                 SegFormer B0
               </span>
             )}
             {data.mode === 'index-only' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--semantic-amber)]/12 text-[var(--semantic-amber-ink)]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-semibold bg-[var(--semantic-amber)]/12 text-[var(--semantic-amber-ink)]">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--semantic-amber)]" />
                 Index Only
               </span>
             )}
             {data.mode === 'unavailable' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--fill)] text-[var(--text-2)]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-semibold bg-[var(--fill)] text-[var(--text-2)]">
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--text-3)]" />
                 Unavailable
               </span>
@@ -95,7 +95,7 @@ export const SiteVisionCard: React.FC<SiteVisionCardProps> = ({
             {data.scene_metadata && data.mode !== 'unavailable' && (
               <span
                 title={`Sentinel-2 scene ${data.scene_metadata.id} · ${data.scene_metadata.source}`}
-                className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--fill)] text-[10px] font-medium text-[var(--text-3)] tabular-nums whitespace-nowrap"
+                className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-[6px] bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[10px] font-medium text-[var(--text-3)] tabular-nums whitespace-nowrap"
               >
                 {data.scene_metadata.datetime.slice(0, 10)} · {data.scene_metadata.cloud_cover_pct.toFixed(0)}% cloud
               </span>
@@ -124,24 +124,24 @@ export const SiteVisionCard: React.FC<SiteVisionCardProps> = ({
 
       {/* Empty / Unscanned State */}
       {!isLoading && !data && (
-        <div className="py-5 px-4 text-center bg-[var(--fill)] rounded-[12px] space-y-3">
-          <div className="w-9 h-9 mx-auto rounded-full bg-[var(--accent-tint)] text-[var(--accent-ink)] flex items-center justify-center">
-            <Icon name="tree" size={18} />
-          </div>
-          <div className="space-y-1 max-w-sm mx-auto">
-            <h4 className="text-[13px] font-semibold text-[var(--text-1)]">
-              Canopy & tree preservation analysis
-            </h4>
-            <p className="text-[12px] text-[var(--text-2)] leading-relaxed">
-              Detect vegetation coverage, tree clusters, and environmental preservation requirements.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onScan()}
-            disabled={!hasCoordinates}
-            className="inline-flex items-center gap-1.5 px-3.5 h-8 bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-white rounded-full text-[12px] font-medium transition-ui cursor-pointer disabled:cursor-not-allowed shadow-sm"
-          >
+          <div className="py-5 px-4 text-center bg-[var(--surface-secondary)] border border-[var(--hairline)] rounded-[9px] space-y-3">
+            <div className="w-9 h-9 mx-auto rounded-[9px] border border-[var(--accent)]/20 bg-[var(--accent-tint)] text-[var(--accent-ink)] flex items-center justify-center">
+              <Icon name="tree" size={18} />
+            </div>
+            <div className="space-y-1 max-w-sm mx-auto">
+              <h4 className="text-[13px] font-semibold text-[var(--text-1)]">
+                Canopy & tree preservation analysis
+              </h4>
+              <p className="text-[12px] text-[var(--text-2)] leading-relaxed">
+                Detect vegetation coverage, tree clusters, and environmental preservation requirements.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onScan()}
+              disabled={!hasCoordinates}
+              className="inline-flex items-center gap-1.5 px-3.5 h-8 bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-white rounded-[9px] text-[12px] font-semibold transition-ui cursor-pointer disabled:cursor-not-allowed"
+            >
             <Icon name="satellite" size={13} />
             <span>Scan satellite canopy</span>
           </button>
@@ -150,7 +150,7 @@ export const SiteVisionCard: React.FC<SiteVisionCardProps> = ({
 
       {/* Unavailable Mode Card */}
       {!isLoading && data && data.mode === 'unavailable' && (
-        <div className="space-y-2.5 bg-[var(--semantic-amber)]/10 border border-[var(--semantic-amber)]/20 rounded-[12px] p-3 text-[12px] text-[var(--text-1)]">
+        <div className="space-y-2.5 bg-[var(--semantic-amber)]/10 border border-[var(--semantic-amber)]/20 rounded-[9px] p-3 text-[12px] text-[var(--text-1)]">
           <div className="flex items-start gap-2">
             <Icon name="alert-triangle" size={15} className="text-[var(--semantic-amber-ink)] shrink-0 mt-0.5" />
             <div className="space-y-1 min-w-0">
@@ -166,7 +166,7 @@ export const SiteVisionCard: React.FC<SiteVisionCardProps> = ({
             <button
               type="button"
               onClick={() => onScan()}
-              className="inline-flex items-center gap-1 px-3 py-1 bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] rounded-full text-[12px] font-medium transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-[9px] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] text-[var(--text-1)] text-[12px] font-medium transition-colors"
             >
               <Icon name="refresh" size={12} />
               <span>Retry scan</span>

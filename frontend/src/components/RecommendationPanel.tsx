@@ -121,11 +121,11 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
       : items.filter((it) => it.severity.toLowerCase() === filterSeverity.toLowerCase());
 
   return (
-    <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[20px] space-y-4 w-full min-w-0">
+    <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[20px] space-y-4 w-full min-w-0">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-3 min-w-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[var(--accent-tint)] border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent-ink)] shrink-0">
+          <div className="w-8 h-8 rounded-[9px] bg-[var(--accent-tint)] border border-[var(--accent)]/25 flex items-center justify-center text-[var(--accent-ink)] shrink-0">
             <Icon name="sparkles" size={16} />
           </div>
           <div>
@@ -140,7 +140,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
         <button
           type="button"
           onClick={handleCopy}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)] bg-[var(--fill)] hover:bg-[var(--fill-hover)] rounded-full transition-colors shrink-0 cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)] border border-[var(--hairline)] bg-[var(--surface-secondary)] hover:bg-[var(--fill-hover)] rounded-[9px] transition-colors shrink-0 cursor-pointer"
         >
           <Icon
             name={copied ? 'check' : 'copy'}
@@ -155,14 +155,14 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
       {reflectionText && (
         <div
           data-testid="narrative-block"
-          className="p-3.5 bg-[var(--accent-tint)] border border-[var(--accent)]/20 rounded-[12px] space-y-1.5"
+          className="p-3.5 bg-[var(--accent-tint)] border border-[var(--accent)]/20 rounded-[9px] space-y-1.5"
         >
           <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[var(--accent-ink)]">
             <div className="flex items-center gap-1.5">
               <Icon name="sparkles" size={13} className="shrink-0" />
               <span data-testid="narrative-label">{narrativeLabel}</span>
             </div>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/15 font-mono">
+            <span className="text-[11px] px-2 py-0.5 rounded-[6px] bg-[var(--accent)]/15 font-mono">
               {aiMetadata?.provider_used || 'engine'}
             </span>
           </div>
@@ -181,7 +181,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
       {structuredNarrative ? (
         <div className="space-y-4">
           {/* Executive Summary & Assessment */}
-          <div className="p-4 rounded-[12px] bg-[var(--fill)]/50 border border-[var(--hairline)] space-y-2.5">
+          <div className="p-4 rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] space-y-2.5">
             <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[var(--text-1)]">
               <Icon name="file-text" size={14} className="text-[var(--accent-ink)]" />
               <span>Executive Synthesis & Site Viability</span>
@@ -200,7 +200,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
           {/* Key Strengths & Concerns Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* Strengths */}
-            <div className="p-3.5 rounded-[12px] bg-[var(--semantic-green)]/8 border border-[var(--semantic-green)]/25 space-y-2">
+            <div className="p-3.5 rounded-[9px] bg-[var(--semantic-green)]/8 border border-[var(--semantic-green)]/25 space-y-2">
               <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--semantic-green-ink)] uppercase tracking-wider">
                 <Icon name="check-circle" size={14} />
                 <span>Primary Site Advantages</span>
@@ -216,7 +216,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
             </div>
 
             {/* Concerns */}
-            <div className="p-3.5 rounded-[12px] bg-[var(--semantic-amber)]/8 border border-[var(--semantic-amber)]/25 space-y-2">
+            <div className="p-3.5 rounded-[9px] bg-[var(--semantic-amber)]/8 border border-[var(--semantic-amber)]/25 space-y-2">
               <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--semantic-amber-ink)] uppercase tracking-wider">
                 <Icon name="alert-triangle" size={14} />
                 <span>Key Engineering Challenges</span>
@@ -233,7 +233,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
           </div>
 
           {/* Tabbed Engineering Details */}
-          <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--fill)]/40 p-3.5 space-y-3">
+          <div className="rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] p-3.5 space-y-3">
             <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2 flex-wrap gap-2">
               <span className="text-[12.5px] font-semibold text-[var(--text-1)]">
                 Technical Analysis Dimensions
@@ -337,7 +337,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
 
           {/* Recommended Next Steps */}
           {structuredNarrative.recommended_next_steps.length > 0 && (
-            <div className="p-3.5 rounded-[12px] bg-[var(--accent-tint)]/40 border border-[var(--accent)]/15 space-y-2">
+            <div className="p-3.5 rounded-[6px] bg-[var(--accent-tint)]/40 border border-[var(--accent)]/15 space-y-2">
               <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--accent-ink)] uppercase tracking-wider">
                 <Icon name="arrow-up-right" size={14} />
                 <span>Recommended Chronological Next Steps</span>
@@ -356,7 +356,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
       ) : (
         /* Fallback Deterministic Summary view when structured narrative is absent */
         !isNearIdentical && summary && (
-          <div className="p-3.5 bg-[var(--fill)] rounded-[12px] text-[13px] text-[var(--text-2)] leading-[1.55] space-y-1.5">
+          <div className="p-3.5 bg-[var(--surface-secondary)] border border-[var(--hairline)] rounded-[6px] text-[13px] text-[var(--text-2)] leading-[1.55] space-y-1.5">
             <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-1)]">
               <Icon name="file-text" size={13} className="text-[var(--text-2)] shrink-0" />
               <span>Deterministic Engineering Summary</span>
@@ -375,7 +375,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
               <span className="text-[13px] font-semibold text-[var(--text-1)] tracking-tight">
                 Traceable Engineering Action Items
               </span>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--fill)] text-[var(--text-2)] font-medium tabular-nums">
+              <span className="text-[11px] px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-secondary)] text-[var(--text-2)] font-medium tabular-nums">
                 {filteredItems.length} of {items.length}
               </span>
             </div>
@@ -408,7 +408,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
               return (
                 <div
                   key={itemId}
-                  className="p-3.5 rounded-[12px] bg-[var(--fill)]/60 border border-[var(--hairline)] space-y-2 min-w-0 flex flex-col justify-between"
+                  className="p-3.5 rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] space-y-2 min-w-0 flex flex-col justify-between"
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2 min-w-0">
@@ -416,7 +416,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
                         {item.category_label || item.title || item.category}
                       </span>
                       <span
-                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize shrink-0"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-semibold capitalize shrink-0"
                         style={{ backgroundColor: style.bg, color: style.text }}
                       >
                         <span
@@ -480,7 +480,7 @@ export const RecommendationPanel: React.FC<RecommendationPanelProps> = ({
             const isExpanded = Boolean(expandedItems[idx]);
             const isLongText = rec.length > 180;
             return (
-              <div key={idx} className="p-3.5 rounded-[12px] bg-[var(--fill)]/60 border border-[var(--hairline)] text-[12.5px] text-[var(--text-2)] leading-[1.55]">
+              <div key={idx} className="p-3.5 rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[12.5px] text-[var(--text-2)] leading-[1.55]">
                 <div className="flex items-start gap-2">
                   <span className="font-semibold text-[var(--text-1)] shrink-0">{idx + 1}.</span>
                   <div className="flex-1 min-w-0">

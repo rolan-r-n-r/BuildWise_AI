@@ -214,7 +214,7 @@ export const ReportHeroHeader: React.FC<ReportHeroHeaderProps> = ({
         </div>
         <div className="mt-1.5">
           <span
-            className="inline-flex items-center gap-1.5 font-semibold text-[13px] px-3 py-0.5 rounded-full"
+            className="inline-flex items-center gap-1.5 font-semibold text-[12.5px] px-2.5 py-0.5 rounded-[6px]"
             style={{ backgroundColor: verdictBg, color: gaugeInk }}
           >
             <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: gaugeColor }} />
@@ -248,7 +248,7 @@ export const ReportHeroHeader: React.FC<ReportHeroHeaderProps> = ({
         >
           {data.coordinates.latitude.toFixed(5)}, {data.coordinates.longitude.toFixed(5)}
         </span>
-        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-[4px] bg-[var(--fill)] text-[var(--text-3)] tracking-wide shrink-0">
+        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-[6px] bg-[var(--fill)] text-[var(--text-3)] tracking-wide shrink-0">
           WGS84
         </span>
         <button
@@ -271,7 +271,7 @@ export const ReportHeroHeader: React.FC<ReportHeroHeaderProps> = ({
   return (
     <section
       aria-label="Report summary"
-      className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] w-full min-w-0 space-y-4"
+      className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] w-full min-w-0 space-y-4"
     >
       {/* Row 1: gauge + score/verdict + identity chips.
           The compact hero lives in the 360px sidebar. A viewport breakpoint
@@ -299,8 +299,8 @@ export const ReportHeroHeader: React.FC<ReportHeroHeaderProps> = ({
            141px tiles: at that width the tile labels wrapped to two lines and
            the axis label (which needs 184px) was cut to "East-West (1.4 d…".
            A row gives the label and the secondary line the full card width. */
-        <div className="space-y-2">
-          <div className="bg-[var(--fill)] px-3.5 py-2.5 rounded-[12px] min-w-0">
+        <div className="border border-[var(--hairline)] rounded-[6px] divide-y divide-[var(--hairline)] overflow-hidden">
+          <div className="bg-[var(--surface-secondary)] px-3.5 py-2.5 min-w-0">
             <div className="flex items-baseline justify-between gap-3 min-w-0">
               <span className="text-[12px] font-normal text-[var(--text-3)] min-w-0 truncate">
                 Topographic aspect
@@ -313,7 +313,7 @@ export const ReportHeroHeader: React.FC<ReportHeroHeaderProps> = ({
               {slopeGrad.toFixed(1)}% gradient
             </span>
           </div>
-          <div className="bg-[var(--fill)] px-3.5 py-2.5 rounded-[12px] min-w-0">
+          <div className="bg-[var(--surface-secondary)] px-3.5 py-2.5 min-w-0">
             <div className="flex items-baseline justify-between gap-3 min-w-0">
               <span className="inline-flex items-center gap-1 text-[12px] font-normal text-[var(--text-3)] min-w-0">
                 <span className="truncate">Bioclimatic axis</span>
@@ -330,10 +330,10 @@ export const ReportHeroHeader: React.FC<ReportHeroHeaderProps> = ({
         </div>
       ) : (
         <>
-          {/* Row 2: headline stat tiles */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {/* Row 2: headline metrics in hairline ledger */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--hairline)] border border-[var(--hairline)] rounded-[8px] overflow-hidden">
             {tiles.map((tile) => (
-              <div key={tile.label} className="bg-[var(--fill)] rounded-[12px] px-3.5 py-3 min-w-0">
+              <div key={tile.label} className="bg-[var(--surface-secondary)] px-3.5 py-3 min-w-0">
                 <span className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-3)] block mb-1">
                   <span className="inline-flex items-center gap-1 min-w-0">
                     <span className="truncate">{tile.label}</span>

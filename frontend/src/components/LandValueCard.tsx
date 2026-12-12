@@ -99,7 +99,7 @@ export const LandValueCard: React.FC<LandValueCardProps> = ({
       : 'source not stated';
 
   return (
-    <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-3.5 w-full min-w-0">
+    <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-3.5 w-full min-w-0">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -109,10 +109,10 @@ export const LandValueCard: React.FC<LandValueCardProps> = ({
           </h3>
         </div>
         <span
-          className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium shrink-0 ${
+          className={`px-2 py-0.5 rounded-[6px] text-[11px] font-medium shrink-0 border ${
             isRateKnown || isUserSupplied
-              ? 'bg-[var(--fill)] text-[var(--text-1)]'
-              : 'bg-[var(--fill)] text-[var(--text-3)] border border-dashed border-[var(--hairline)]'
+              ? 'bg-[var(--surface-secondary)] border-[var(--hairline)] text-[var(--text-1)]'
+              : 'bg-[var(--fill)] text-[var(--text-3)] border-dashed border-[var(--hairline)]'
           }`}
         >
           {isUserSupplied ? 'Custom override' : isRateKnown ? 'SRO baseline' : 'Not valued'}
@@ -120,7 +120,7 @@ export const LandValueCard: React.FC<LandValueCardProps> = ({
       </div>
 
       {/* Combined Project Total Banner */}
-      <div className="bg-[var(--fill)] p-3.5 rounded-[12px] space-y-1">
+      <div className="bg-[var(--surface-secondary)] border border-[var(--hairline)] p-3.5 rounded-[9px] space-y-1">
         <div className="flex items-center justify-between text-[12px] text-[var(--text-3)]">
           <span className="font-normal">Combined project total</span>
           <span className="text-[11px]">Civil + Land budget</span>
@@ -234,7 +234,7 @@ export const LandValueCard: React.FC<LandValueCardProps> = ({
                 setOverrideRate(e.target.value);
                 setIsPending(true);
               }}
-              className="w-full h-8 bg-[var(--fill)] hover:bg-[var(--fill-hover)] border-0 rounded-[8px] px-2.5 text-[12px] font-mono text-[var(--text-1)] outline-none focus:ring-[2px] focus:ring-[var(--accent)]/30"
+              className="w-full h-8 bg-[var(--fill)] hover:bg-[var(--fill-hover)] border-0 rounded-[9px] px-2.5 text-[12px] font-mono text-[var(--text-1)] outline-none focus:ring-[2px] focus:ring-[var(--accent)]/30"
             />
           </div>
           <div>
@@ -250,7 +250,7 @@ export const LandValueCard: React.FC<LandValueCardProps> = ({
                 setOverrideArea(e.target.value);
                 setIsPending(true);
               }}
-              className="w-full h-8 bg-[var(--fill)] hover:bg-[var(--fill-hover)] border-0 rounded-[8px] px-2.5 text-[12px] font-mono text-[var(--text-1)] outline-none focus:ring-[2px] focus:ring-[var(--accent)]/30"
+              className="w-full h-8 bg-[var(--fill)] hover:bg-[var(--fill-hover)] border-0 rounded-[9px] px-2.5 text-[12px] font-mono text-[var(--text-1)] outline-none focus:ring-[2px] focus:ring-[var(--accent)]/30"
             />
           </div>
         </div>

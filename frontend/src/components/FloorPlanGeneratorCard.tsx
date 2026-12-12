@@ -856,7 +856,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
   return (
     <div
       data-testid="floorplan-generator-card"
-      className="rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-3.5 w-full min-w-0"
+      className="rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-3.5 w-full min-w-0"
     >
       {/* Header with Title and READ-ONLY Inherited Parameter Summary Chips */}
       <div className="border-b border-[var(--hairline)] pb-2.5 space-y-2 min-w-0">
@@ -868,7 +868,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
             </h3>
           </div>
           {floorPlan && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--fill)] text-[var(--text-1)] capitalize shrink-0">
+            <span className="px-2 py-0.5 rounded-[6px] border border-[var(--hairline)] text-[11px] font-medium bg-[var(--surface-secondary)] text-[var(--text-1)] capitalize shrink-0">
               {floorPlan.status}
             </span>
           )}
@@ -881,7 +881,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
             <span
               data-testid="inherited-typology-chip"
               title={`Inherited from Project Parameters: ${typologyConfig.label}`}
-              className="px-2.5 py-1 rounded-[6px] font-mono font-semibold bg-[var(--fill)] text-[var(--text-1)] border border-[var(--hairline)] tracking-tight select-none"
+              className="px-2.5 py-1 rounded-[6px] font-mono font-semibold bg-[var(--surface-secondary)] text-[var(--text-1)] border border-[var(--hairline)] tracking-tight select-none"
             >
               {typologyConfig.shortCode}
             </span>
@@ -892,8 +892,8 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
               title={`Inherited from Project Parameters: ${activeFloors} level(s)`}
               className={`px-2.5 py-1 rounded-[6px] font-mono font-semibold select-none border ${
                 activeFloors > 1
-                  ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30'
-                  : 'bg-[var(--fill)] text-[var(--text-1)] border-[var(--hairline)]'
+                  ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)] border-[var(--accent)]/30'
+                  : 'bg-[var(--surface-secondary)] text-[var(--text-1)] border-[var(--hairline)]'
               }`}
             >
               {formatStoreysChip(activeFloors)}
@@ -903,7 +903,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
             <span
               data-testid="inherited-coverage-chip"
               title={`Inherited from Project Parameters: ${Math.round(activeCoverage * 100)}% Ground Coverage Ratio`}
-              className="px-2.5 py-1 rounded-[6px] font-mono font-semibold bg-[var(--fill)] text-[var(--text-1)] border border-[var(--hairline)] tracking-tight select-none"
+              className="px-2.5 py-1 rounded-[6px] font-mono font-semibold bg-[var(--surface-secondary)] text-[var(--text-1)] border border-[var(--hairline)] tracking-tight select-none"
             >
               {formatCoverageChip(activeCoverage)}
             </span>
@@ -918,8 +918,8 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
               }
               className={`px-2.5 py-1 rounded-[6px] font-mono font-semibold select-none border ${
                 siteMode === 'irregular'
-                  ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30'
-                  : 'bg-[var(--fill)] text-[var(--text-1)] border-[var(--hairline)]'
+                  ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)] border-[var(--accent)]/30'
+                  : 'bg-[var(--surface-secondary)] text-[var(--text-1)] border-[var(--hairline)]'
               }`}
             >
               {siteMode === 'rectangle'
@@ -1010,7 +1010,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
                 readOnly={siteMode === 'irregular'}
                 disabled={siteMode === 'irregular'}
                 onChange={(e) => setUserWidth(parseFloat(e.target.value) || 10)}
-                className={`w-full h-8 border-0 rounded-[8px] px-2.5 text-[12px] font-mono outline-none ${
+                className={`w-full h-8 border-0 rounded-[9px] px-2.5 text-[12px] font-mono outline-none ${
                   siteMode === 'irregular'
                     ? 'bg-neutral-200/50 dark:bg-neutral-800/50 text-[var(--text-2)] cursor-not-allowed'
                     : 'bg-[var(--fill)] text-[var(--text-1)] focus:ring-[2px] focus:ring-[var(--accent)]/30'
@@ -1028,7 +1028,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
                 readOnly={siteMode === 'irregular'}
                 disabled={siteMode === 'irregular'}
                 onChange={(e) => setUserDepth(parseFloat(e.target.value) || 12)}
-                className={`w-full h-8 border-0 rounded-[8px] px-2.5 text-[12px] font-mono outline-none ${
+                className={`w-full h-8 border-0 rounded-[9px] px-2.5 text-[12px] font-mono outline-none ${
                   siteMode === 'irregular'
                     ? 'bg-neutral-200/50 dark:bg-neutral-800/50 text-[var(--text-2)] cursor-not-allowed'
                     : 'bg-[var(--fill)] text-[var(--text-1)] focus:ring-[2px] focus:ring-[var(--accent)]/30'
@@ -1460,7 +1460,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
         type="button"
         onClick={() => handleGenerate()}
         disabled={isGenerating}
-        className="w-full h-9 px-4 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] disabled:bg-[var(--fill)] disabled:text-[var(--text-3)] text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-ui select-none shadow-sm cursor-pointer disabled:cursor-not-allowed"
+        className="w-full h-9 px-4 rounded-[9px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] disabled:bg-[var(--fill)] disabled:text-[var(--text-3)] text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-ui select-none cursor-pointer disabled:cursor-not-allowed"
       >
         {isGenerating ? (
           <>
@@ -1487,7 +1487,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
       {errorMessage && (
         <div
           role="alert"
-          className="p-3 rounded-[12px] bg-[var(--fill)] border border-[var(--semantic-red-ink)]/30 text-[12px] text-[var(--semantic-red-ink)] space-y-2"
+          className="p-3 rounded-[9px] bg-[var(--semantic-red)]/8 border border-[var(--semantic-red)]/30 text-[12px] text-[var(--semantic-red-ink)] space-y-2"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2 min-w-0">
@@ -1498,7 +1498,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
               type="button"
               onClick={() => handleGenerate()}
               disabled={isGenerating}
-              className="px-3 py-1 rounded-[8px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-semibold flex items-center gap-1.5 shrink-0 transition-ui shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1 rounded-[9px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-semibold flex items-center gap-1.5 shrink-0 transition-ui cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Icon name="refresh" size={12} />
               <span>Retry</span>
@@ -1518,9 +1518,9 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
 
       {/* Success Notification Banner */}
       {justGeneratedId && !isGenerating && (
-        <div className="p-3 rounded-[12px] bg-emerald-500/10 border border-emerald-500/25 text-[12px] text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-3 animate-in fade-in duration-200">
+        <div className="p-3 rounded-[8px] bg-[var(--semantic-green)]/10 border border-[var(--semantic-green)]/25 text-[12px] text-[var(--semantic-green-ink)] flex items-center justify-between gap-3 animate-in fade-in duration-200">
           <div className="flex items-center gap-2 min-w-0">
-            <Icon name="check" size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <Icon name="check" size={14} className="text-[var(--semantic-green-ink)] shrink-0" />
             <span className="truncate">
               Floor plan generated &amp; certified <span className="font-mono text-[11px] opacity-80">({justGeneratedId})</span>
             </span>
@@ -1529,7 +1529,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
             type="button"
             onClick={() => setJustGeneratedId(null)}
             aria-label="Dismiss generation notice"
-            className="text-slate-400 hover:text-[var(--text-1)] p-1 rounded-md transition-colors cursor-pointer"
+            className="text-[var(--text-3)] hover:text-[var(--text-1)] p-1 rounded-[4px] transition-colors cursor-pointer"
           >
             <Icon name="x" size={12} />
           </button>
@@ -1541,7 +1541,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="rounded-[16px] border border-[var(--panel-border-color)] bg-[var(--card-bg-subtle)] p-4 space-y-3 shadow-sm select-none"
+          className="rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-3 select-none"
         >
           <div className="flex items-center justify-between text-[12px]">
             <div className="flex items-center gap-2">
@@ -1613,38 +1613,38 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
         <div className="space-y-3 pt-1">
           {/* Multi-Storey Stacking Verification Callout */}
           {floorPlan.multi_storey && (
-            <div className="rounded-[10px] bg-purple-500/10 border border-purple-500/25 p-3 space-y-2">
+            <div className="rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] p-3 space-y-2">
               <div className="flex items-center justify-between flex-wrap gap-1.5">
                 <div className="flex items-center gap-1.5">
-                  <Icon name="layers" size={14} className="text-purple-600 dark:text-purple-400" />
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">
+                  <Icon name="layers" size={14} className="text-[var(--accent-ink)]" />
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-1)]">
                     CF-HSA Multi-Storey Core Alignment
                   </span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-600 text-white select-none">
+                <span className="px-2 py-0.5 rounded-[6px] text-[10px] font-mono font-bold bg-[var(--accent)] text-white select-none">
                   {floorPlan.multi_storey.total_storeys} STOREYS VERIFIED
                 </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                <div className="bg-[var(--fill)]/50 rounded-[6px] p-1.5 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-[var(--hairline)] border border-[var(--hairline)] rounded-[6px] overflow-hidden text-[11px]">
+                <div className="bg-[var(--card-bg-subtle)] p-2 text-center">
                   <span className="text-[var(--text-3)] block text-[10px]">Anchor Cores</span>
                   <span className="font-semibold font-mono text-[var(--text-1)]">
                     {floorPlan.multi_storey.vertical_cores.length} locked (X,Y)
                   </span>
                 </div>
-                <div className="bg-[var(--fill)]/50 rounded-[6px] p-1.5 text-center">
+                <div className="bg-[var(--card-bg-subtle)] p-2 text-center">
                   <span className="text-[var(--text-3)] block text-[10px]">Wet Stacks</span>
                   <span className="font-semibold font-mono text-[var(--text-1)]">
                     {floorPlan.multi_storey.duct_shafts.length} MEP shafts
                   </span>
                 </div>
-                <div className="bg-[var(--fill)]/50 rounded-[6px] p-1.5 text-center">
+                <div className="bg-[var(--card-bg-subtle)] p-2 text-center">
                   <span className="text-[var(--text-3)] block text-[10px]">Total Built-Up</span>
                   <span className="font-semibold font-mono text-[var(--text-1)]">
                     {floorPlan.multi_storey.total_built_up_area_sqm.toFixed(1)} m²
                   </span>
                 </div>
-                <div className="bg-[var(--fill)]/50 rounded-[6px] p-1.5 text-center">
+                <div className="bg-[var(--card-bg-subtle)] p-2 text-center">
                   <span className="text-[var(--text-3)] block text-[10px]">Ghost Overlay</span>
                   <span className="font-semibold text-[var(--semantic-green-ink)]">
                     Active on F1+
@@ -1655,20 +1655,20 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
           )}
 
           {/* Design Brief Accent-tinted Callout */}
-          <div className="rounded-[10px] bg-[var(--accent-tint)] border border-[var(--accent)]/20 p-3 space-y-1.5">
+          <div className="rounded-[8px] bg-[var(--accent-tint)] border border-[var(--accent)]/20 p-3 space-y-1.5">
             <div className="flex items-center justify-between flex-wrap gap-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--accent-ink)]">
                 Design Brief
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {floorPlan.qa?.critic && (
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold select-none ${
+                    className={`px-2 py-0.5 rounded-[4px] text-[10px] font-semibold select-none ${
                       floorPlan.qa.critic === 'pass'
-                        ? 'bg-emerald-600 text-white'
+                        ? 'bg-[var(--semantic-green)] text-white'
                         : floorPlan.qa.critic === 'skipped'
                         ? 'bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]'
-                        : 'bg-rose-600 text-white'
+                        : 'bg-[var(--semantic-red)] text-white'
                     }`}
                   >
                     {floorPlan.qa.critic === 'pass'
@@ -1680,7 +1680,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
                 )}
                 {floorPlan.placement_source && (
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold select-none ${
+                    className={`px-2 py-0.5 rounded-[4px] text-[10px] font-semibold select-none ${
                       floorPlan.placement_source.includes('ai') || floorPlan.placement_source.includes('llm')
                         ? 'bg-[var(--accent)] text-white'
                         : 'bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]'
@@ -1692,7 +1692,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
                   </span>
                 )}
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold select-none ${
+                  className={`px-2 py-0.5 rounded-[4px] text-[10px] font-semibold select-none ${
                     floorPlan.program_source === 'llm' || floorPlan.program_source === 'cache'
                       ? 'bg-[var(--accent)] text-white'
                       : 'bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]'
@@ -1743,7 +1743,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
             {selectionFallback && (
               <div
                 data-testid="selection-fallback-notice"
-                className="mt-2.5 p-3 rounded-[10px] bg-rose-500/10 border border-rose-500/30 text-rose-800 dark:text-rose-100 space-y-1.5"
+                className="mt-2.5 p-3 rounded-[8px] bg-[var(--semantic-red)]/8 border border-[var(--semantic-red)]/30 text-[var(--semantic-red-ink)] space-y-1.5"
               >
                 <div className="flex items-center gap-1.5 font-semibold text-[12px]">
                   <Icon name="shield-alert" size={13} className="shrink-0" />
@@ -1765,7 +1765,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
                       {selectionFallback.unplaced.map((rid) => (
                         <span
                           key={rid}
-                          className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-medium capitalize"
+                          className="inline-flex items-center px-2 py-0.5 rounded-[4px] bg-[var(--semantic-red)]/12 border border-[var(--semantic-red)]/30 text-[11px] font-medium capitalize"
                         >
                           {rid.replace(/_/g, ' ')}
                         </span>
@@ -1780,7 +1780,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
             {floorPlan.unmet_requirements && floorPlan.unmet_requirements.length > 0 && (
               <div
                 data-testid="unmet-ledger"
-                className="mt-2.5 p-3 rounded-[10px] bg-rose-500/10 border border-rose-500/25 text-rose-800 dark:text-rose-200 space-y-1.5"
+                className="mt-2.5 p-3 rounded-[8px] bg-[var(--semantic-red)]/8 border border-[var(--semantic-red)]/30 text-[var(--semantic-red-ink)] space-y-1.5"
               >
                 <div className="flex items-center gap-1.5 font-semibold text-[12px]">
                   <Icon name="shield-alert" size={13} className="shrink-0" />
@@ -1791,13 +1791,13 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
                     <span
                       key={idx}
                       title={u.reason}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-medium text-rose-900 dark:text-rose-100"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[var(--semantic-red)]/12 border border-[var(--semantic-red)]/30 text-[11px] font-medium"
                     >
                       <span className="capitalize">{u.room_id.replace(/_/g, ' ')}</span>
                     </span>
                   ))}
                 </div>
-                <ul className="text-[11px] space-y-0.5 pl-4 list-disc text-rose-900/80 dark:text-rose-100/80">
+                <ul className="text-[11px] space-y-0.5 pl-4 list-disc opacity-90">
                   {floorPlan.unmet_requirements.map((u, idx) => (
                     <li
                       key={idx}
@@ -1846,7 +1846,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
 
             {/* Critic Notes */}
             {floorPlan.qa?.critic_notes && floorPlan.qa.critic_notes.length > 0 && (
-              <div className="mt-2 p-2.5 rounded-[10px] bg-blue-500/10 border border-blue-500/25 text-[11px] text-blue-800 dark:text-blue-200">
+              <div className="mt-2 p-2.5 rounded-[6px] bg-[var(--accent-tint)] border border-[var(--accent)]/25 text-[11px] text-[var(--accent-ink)]">
                 <span className="font-semibold mr-1">Architect Critic Notes:</span>
                 <span>{floorPlan.qa.critic_notes.join('; ')}</span>
               </div>
@@ -1978,24 +1978,24 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
               text: verdictBadge.text,
               cls:
                 verdictBadge.tone === 'red'
-                  ? 'bg-rose-600 text-white'
+                  ? 'bg-[var(--semantic-red)] text-white'
                   : verdictBadge.tone === 'amber'
-                  ? 'bg-amber-500 text-white'
-                  : 'bg-emerald-600 text-white',
+                  ? 'bg-[var(--semantic-amber)] text-white'
+                  : 'bg-[var(--semantic-green)] text-white',
             };
 
             return (
-              <div className="p-3 rounded-[12px] bg-emerald-500/5 border border-emerald-500/20 text-[12px] space-y-2.5">
+              <div className="p-3 rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[12px] space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 font-semibold text-[13px] text-emerald-800 dark:text-emerald-300">
+                  <div className="flex items-center gap-1.5 font-semibold text-[13px] text-[var(--text-1)]">
                     <Icon name="check-circle" size={15} className="text-[var(--semantic-green-ink)] shrink-0" />
                     <span>Mathematical Validity Certificate</span>
-                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-[var(--semantic-green-ink)]">
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--semantic-green)]/12 text-[var(--semantic-green-ink)]">
                       {certId}
                     </span>
                   </div>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${badge.cls}`}
+                    className={`px-2 py-0.5 rounded-[4px] text-[10px] font-bold uppercase tracking-wider ${badge.cls}`}
                     data-testid="certificate-verdict"
                   >
                     {badge.text}
@@ -2007,16 +2007,16 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
                   {certChecks.map((chk, idx) => (
                     <div
                       key={idx}
-                      className="p-1.5 px-2 rounded-[8px] bg-white/60 dark:bg-black/20 border border-[var(--hairline)] flex items-center justify-between text-[11px]"
+                      className="p-1.5 px-2 rounded-[5px] bg-[var(--card-bg-subtle)] border border-[var(--hairline)] flex items-center justify-between text-[11px]"
                     >
                       <span className="font-medium text-[var(--text-1)] truncate mr-1.5">{chk.name}</span>
                       <div className="flex items-center gap-1 shrink-0 font-mono text-[10px]">
                         <span className="text-[var(--text-3)]">{chk.ref}</span>
-                        <span className={`font-bold px-1.5 py-0.2 rounded ${
+                        <span className={`font-bold px-1.5 py-0.2 rounded-[3px] ${
                           chk.pass === true
-                            ? 'bg-emerald-500/15 text-[var(--semantic-green-ink)]'
+                            ? 'bg-[var(--semantic-green)]/12 text-[var(--semantic-green-ink)]'
                             : chk.pass === false
-                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            ? 'bg-[var(--semantic-red)]/12 text-[var(--semantic-red-ink)]'
                             : 'bg-[var(--fill)] text-[var(--text-3)]'
                         }`}>
                           {chk.pass === true ? 'PASS' : chk.pass === false ? 'FAIL' : 'NOT RUN'}
@@ -2031,7 +2031,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
                     the badge is never left unexplained. */}
                 {(!isValid || certFailures.length > 0) && (
                   <div
-                    className="p-2 rounded-[8px] bg-rose-500/10 border border-rose-500/25 text-[11px] text-rose-900 dark:text-rose-100 space-y-1"
+                    className="p-2 rounded-[9px] bg-[var(--semantic-red)]/10 border border-[var(--semantic-red)]/30 text-[11px] text-[var(--semantic-red-ink)] space-y-1"
                     data-testid="certificate-failures"
                   >
                     <div className="font-semibold">

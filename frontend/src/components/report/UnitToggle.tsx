@@ -28,7 +28,7 @@ export const UnitToggle: React.FC<UnitToggleProps> = ({ disabled = false, disabl
       aria-disabled={disabled}
       aria-label="Toggle measurement units between metres and feet"
       title={disabled ? (disabledReason ?? 'Unit toggle unavailable on this tab') : 'Toggle units (m / ft, sq m / sq ft)'}
-      className={`print-hide h-7 px-2.5 rounded-[8px] bg-[var(--fill)] text-[11px] font-semibold tabular-nums text-[var(--text-2)] inline-flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
+      className={`print-hide h-7 px-2.5 rounded-[9px] bg-[var(--fill)] text-[11px] font-semibold tabular-nums text-[var(--text-2)] inline-flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 ${
         disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[var(--fill-hover)] hover:text-[var(--text-1)] cursor-pointer'
       }`}
     >

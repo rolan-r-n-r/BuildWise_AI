@@ -77,7 +77,7 @@ export const CertificatePanel: React.FC<CertificatePanelProps> = ({
       className={
         isSheet
           ? 'w-full min-w-0 space-y-2'
-          : 'bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3 w-full min-w-0'
+          : 'bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3 w-full min-w-0'
       }
     >
       <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2 min-w-0">
@@ -94,7 +94,7 @@ export const CertificatePanel: React.FC<CertificatePanelProps> = ({
           </h3>
         </div>
         <span
-          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
+          className={`inline-flex items-center px-2 py-0.5 rounded-[6px] text-[11px] font-bold ${
             overall === 'PASS'
               ? 'bg-[var(--semantic-green)]/10 text-[var(--semantic-green-ink)]'
               : overall === 'WARN'
@@ -142,7 +142,7 @@ export const CertificatePanel: React.FC<CertificatePanelProps> = ({
               </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${CHIP_STYLES[layer.status]}`}>
+              <span className={`inline-flex items-center px-1.5 py-0.5 rounded-[6px] text-[10px] font-bold tabular-nums ${CHIP_STYLES[layer.status]}`}>
                 {layer.status}
               </span>
               {!isSheet && (
@@ -163,7 +163,7 @@ export const CertificatePanel: React.FC<CertificatePanelProps> = ({
 
       {incompleteIds.length > 0 && (
         <div
-          className="text-[10px] font-semibold text-rose-700 dark:text-rose-300"
+          className="text-[10px] font-semibold text-[var(--semantic-red-ink)]"
           data-testid="validation-gate-incomplete"
         >
           Gate incomplete: missing {incompleteIds.join(', ')}
@@ -175,7 +175,7 @@ export const CertificatePanel: React.FC<CertificatePanelProps> = ({
           {warnChips.map((ld) => (
             <span
               key={ld.layer_id}
-              className="px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-200 text-[10px] font-semibold inline-flex items-center gap-1"
+              className="px-1.5 py-0.5 rounded-[6px] bg-[var(--semantic-amber)]/12 text-[var(--semantic-amber-ink)] border border-[var(--semantic-amber)]/25 text-[10px] font-semibold inline-flex items-center gap-1"
             >
               <Icon name="alert-triangle" size={10} className="shrink-0" />
               {ld.layer_id} {ld.title}
@@ -196,7 +196,7 @@ export const CertificatePanel: React.FC<CertificatePanelProps> = ({
         const surplus = d.surplus ?? {};
         return (
           <details
-            className="rounded-[8px] border border-[var(--hairline)] bg-[var(--fill)]/40 px-2.5 py-2"
+            className="rounded-[9px] border border-[var(--hairline)] bg-[var(--fill)]/40 px-2.5 py-2"
             data-testid="proportion-layer"
             open={isSheet ? undefined : false}
           >
@@ -208,7 +208,7 @@ export const CertificatePanel: React.FC<CertificatePanelProps> = ({
                 <span className="px-1.5 py-0.5 rounded bg-[var(--fill)] text-[var(--text-2)]">
                   {d.relaxations?.length ?? 0} listed relaxation(s)
                 </span>
-                <span className={`px-1.5 py-0.5 rounded ${(d.beyond_cap?.length ?? 0) > 0 ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'bg-[var(--fill)] text-[var(--text-2)]'}`}>
+                <span className={`px-1.5 py-0.5 rounded-[4px] ${(d.beyond_cap?.length ?? 0) > 0 ? 'bg-[var(--semantic-red)]/12 text-[var(--semantic-red-ink)]' : 'bg-[var(--fill)] text-[var(--text-2)]'}`}>
                   {d.beyond_cap?.length ?? 0} beyond {String(d.relaxation_cap ?? 1.4)}x cap
                 </span>
                 <span className="px-1.5 py-0.5 rounded bg-[var(--fill)] text-[var(--text-2)]">

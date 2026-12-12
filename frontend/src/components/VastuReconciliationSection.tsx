@@ -20,7 +20,7 @@ export const VastuReconciliationSection: React.FC<VastuReconciliationSectionProp
       aria-label="Vastu and building physics reconciliation"
       className={`w-full min-w-0 ${className}`}
     >
-      <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3.5 w-full min-w-0">
+      <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3.5 w-full min-w-0">
         {/* Section Header */}
         <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2.5 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -45,7 +45,7 @@ export const VastuReconciliationSection: React.FC<VastuReconciliationSectionProp
             return (
               <div
                 key={idx}
-                className="rounded-[12px] bg-[var(--fill)] border border-[var(--hairline)] p-3.5 sm:p-4 flex flex-col justify-between space-y-2.5 min-w-0"
+                className="rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] p-3.5 sm:p-4 flex flex-col justify-between space-y-2.5 min-w-0"
               >
                 <div className="space-y-2 min-w-0">
                   {/* Topic and Status Badge */}
@@ -54,7 +54,7 @@ export const VastuReconciliationSection: React.FC<VastuReconciliationSectionProp
                       {item.topic}
                     </h4>
                     <span
-                      className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full capitalize shrink-0 border ${
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-[6px] capitalize shrink-0 border ${
                         isConcordant
                           ? 'bg-[var(--semantic-green)]/15 text-[var(--semantic-green-ink)] border-[var(--semantic-green)]/30'
                           : 'bg-[var(--semantic-amber)]/15 text-[var(--semantic-amber-ink)] border-[var(--semantic-amber)]/30'

@@ -89,7 +89,7 @@ export const LandEconomicsPanel: React.FC<{ report: LandEconomicsReport; classNa
     <section
       data-testid="land-economics-panel"
       aria-label="Land economics and space efficiency"
-      className={`bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3.5 w-full min-w-0 ${className}`}
+      className={`bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 sm:p-[18px] space-y-3.5 w-full min-w-0 ${className}`}
     >
       <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -110,7 +110,7 @@ export const LandEconomicsPanel: React.FC<{ report: LandEconomicsReport; classNa
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5" data-testid="land-economics-kpis">
         {kpis.map((kpi) => (
-          <div key={kpi.label} className="bg-[var(--fill)] rounded-[10px] px-3 py-2 min-w-0">
+          <div key={kpi.label} className="bg-[var(--fill)] rounded-[9px] px-3 py-2 min-w-0">
             <span className="text-[11px] text-[var(--text-3)] block truncate">{kpi.label}</span>
             <span className="text-[15px] font-semibold text-[var(--text-1)] tabular-nums block truncate">
               {kpi.value}

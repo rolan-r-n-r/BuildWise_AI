@@ -141,7 +141,7 @@ export const HazardProfileCard: React.FC<HazardProfileCardProps> = ({ hazard, la
 
       <div className={isGrid ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start' : 'space-y-3'}>
         {/* 1. Seismic Vulnerability Card */}
-        <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-3.5">
+        <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-3.5">
         <button
           type="button"
           onClick={() => toggleExpand('seismic')}
@@ -252,7 +252,7 @@ export const HazardProfileCard: React.FC<HazardProfileCardProps> = ({ hazard, la
       </div>
 
       {/* 2. Hydrological Flood Stress Card */}
-      <div className="bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-3.5">
+      <div className="bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-3.5">
         <button
           type="button"
           onClick={() => toggleExpand('flood')}
@@ -344,7 +344,7 @@ export const HazardProfileCard: React.FC<HazardProfileCardProps> = ({ hazard, la
       </div>
 
       {/* 3. Storm & Wind Exposure Card */}
-      <div className={`bw-card rounded-[16px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-3.5 ${isGrid ? 'md:col-span-2 lg:col-span-1' : ''}`}>
+      <div className={`bw-card rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-3.5 ${isGrid ? 'md:col-span-2 lg:col-span-1' : ''}`}>
         <button
           type="button"
           onClick={() => toggleExpand('storm')}
