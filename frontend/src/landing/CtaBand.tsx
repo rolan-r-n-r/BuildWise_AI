@@ -129,21 +129,21 @@ export const CtaBand: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate(APP_PATH)}
-              className="group inline-flex h-12 items-center gap-2 rounded-full bg-bw-cta px-6 text-[15px] font-semibold text-bw-cta-ink transition-[background-color,transform] duration-200 hover:bg-bw-cta-hover active:scale-[0.98] cursor-pointer"
+              className="group inline-flex h-11 items-center gap-2 rounded-[9px] bg-bw-cta px-5 text-[14.5px] font-medium text-bw-cta-ink transition-[background-color,transform] duration-150 hover:bg-bw-cta-hover active:scale-[0.98] cursor-pointer"
               style={{ boxShadow: LANDING.shadow.dark }}
             >
               Open the app
               <span
                 aria-hidden
-                className="transition-transform duration-200 group-hover:translate-x-1 motion-reduce:transform-none"
+                className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none"
               >
-                <Icon name="chevron-right" size={15} />
+                <Icon name="chevron-right" size={14} />
               </span>
             </button>
             <button
               type="button"
               onClick={() => scrollToId('standards')}
-              className="inline-flex h-12 items-center rounded-full border border-bw-line bg-bw-surface px-5 text-[15px] font-semibold text-bw-ink transition-[background-color,border-color,transform] duration-200 hover:bg-bw-line-soft active:scale-[0.98] cursor-pointer"
+              className="inline-flex h-11 items-center rounded-[9px] border border-bw-line bg-bw-surface px-5 text-[14.5px] font-medium text-bw-ink transition-[background-color,border-color,transform] duration-150 hover:bg-bw-line-soft active:scale-[0.98] cursor-pointer"
             >
               Standards and data
             </button>
@@ -177,18 +177,18 @@ export const CtaBand: React.FC = () => {
 
             <div className="rounded-b-[14px] bg-bw-porcelain p-3.5 sm:p-4">
               {/* Executive quick indicators */}
-              <div className="grid grid-cols-3 gap-2 mb-3 text-center text-[11px]">
-                <div className="p-2 rounded-[8px] bg-bw-surface border border-bw-line-soft">
-                  <span className="text-bw-ink-2 block text-[10px] uppercase font-mono">NBC 2016</span>
-                  <span className="font-bold text-bw-green-ink mt-0.5 block">Compliant</span>
+              <div className="grid grid-cols-3 gap-px bg-bw-line border border-bw-line rounded-[9px] overflow-hidden mb-3 text-center text-[11px]">
+                <div className="p-2 bg-bw-surface">
+                  <span className="text-bw-ink-3 block text-[10px] uppercase font-mono">NBC 2016</span>
+                  <span className="font-semibold text-bw-green-ink mt-0.5 block">Compliant</span>
                 </div>
-                <div className="p-2 rounded-[8px] bg-bw-surface border border-bw-line-soft">
-                  <span className="text-bw-ink-2 block text-[10px] uppercase font-mono">IS 1893</span>
-                  <span className="font-bold text-bw-ink mt-0.5 block">Zone II</span>
+                <div className="p-2 bg-bw-surface">
+                  <span className="text-bw-ink-3 block text-[10px] uppercase font-mono">IS 1893</span>
+                  <span className="font-semibold text-bw-ink mt-0.5 block">Zone II</span>
                 </div>
-                <div className="p-2 rounded-[8px] bg-bw-surface border border-bw-line-soft">
-                  <span className="text-bw-ink-2 block text-[10px] uppercase font-mono">Vastu</span>
-                  <span className="font-bold text-bw-accent mt-0.5 block">
+                <div className="p-2 bg-bw-surface">
+                  <span className="text-bw-ink-3 block text-[10px] uppercase font-mono">Vastu</span>
+                  <span className="font-semibold text-bw-accent mt-0.5 block">
                     <CountUp value={88} /> / 100
                   </span>
                 </div>
@@ -214,16 +214,16 @@ export const CtaBand: React.FC = () => {
                       onKeyDown={(e) => onTabKeyDown(e, index)}
                       className={`w-full min-h-11 flex items-center justify-between gap-3 rounded-[9px] border px-3 py-2 text-left transition-colors duration-150 cursor-pointer ${
                         isSelected
-                          ? 'border-bw-accent bg-bw-surface'
-                          : 'border-bw-line-soft bg-bw-surface/70 hover:bg-bw-surface hover:border-bw-line'
+                          ? 'border-bw-accent bg-bw-surface shadow-xs'
+                          : 'border-bw-line bg-bw-surface/75 hover:bg-bw-surface hover:border-bw-ink-3'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
                         <span
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] transition-colors duration-150 ${
                             isSelected
                               ? 'bg-bw-accent text-bw-cta-ink'
-                              : 'bg-bw-accent-tint text-bw-accent'
+                              : 'bg-bw-porcelain border border-bw-line text-bw-ink-2'
                           }`}
                           aria-hidden
                         >
@@ -232,10 +232,9 @@ export const CtaBand: React.FC = () => {
                         <span className="text-[13px] font-semibold text-bw-ink truncate">{row.label}</span>
                       </span>
                       <span
-                        className={`font-mono text-[10.5px] font-semibold uppercase shrink-0 ${
-                          isSelected ? 'text-bw-accent-deep' : 'text-bw-ink-2'
+                        className={`font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] shrink-0 ${
+                          isSelected ? 'text-bw-accent-deep' : 'text-bw-ink-3'
                         }`}
-                        style={{ letterSpacing: '0.08em' }}
                       >
                         {row.meta}
                       </span>
@@ -250,7 +249,7 @@ export const CtaBand: React.FC = () => {
                 role="tabpanel"
                 aria-labelledby={`dossier-tab-${activeRow.id}`}
                 tabIndex={0}
-                className="mt-2.5 rounded-[10px] border border-bw-line-soft bg-bw-surface p-3"
+                className="mt-2.5 rounded-[9px] border border-bw-line bg-bw-surface p-3"
               >
                 <p className="text-[12px] leading-[1.55] text-bw-ink-2">{activeRow.summary}</p>
                 <dl className="mt-2.5 grid grid-cols-1 xs:grid-cols-3 gap-2.5 border-t border-bw-line-soft pt-2.5">
@@ -265,8 +264,8 @@ export const CtaBand: React.FC = () => {
 
               <p className="mt-3 flex items-center justify-between gap-2 px-1 text-[12px] text-bw-ink-2">
                 <span>PDF · Vector drawings · Room schedule</span>
-                <span className="inline-flex items-center gap-1.5 font-semibold text-bw-green-ink shrink-0">
-                  <Icon name="printer" size={12} />
+                <span className="inline-flex items-center gap-1.5 font-medium text-bw-ink shrink-0">
+                  <Icon name="printer" size={12} className="text-bw-accent" />
                   <span>Ready to print</span>
                 </span>
               </p>
@@ -314,7 +313,7 @@ export const Footer: React.FC = () => (
           <button
             type="button"
             onClick={() => navigate(APP_PATH)}
-            className="group mt-5 inline-flex h-11 items-center gap-1.5 rounded-full border border-bw-line bg-bw-surface px-4 text-[13px] font-semibold text-bw-ink transition-[background-color,border-color] duration-200 hover:bg-bw-line-soft cursor-pointer"
+            className="group mt-5 inline-flex h-11 items-center gap-1.5 rounded-[9px] border border-bw-line bg-bw-surface px-4 text-[13px] font-medium text-bw-ink transition-[background-color,border-color] duration-150 hover:bg-bw-line-soft cursor-pointer"
           >
             Open the app
             <span aria-hidden className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transform-none">

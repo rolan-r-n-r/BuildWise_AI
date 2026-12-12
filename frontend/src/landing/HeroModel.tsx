@@ -972,7 +972,7 @@ export const HeroModel: React.FC = () => {
           `a ${M.footprint.widthM} by ${M.footprint.depthM} metre footprint inside a ${M.plot.areaSqm} square metre plot, ` +
           'with the window and entrance openings the engine placed on each facade.'
         }
-        className="group relative overflow-hidden rounded-[14px] border border-bw-line-soft transition-[border-color] duration-200 hover:border-bw-line"
+        className="group relative overflow-hidden rounded-[12px] border border-bw-line transition-[border-color] duration-200 hover:border-bw-ink-3"
         style={
           {
             aspectRatio: `${vb.w} / ${vb.h}`,
@@ -1317,8 +1317,7 @@ export const HeroModel: React.FC = () => {
             <span aria-hidden className="hidden h-2.5 w-px bg-bw-line sm:inline-block" />
             <span className="hidden sm:inline">{M.plot.areaSqm.toFixed(1)} m² plot</span>
           </div>
-          <span className="hidden rounded-full border border-bw-line-soft bg-bw-surface px-2.5 py-0.5 text-[9.5px] font-semibold text-bw-ink-2 transition-colors duration-200 group-hover:border-bw-line sm:inline-flex items-center gap-1.5">
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-bw-accent" />
+          <span className="hidden rounded-[4px] border border-bw-line bg-bw-surface px-2 py-0.5 text-[9.5px] font-medium text-bw-ink-2 sm:inline-flex items-center gap-1.5">
             {M.floors.reduce((n, f) => n + f.openings.length, 0)} Openings · {(M.storeys * M.floorHeightM).toFixed(1)} m Ridge
           </span>
         </div>
@@ -1355,10 +1354,10 @@ export const HeroModel: React.FC = () => {
         <dl className="grid max-w-4xl grid-cols-2 gap-x-8 gap-y-4 border-t border-bw-line pt-4 sm:grid-cols-4">
           {figure.map((cell) => (
             <div key={cell.label}>
-              <dt className="text-[11px] font-semibold uppercase text-bw-ink-2" style={{ letterSpacing: '0.14em' }}>
+              <dt className="text-[11px] font-medium text-bw-ink-3">
                 {cell.label}
               </dt>
-              <dd className="mt-1 ui-font-tabular text-[15px] font-semibold text-bw-ink">
+              <dd className="mt-0.5 ui-font-tabular text-[15px] font-semibold text-bw-ink">
                 {cell.num !== undefined && cell.fmt ? <CountUp value={cell.num} format={cell.fmt} /> : cell.value}
               </dd>
             </div>
@@ -1371,14 +1370,14 @@ export const HeroModel: React.FC = () => {
             {M.floorHeightM.toFixed(2)} m floor-to-floor, {M.floors.reduce((n, f) => n + f.openings.length, 0)} openings
             placed on the facades where the engine put them.
           </p>
-          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] font-semibold shrink-0">
-            <span className="rounded-full bg-bw-green-tint px-2.5 py-0.5 text-bw-green-ink">
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] font-medium shrink-0">
+            <span className="rounded-[4px] border border-bw-line bg-bw-surface px-2 py-0.5 text-bw-green-ink">
               {M.certificate.pass} Pass
             </span>
-            <span className="rounded-full bg-bw-amber-tint px-2.5 py-0.5 text-bw-amber-ink">
+            <span className="rounded-[4px] border border-bw-line bg-bw-surface px-2 py-0.5 text-bw-amber-ink">
               {M.certificate.warn} Warn
             </span>
-            <span className="rounded-full border border-bw-line-soft bg-bw-surface px-2.5 py-0.5 text-bw-ink-2">
+            <span className="rounded-[4px] border border-bw-line bg-bw-surface px-2 py-0.5 text-bw-ink-2">
               {M.certificate.na} N/A · {M.certificate.total} Layers
             </span>
           </div>

@@ -77,8 +77,8 @@ export const SectionHeading: React.FC<SectionHeadingProps> = ({ title, copy, cen
   return (
     <div ref={ref} className={centered ? 'mx-auto max-w-2xl text-center' : 'max-w-2xl'}>
       <h2
-        className="font-bold text-bw-ink"
-        style={{ fontSize: LANDING.type.sectionTitle, letterSpacing: '-0.03em', lineHeight: 1.12 }}
+        className="font-semibold text-bw-ink"
+        style={{ fontSize: LANDING.type.sectionTitle, letterSpacing: '-0.025em', lineHeight: 1.12 }}
       >
         {/* Mask box. The padding is descender room (a tight line-height clips the
             tails of g/p/y inside an overflow-hidden box) and the negative margin

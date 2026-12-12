@@ -82,28 +82,25 @@ export const AboutSection: React.FC = () => (
           {/* Lead Architectural Specification Sheet (5 cols) */}
           <motion.article
             variants={fadeRise}
-            className="bw-surface lg:col-span-5 p-6 sm:p-7 flex flex-col justify-between rounded-[14px] min-w-0"
+            className="lg:col-span-5 p-6 sm:p-7 flex flex-col justify-between rounded-[12px] border border-bw-line bg-bw-surface shadow-sm min-w-0"
           >
             <div className="space-y-6">
               <div>
                 <div className="flex items-center justify-between gap-3">
                   <span
                     aria-hidden
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-bw-line-soft bg-bw-accent-tint text-bw-accent"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-bw-line bg-bw-porcelain text-bw-ink"
                   >
-                    <Icon name="blueprint" size={19} strokeWidth={1.9} />
+                    <Icon name="blueprint" size={16} strokeWidth={1.8} />
                   </span>
-                  <span
-                    className="font-mono text-[10.5px] font-semibold uppercase text-bw-accent-deep"
-                    style={{ letterSpacing: '0.12em' }}
-                  >
+                  <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.1em] text-bw-accent-deep">
                     Platform Identity
                   </span>
                 </div>
-                <h3 className="mt-4 text-[19px] font-bold tracking-[-0.02em] text-bw-ink">
+                <h3 className="mt-4 text-[18px] font-semibold tracking-[-0.02em] text-bw-ink">
                   What is BuildWise?
                 </h3>
-                <p className="mt-2.5 text-[14.5px] leading-[1.65] text-bw-ink-2">
+                <p className="mt-2.5 text-[14px] leading-[1.65] text-bw-ink-2">
                   BuildWise is an AI-powered construction planning and blueprint generation platform. From a single map
                   pin or plot boundary, it synthesizes dimensioned building plans, elemental cost estimates, material
                   requirements, and site risk profiles in seconds.
@@ -113,17 +110,14 @@ export const AboutSection: React.FC = () => (
               <div className="border-t border-bw-line-soft pt-6">
                 <div className="flex items-center justify-between gap-3">
                   <span className="inline-flex items-center gap-2 text-[12px] font-semibold text-bw-ink">
-                    <Icon name="zap" size={15} className="text-bw-accent" />
+                    <Icon name="zap" size={14} className="text-bw-accent" />
                     <span>Engineering Grounding</span>
                   </span>
-                  <span
-                    className="font-mono text-[10.5px] font-semibold uppercase text-bw-ink-2"
-                    style={{ letterSpacing: '0.08em' }}
-                  >
+                  <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-bw-ink-2">
                     Zero Black Boxes
                   </span>
                 </div>
-                <h3 className="mt-2.5 text-[17px] font-bold tracking-[-0.015em] text-bw-ink">
+                <h3 className="mt-2.5 text-[16.5px] font-semibold tracking-[-0.015em] text-bw-ink">
                   What makes BuildWise different?
                 </h3>
                 <p className="mt-2 text-[14px] leading-[1.65] text-bw-ink-2">
@@ -150,40 +144,37 @@ export const AboutSection: React.FC = () => (
             </div>
           </motion.article>
 
-          {/* Operational Matrix (7 cols, 2x2) */}
-          <div className="lg:col-span-7 grid grid-cols-1 gap-4 sm:grid-cols-2 min-w-0">
+          {/* Operational Matrix (7 cols, Swiss hairline-ruled 2x2 grid) */}
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-px bg-bw-line border border-bw-line rounded-[12px] shadow-sm overflow-hidden min-w-0">
             {OPERATIONAL_PILLARS.map((pillar) => (
               <motion.article
                 key={pillar.title}
                 variants={fadeRise}
-                className="bw-surface p-5 sm:p-6 flex flex-col justify-between rounded-[14px] min-w-0 w-full"
+                className="bg-bw-surface p-5 sm:p-6 flex flex-col justify-between min-w-0 w-full"
               >
                 <div className="min-w-0">
                   <div className="flex items-center justify-between gap-2 min-w-0">
                     <span
                       aria-hidden
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-bw-line-soft bg-bw-accent-tint text-bw-accent"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-bw-line bg-bw-porcelain text-bw-ink"
                     >
-                      <Icon name={pillar.iconName} size={18} strokeWidth={1.9} />
+                      <Icon name={pillar.iconName} size={15} strokeWidth={1.8} />
                     </span>
-                    <span
-                      className="font-mono text-[10.5px] font-semibold uppercase text-bw-ink-2 text-right leading-tight min-w-0 truncate"
-                      style={{ letterSpacing: '0.08em' }}
-                    >
+                    <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] text-bw-ink-3 text-right leading-tight min-w-0 truncate">
                       {pillar.index} · {pillar.meta}
                     </span>
                   </div>
-                  <h3 className="mt-4 text-[16.5px] font-bold tracking-[-0.015em] text-bw-ink">
+                  <h3 className="mt-4 text-[15.5px] font-semibold tracking-[-0.015em] text-bw-ink">
                     {pillar.title}
                   </h3>
-                  <p className="mt-2 text-[13.5px] leading-[1.65] text-bw-ink-2">{pillar.copy}</p>
+                  <p className="mt-2 text-[13.5px] leading-[1.6] text-bw-ink-2">{pillar.copy}</p>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-bw-line-soft flex flex-col gap-1 text-[11px] min-w-0">
-                  <span className="font-medium text-bw-accent-deep tracking-tight min-w-0">
+                <div className="mt-5 pt-3 border-t border-bw-line-soft flex flex-col gap-0.5 text-[11px] min-w-0">
+                  <span className="font-medium text-bw-ink min-w-0">
                     {pillar.highlight}
                   </span>
-                  <span className="font-mono text-bw-ink-2 font-medium min-w-0">{pillar.specDetail}</span>
+                  <span className="font-mono text-bw-ink-3 min-w-0">{pillar.specDetail}</span>
                 </div>
               </motion.article>
             ))}

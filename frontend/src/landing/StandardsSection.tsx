@@ -20,17 +20,17 @@ const GROUP_META: Record<SourceGroup, { icon: IconName; unit: string; toneClass:
   standards: {
     icon: 'shield-check',
     unit: 'codes',
-    toneClass: 'bg-bw-green-tint text-bw-green-ink',
+    toneClass: 'bg-bw-porcelain text-bw-ink',
   },
   siteData: {
     icon: 'activity',
     unit: 'datasets',
-    toneClass: 'bg-bw-accent-tint text-bw-accent',
+    toneClass: 'bg-bw-porcelain text-bw-ink',
   },
   imagery: {
     icon: 'satellite',
     unit: 'layers',
-    toneClass: 'bg-bw-accent-tint text-bw-accent',
+    toneClass: 'bg-bw-porcelain text-bw-ink',
   },
 };
 
@@ -43,7 +43,7 @@ const SpecPanel: React.FC<{ group: SourceGroup; rows: ReadonlyArray<Source>; wid
   return (
     <motion.div
       variants={fadeRise}
-      className={`bw-surface flex flex-col rounded-[14px] p-5 sm:p-6 min-w-0 ${
+      className={`flex flex-col rounded-[12px] border border-bw-line bg-bw-surface shadow-sm p-5 sm:p-6 min-w-0 ${
         wideTablet ? 'md:col-span-2 min-[1200px]:col-span-1' : ''
       }`}
     >
@@ -51,18 +51,15 @@ const SpecPanel: React.FC<{ group: SourceGroup; rows: ReadonlyArray<Source>; wid
         <div className="flex items-center gap-2.5 min-w-0">
           <span
             aria-hidden
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-bw-line-soft ${meta.toneClass}`}
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px] border border-bw-line ${meta.toneClass}`}
           >
-            <Icon name={meta.icon} size={16} strokeWidth={1.9} />
+            <Icon name={meta.icon} size={14} strokeWidth={1.8} />
           </span>
-          <h3
-            className="text-[11px] font-semibold uppercase text-bw-ink"
-            style={{ letterSpacing: '0.12em' }}
-          >
+          <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-bw-ink">
             {GROUP_LABELS[group]}
           </h3>
         </div>
-        <span className="font-mono text-[10.5px] text-bw-ink-2 shrink-0">
+        <span className="font-mono text-[10.5px] text-bw-ink-3 shrink-0">
           {rows.length} {meta.unit}
         </span>
       </div>
@@ -129,21 +126,17 @@ export const StandardsSection: React.FC = () => {
           {/* Verbatim certification definition strip */}
           <motion.div
             variants={fadeRise}
-            className="mt-6 rounded-[12px] border border-bw-line-soft bg-bw-surface px-4 py-3.5 sm:px-5"
-            style={{ boxShadow: 'var(--bw-shadow-1)' }}
+            className="mt-6 rounded-[12px] border border-bw-line bg-bw-surface shadow-sm px-4 py-3.5 sm:px-5"
           >
             <div className="flex items-start gap-3">
               <span
                 aria-hidden
-                className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-bw-green-tint text-bw-green-ink"
+                className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-bw-line bg-bw-porcelain text-bw-ink"
               >
-                <Icon name="badge-check" size={15} strokeWidth={2} />
+                <Icon name="badge-check" size={14} strokeWidth={1.9} />
               </span>
               <div className="min-w-0">
-                <p
-                  className="font-mono text-[10.5px] font-semibold uppercase text-bw-ink"
-                  style={{ letterSpacing: '0.12em' }}
-                >
+                <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-bw-ink">
                   Certification Rule Taxonomy
                 </p>
                 <p

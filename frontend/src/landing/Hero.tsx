@@ -159,8 +159,8 @@ export const Hero: React.FC = () => {
             <ServerStatusWidget className="mb-6" />
 
             <h1
-              className="font-bold text-bw-ink"
-              style={{ fontSize: LANDING.type.hero, letterSpacing: LANDING.type.trackingHero, lineHeight: 1.04 }}
+              className="font-semibold text-bw-ink"
+              style={{ fontSize: LANDING.type.hero, letterSpacing: LANDING.type.trackingHero, lineHeight: 1.06 }}
             >
               <span className="block">{HERO_COPY.headlineFirst}</span>
               <span className="block">
@@ -170,12 +170,11 @@ export const Hero: React.FC = () => {
               </span>
             </h1>
 
-            <p className="mt-6 max-w-[38rem] text-[17px] leading-[1.6] text-bw-ink-2">
+            <p className="mt-5 max-w-[36rem] text-[16.5px] leading-[1.6] text-bw-ink-2">
               {HERO_COPY.subcopy}
             </p>
 
-            {/* CTA row. Full-width below `sm`: two buttons of different widths stacked
-                on a phone leave the primary action narrower than the eye expects. */}
+            {/* CTA row. Full-width below `sm`: crisp architectural buttons. */}
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               <motion.a
                 href={CAPTURE_HREF}
@@ -183,12 +182,12 @@ export const Hero: React.FC = () => {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={reduced ? timed(0.25, 0.05) : { type: 'spring', stiffness: 320, damping: 26, delay: 0.14 }}
-                className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-bw-cta px-6 text-[15px] font-semibold text-bw-cta-ink transition-[background-color,transform] duration-200 hover:bg-bw-cta-hover active:scale-[0.98] sm:w-auto"
+                className="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-[9px] bg-bw-cta px-5 text-[14.5px] font-medium text-bw-cta-ink transition-[background-color,transform] duration-150 hover:bg-bw-cta-hover active:scale-[0.98] sm:w-auto"
                 style={{ boxShadow: LANDING.shadow.dark }}
               >
                 Trace your site
-                <span aria-hidden className="transition-transform duration-200 group-hover:translate-x-1 motion-reduce:transform-none">
-                  <Icon name="chevron-right" size={15} />
+                <span aria-hidden className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none">
+                  <Icon name="chevron-right" size={14} />
                 </span>
               </motion.a>
 
@@ -198,24 +197,21 @@ export const Hero: React.FC = () => {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={reduced ? timed(0.25, 0.1) : { type: 'spring', stiffness: 320, damping: 26, delay: 0.2 }}
-                className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-bw-line bg-bw-surface px-5 text-[15px] font-semibold text-bw-ink transition-[background-color,border-color,transform] duration-200 hover:bg-bw-line-soft active:scale-[0.98] sm:w-auto cursor-pointer"
+                className="group inline-flex h-11 w-full items-center justify-center gap-2 rounded-[9px] border border-bw-line bg-bw-surface px-5 text-[14.5px] font-medium text-bw-ink transition-[background-color,border-color,transform] duration-150 hover:bg-bw-line-soft active:scale-[0.98] sm:w-auto cursor-pointer"
               >
-                <span aria-hidden className="transition-transform duration-200 group-hover:translate-y-0.5 motion-reduce:transform-none">
-                  <Icon name="chevron-down" size={15} />
+                <span aria-hidden className="transition-transform duration-150 group-hover:translate-y-0.5 motion-reduce:transform-none">
+                  <Icon name="chevron-down" size={14} />
                 </span>
                 See the platform
               </motion.button>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-bw-ink-2">
-              <span className="flex items-center gap-1.5 font-medium">
-                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-bw-accent" />
-                Zero paid GIS keys
-              </span>
-              <span aria-hidden="true" className="text-bw-ink-3">·</span>
-              <span className="font-medium">Deterministic IS 1893 zoning</span>
-              <span aria-hidden="true" className="text-bw-ink-3">·</span>
-              <span className="font-medium">Dimensioned vector plans</span>
+            <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-[11.5px] text-bw-ink-2">
+              <span>Zero paid GIS keys</span>
+              <span aria-hidden="true" className="text-bw-line">/</span>
+              <span>Deterministic IS 1893 zoning</span>
+              <span aria-hidden="true" className="text-bw-line">/</span>
+              <span>Dimensioned vector plans</span>
             </div>
           </div>
 
@@ -242,10 +238,10 @@ export const Hero: React.FC = () => {
                     `--bw-ink-2` (#46536a) is 6.9:1 on the same ground and is already the
                     colour of the values beside these labels, so the pair still reads as
                     one unit rather than as two. */}
-                <dt className="text-[11px] font-semibold uppercase text-bw-ink-2" style={{ letterSpacing: '0.14em' }}>
+                <dt className="text-[11px] font-medium tracking-[0.04em] text-bw-ink-3">
                   {spec.label}
                 </dt>
-                <dd className="mt-1.5 text-[14px] font-medium leading-[1.5] text-bw-ink-2">{spec.value}</dd>
+                <dd className="mt-1 text-[13.5px] font-medium leading-[1.45] text-bw-ink">{spec.value}</dd>
               </div>
             ))}
           </motion.dl>
@@ -253,18 +249,13 @@ export const Hero: React.FC = () => {
         </motion.div>
 
         {/* ---------------- the second beat: the plot, extruded ---------------- */}
-        <div className="mt-10 flex flex-col gap-4 border-t border-bw-line pt-6 sm:flex-row sm:items-end sm:justify-between md:mt-16 md:pt-8">
+        <div className="mt-14 flex flex-col gap-4 border-t border-bw-line pt-8 sm:flex-row sm:items-end sm:justify-between md:mt-20 md:pt-10">
           <div>
-            <p
-              className="flex items-center gap-3 text-[11px] font-semibold uppercase text-bw-ink-2"
-              style={{ letterSpacing: '0.16em' }}
-            >
-              <span aria-hidden className="h-[1.5px] w-7 rounded-full bg-bw-accent" />
+            <p className="flex items-center gap-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-bw-ink-2">
+              <span aria-hidden className="h-[1.5px] w-6 bg-bw-accent" />
               From the capture
             </p>
-            {/* An h2, not a decorative line: this is the page's second subject, and
-                the landing audit checks the heading order rather than the styling. */}
-            <h2 className="mt-2.5 text-[clamp(1.35rem,2.2vw,1.8rem)] font-bold tracking-[-0.03em] text-bw-ink">
+            <h2 className="mt-2 text-[clamp(1.35rem,2.2vw,1.8rem)] font-semibold tracking-[-0.025em] text-bw-ink">
               The plot, extruded
             </h2>
           </div>

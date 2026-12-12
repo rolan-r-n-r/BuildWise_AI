@@ -178,7 +178,7 @@ export const Navbar: React.FC = () => {
         <nav
           ref={navRef}
           aria-label="Primary"
-          className="bw-nav relative flex w-full max-w-[54rem] items-center gap-1 rounded-full"
+          className="bw-nav relative flex w-full max-w-5xl items-center gap-1 rounded-[14px]"
         >
           {/* Brand */}
           <a
@@ -187,28 +187,28 @@ export const Navbar: React.FC = () => {
               e.preventDefault();
               go('top');
             }}
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 sm:gap-2 rounded-full pl-1 pr-1 md:pr-1.5"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-[9px] pl-1 pr-1.5"
             aria-label="BuildWise AI — back to top"
           >
             <img
               src={LOGO_SRC}
               srcSet={LOGO_SRCSET}
               alt=""
-              width={26}
-              height={26}
-              className="rounded-[8px] dark:hidden shrink-0"
+              width={24}
+              height={24}
+              className="rounded-[6px] dark:hidden shrink-0"
               decoding="async"
             />
             <img
               src={LOGO_WHITE_SRC}
               srcSet={LOGO_WHITE_SRCSET}
               alt=""
-              width={26}
-              height={26}
-              className="rounded-[8px] hidden dark:block shrink-0"
+              width={24}
+              height={24}
+              className="rounded-[6px] hidden dark:block shrink-0"
               decoding="async"
             />
-            <span className="whitespace-nowrap text-[13px] min-[375px]:text-[14px] lg:text-[15px] font-bold tracking-[-0.02em] text-bw-ink">
+            <span className="whitespace-nowrap text-[13px] min-[375px]:text-[14px] font-semibold tracking-[-0.015em] text-bw-ink">
               BuildWise AI
             </span>
           </a>
@@ -228,10 +228,10 @@ export const Navbar: React.FC = () => {
                       go(l.target);
                     }}
                     aria-current={isActive ? 'true' : undefined}
-                    className="bw-nav-link inline-flex h-11 items-center whitespace-nowrap rounded-full px-2.5 lg:px-3.5 text-[13px] lg:text-[14px] font-medium text-bw-ink-2 transition-colors duration-150 hover:text-bw-ink"
+                    className="bw-nav-link inline-flex h-11 items-center whitespace-nowrap rounded-[9px] px-2.5 lg:px-3 text-[13px] font-medium text-bw-ink-2 transition-colors duration-150 hover:text-bw-ink"
                   >
                     {isActive && (
-                      <motion.span layoutId="bw-nav-active" className="bw-nav-active" transition={SPRING_SOFT} />
+                      <motion.span layoutId="bw-nav-active" className="bw-nav-active !rounded-[9px]" transition={SPRING_SOFT} />
                     )}
                     <span className="relative">{l.label}</span>
                   </a>
@@ -246,10 +246,10 @@ export const Navbar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate(APP_PATH)}
-                className="hidden sm:inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 lg:px-3 text-[13px] font-medium text-bw-ink-2 hover:text-bw-ink transition-colors cursor-pointer"
+                className="hidden sm:inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] px-2.5 lg:px-3 text-[13px] font-medium text-bw-ink-2 hover:text-bw-ink transition-colors cursor-pointer"
                 title={`Logged in as ${user.name || user.email}`}
               >
-                <span className="w-5 h-5 shrink-0 rounded-full bg-bw-cta text-bw-cta-ink text-[10px] font-bold flex items-center justify-center">
+                <span className="w-5 h-5 shrink-0 rounded-[6px] bg-bw-cta text-bw-cta-ink text-[10px] font-semibold flex items-center justify-center">
                   {(user.name || user.email || 'U').charAt(0).toUpperCase()}
                 </span>
                 <span className="max-w-[76px] lg:max-w-[100px] truncate">{user.name?.split(' ')[0] || 'App'}</span>
@@ -258,7 +258,7 @@ export const Navbar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate(SIGN_IN_PATH)}
-                className="hidden sm:inline-flex h-11 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 lg:px-3 text-[13px] font-medium text-bw-ink-2 hover:text-bw-ink transition-colors cursor-pointer"
+                className="hidden sm:inline-flex h-11 shrink-0 items-center whitespace-nowrap rounded-[9px] px-2.5 lg:px-3 text-[13px] font-medium text-bw-ink-2 hover:text-bw-ink transition-colors cursor-pointer"
               >
                 Sign in
               </button>
@@ -269,23 +269,23 @@ export const Navbar: React.FC = () => {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="hidden sm:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-bw-ink-2 hover:text-bw-ink transition-colors duration-150 hover:bg-bw-line-soft cursor-pointer"
+              className="hidden sm:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[9px] text-bw-ink-2 hover:text-bw-ink transition-colors duration-150 hover:bg-bw-line-soft cursor-pointer"
               title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
             >
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={17} />
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
             </button>
 
             <button
               type="button"
               onClick={() => navigate(APP_PATH)}
-              className="group inline-flex h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-bw-line bg-bw-surface pl-2.5 pr-2 min-[375px]:pl-3 min-[375px]:pr-2.5 lg:pl-3.5 lg:pr-3 text-[12px] min-[375px]:text-[13px] font-semibold text-bw-ink transition-[background-color,border-color,transform] duration-200 hover:bg-bw-line-soft active:scale-[0.97] cursor-pointer"
+              className="group inline-flex h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-[9px] bg-bw-cta pl-3.5 pr-3 text-[12.5px] font-medium text-bw-cta-ink transition-colors duration-150 hover:bg-bw-cta-hover active:scale-[0.98] cursor-pointer"
             >
               Open the app
               <span
                 aria-hidden
-                className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transform-none"
+                className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none"
               >
-                <Icon name="chevron-right" size={14} />
+                <Icon name="chevron-right" size={13} />
               </span>
             </button>
 
@@ -297,7 +297,7 @@ export const Navbar: React.FC = () => {
               aria-expanded={menuOpen}
               aria-controls="bw-mobile-menu"
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-bw-ink transition-colors duration-150 hover:bg-bw-line-soft md:hidden cursor-pointer"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[9px] text-bw-ink transition-colors duration-150 hover:bg-bw-line-soft md:hidden cursor-pointer"
             >
               <MenuIcon open={menuOpen} />
             </button>
@@ -313,7 +313,7 @@ export const Navbar: React.FC = () => {
                 exit={{ opacity: 0, y: -6, scale: 0.99 }}
                 transition={SPRING_SOFT}
                 style={{ transformOrigin: 'top center', boxShadow: LANDING.shadow.window }}
-                className="absolute inset-x-0 top-[calc(100%+8px)] rounded-[18px] border border-bw-line-soft bg-bw-surface p-2 md:hidden"
+                className="absolute inset-x-0 top-[calc(100%+8px)] rounded-[16px] border border-bw-line bg-bw-surface p-2 md:hidden"
               >
                 <ul className="flex flex-col">
                   {LINKS.map((l) => (
@@ -325,7 +325,7 @@ export const Navbar: React.FC = () => {
                           go(l.target);
                         }}
                         aria-current={active === l.target ? 'true' : undefined}
-                        className="flex min-h-11 items-center justify-between rounded-[12px] px-3.5 py-2.5 text-[15px] font-medium text-bw-ink transition-colors duration-150 hover:bg-bw-line-soft"
+                        className="flex min-h-11 items-center justify-between rounded-[9px] px-3.5 py-2.5 text-[14.5px] font-medium text-bw-ink transition-colors duration-150 hover:bg-bw-line-soft"
                       >
                         {l.label}
                         <span aria-hidden className="text-bw-ink-3">
@@ -344,7 +344,7 @@ export const Navbar: React.FC = () => {
                       setMenuOpen(false);
                       navigate(APP_PATH);
                     }}
-                    className="w-full min-h-11 rounded-[12px] bg-bw-cta text-bw-cta-ink text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    className="w-full min-h-11 rounded-[9px] bg-bw-cta text-bw-cta-ink text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <span>Open the app</span>
                     <Icon name="chevron-right" size={14} />
@@ -358,7 +358,7 @@ export const Navbar: React.FC = () => {
                           setMenuOpen(false);
                           navigate(SIGN_IN_PATH);
                         }}
-                        className="min-h-11 rounded-[12px] border border-bw-line bg-bw-surface text-bw-ink text-[13px] font-medium flex items-center justify-center transition-colors cursor-pointer hover:bg-bw-line-soft"
+                        className="min-h-11 rounded-[9px] border border-bw-line bg-bw-surface text-bw-ink text-[13px] font-medium flex items-center justify-center transition-colors cursor-pointer hover:bg-bw-line-soft"
                       >
                         Sign in
                       </button>
@@ -368,7 +368,7 @@ export const Navbar: React.FC = () => {
                           setMenuOpen(false);
                           navigate(SIGN_UP_PATH);
                         }}
-                        className="min-h-11 rounded-[12px] border border-bw-line bg-bw-surface text-bw-ink text-[13px] font-medium flex items-center justify-center transition-colors cursor-pointer hover:bg-bw-line-soft"
+                        className="min-h-11 rounded-[9px] border border-bw-line bg-bw-surface text-bw-ink text-[13px] font-medium flex items-center justify-center transition-colors cursor-pointer hover:bg-bw-line-soft"
                       >
                         Create account
                       </button>
@@ -380,7 +380,7 @@ export const Navbar: React.FC = () => {
                         setMenuOpen(false);
                         navigate(APP_PATH);
                       }}
-                      className="w-full min-h-11 rounded-[12px] border border-bw-line bg-bw-surface text-bw-ink text-[13px] font-medium flex items-center justify-between px-3.5 transition-colors cursor-pointer hover:bg-bw-line-soft"
+                      className="w-full min-h-11 rounded-[9px] border border-bw-line bg-bw-surface text-bw-ink text-[13px] font-medium flex items-center justify-between px-3.5 transition-colors cursor-pointer hover:bg-bw-line-soft"
                     >
                       <span className="truncate">{user.name || user.email}</span>
                       <span className="text-[11px] text-bw-accent font-semibold">Active Session &rarr;</span>
@@ -388,13 +388,13 @@ export const Navbar: React.FC = () => {
                   )}
 
                   {/* Theme Switcher Row (Mobile) */}
-                  <div className="flex items-center justify-between px-3 py-1.5 rounded-[12px] bg-bw-line-soft/60">
+                  <div className="flex items-center justify-between px-3 py-1.5 rounded-[9px] bg-bw-line-soft/60">
                     <span className="text-[13px] font-medium text-bw-ink-2">Appearance</span>
                     <button
                       type="button"
                       onClick={toggleTheme}
                       aria-label={theme === 'dark' ? 'Dark theme, switch to light' : 'Light theme, switch to dark'}
-                      className="inline-flex h-11 items-center gap-2 rounded-full px-3 text-[13px] font-medium text-bw-ink bg-bw-surface border border-bw-line transition-colors cursor-pointer"
+                      className="inline-flex h-11 items-center gap-2 rounded-[9px] px-3 text-[13px] font-medium text-bw-ink bg-bw-surface border border-bw-line transition-colors cursor-pointer"
                     >
                       <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={15} />
                       <span>{theme === 'dark' ? 'Dark theme' : 'Light theme'}</span>

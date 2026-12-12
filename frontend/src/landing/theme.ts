@@ -19,52 +19,52 @@
 
 export const LANDING = {
   color: {
-    porcelain1: '#eef2f7',
-    porcelain2: '#e2e9f2',
-    ink: '#0b1220',
-    slate: '#46536a',
-    slateSoft: '#6b7787',
-    accent: '#2f6fed',
-    accentDeep: '#1b53c4',
-    green: '#1fa955',
-    amber: '#8a5300',
-    white: '#ffffff',
+    porcelain1: '#F6F5F1',
+    porcelain2: '#F0F0EC',
+    ink: '#17191D',
+    slate: '#5B6068',
+    slateSoft: '#636870',
+    accent: '#2257D6',
+    accentDeep: '#1B49B8',
+    green: '#2A7B52',
+    amber: '#854D00',
+    white: '#FFFFFF',
   },
   /** Material recipes (strings are consumed inline for single-use surfaces) */
   glass: {
-    blur: 'blur(20px) saturate(180%)',
-    blurDeep: 'blur(32px) saturate(180%)',
-    fill: 'rgba(255, 255, 255, 0.55)',
-    fillStrong: 'rgba(255, 255, 255, 0.72)',
-    hairline: 'rgba(255, 255, 255, 0.18)',
-    topLight: 'inset 0 1px 0 rgba(255, 255, 255, 0.25)',
+    blur: 'blur(12px) saturate(120%)',
+    blurDeep: 'blur(12px) saturate(120%)',
+    fill: 'rgba(255, 255, 255, 0.80)',
+    fillStrong: 'rgba(255, 255, 255, 0.92)',
+    hairline: 'var(--bw-line)',
+    topLight: 'inset 0 1px 0 rgba(255, 255, 255, 0.65)',
   },
   shadow: {
     /** Resting card (--bw-shadow-1) */
     card: 'var(--bw-shadow-1)',
     /** Floating element: nav pill, mockup shell (--bw-shadow-2) */
     float: 'var(--bw-shadow-2)',
-    /** Window shell: contact ring + wide ambient (--bw-shadow-window) */
+    /** Window shell: contact ring + clean drop (--bw-shadow-window) */
     window: 'var(--bw-shadow-window)',
-    /** Solid dark CTA: a tight drop, never the window's ambient spread */
-    dark: '0 1px 2px rgba(11, 18, 32, 0.28), 0 6px 16px -6px rgba(11, 18, 32, 0.4)',
+    /** Solid dark CTA: crisp structural drop */
+    dark: '0 1px 2px rgba(23, 25, 29, 0.16), 0 4px 12px -4px rgba(23, 25, 29, 0.22)',
   },
   radius: {
-    /** macOS window corner (index.css --bw-radius-window) */
+    /** Window corner (index.css --bw-radius-window) */
     window: 14,
     /** Panel inside a window (--bw-radius-panel) */
-    panel: 11,
-    card: 11,
-    pill: 999,
+    panel: 12,
+    card: 12,
+    pill: 9,
   },
   type: {
-    hero: 'clamp(2.15rem, 5.6vw, 4.75rem)',
-    sectionTitle: 'clamp(1.65rem, 3vw, 2.5rem)',
-    trackingHero: '-0.04em',
-    trackingEyebrow: '0.16em',
+    hero: 'clamp(2.2rem, 4.8vw, 4.1rem)',
+    sectionTitle: 'clamp(1.6rem, 2.8vw, 2.35rem)',
+    trackingHero: '-0.03em',
+    trackingEyebrow: '0.12em',
   },
 } as const;
 
-/** Display stack used across the landing (SF-first, like the app). */
+/** Display stack used across the landing (IBM Plex Sans + Inter). */
 export const FONT_DISPLAY =
-  "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif";
+  "'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";

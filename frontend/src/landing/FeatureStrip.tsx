@@ -28,15 +28,15 @@ interface Feature {
 
 const TONE_CLASSES: Record<BenchmarkTone, { iconBox: string; badge: string }> = {
   accent: {
-    iconBox: 'bg-bw-accent-tint text-bw-accent',
+    iconBox: 'bg-bw-porcelain text-bw-ink',
     badge: 'text-bw-accent-deep',
   },
   green: {
-    iconBox: 'bg-bw-green-tint text-bw-green-ink',
-    badge: 'text-bw-green-ink',
+    iconBox: 'bg-bw-porcelain text-bw-ink',
+    badge: 'text-bw-ink-2',
   },
   amber: {
-    iconBox: 'bg-bw-amber-tint text-bw-amber-ink',
+    iconBox: 'bg-bw-porcelain text-bw-ink',
     badge: 'text-bw-amber-ink',
   },
 };
@@ -110,7 +110,7 @@ const BENCHMARKS: ReadonlyArray<Feature> = [
 const SchematicCspDiagram: React.FC = () => (
   <div
     aria-hidden="true"
-    className="rounded-[10px] border border-bw-line-soft bg-bw-porcelain p-3"
+    className="rounded-[6px] border border-bw-line bg-bw-porcelain p-3"
   >
     <div className="mb-2 flex items-center justify-between font-mono text-[9.5px] uppercase text-bw-ink-2">
       <span>CSP Partition Tree</span>
@@ -159,42 +159,45 @@ const SchematicCspDiagram: React.FC = () => (
       <text x="110" y="104" textAnchor="middle" fill="var(--bw-ink-2)" fontSize="8" fontFamily="ui-monospace, monospace">
         CORE
       </text>
-      <rect x="136" y="86" width="66" height="30" fill="var(--bw-green-tint)" stroke="var(--bw-green-ink)" strokeWidth="0.9" />
-      <text x="169" y="104" textAnchor="middle" fill="var(--bw-green-ink)" fontSize="8" fontFamily="ui-monospace, monospace" fontWeight="600">
+      <rect x="136" y="86" width="66" height="30" fill="var(--bw-porcelain-1)" stroke="var(--bw-ink)" strokeWidth="1" />
+      <text x="169" y="104" textAnchor="middle" fill="var(--bw-ink)" fontSize="8" fontFamily="ui-monospace, monospace" fontWeight="600">
         ENTRY
       </text>
     </svg>
   </div>
 );
 
-const BenchmarkCard: React.FC<{ feature: Feature; compact?: boolean }> = ({ feature, compact = false }) => {
+const BenchmarkCard: React.FC<{ feature: Feature; compact?: boolean; hairlineCell?: boolean }> = ({
+  feature,
+  compact = false,
+  hairlineCell = false,
+}) => {
   const tone = TONE_CLASSES[feature.tone];
   return (
     <motion.article
       variants={fadeRise}
-      className={`bw-surface ${
-        compact ? 'p-4 sm:p-5' : 'p-5 sm:p-6'
-      } flex flex-col justify-between rounded-[14px] min-w-0 w-full`}
+      className={`${
+        hairlineCell
+          ? 'bg-bw-surface'
+          : 'rounded-[12px] border border-bw-line bg-bw-surface shadow-sm'
+      } ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-6'} flex flex-col justify-between min-w-0 w-full`}
     >
       <div className="min-w-0">
         <div className="flex items-start justify-between gap-2.5">
           <span
             aria-hidden
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-bw-line-soft ${tone.iconBox}`}
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-bw-line ${tone.iconBox}`}
           >
-            <Icon name={feature.iconName} size={17} strokeWidth={1.9} />
+            <Icon name={feature.iconName} size={15} strokeWidth={1.8} />
           </span>
           <div className="text-right min-w-0">
-            <span
-              className={`block font-mono text-[10px] font-semibold uppercase ${tone.badge}`}
-              style={{ letterSpacing: '0.1em' }}
-            >
+            <span className={`block font-mono text-[10px] font-semibold uppercase tracking-[0.08em] ${tone.badge}`}>
               {feature.meta}
             </span>
-            <span className="block text-[10.5px] text-bw-ink-2 truncate">{feature.category}</span>
+            <span className="block text-[11px] text-bw-ink-3 truncate">{feature.category}</span>
           </div>
         </div>
-        <h3 className="mt-4 text-[16px] font-bold tracking-[-0.015em] text-bw-ink">{feature.title}</h3>
+        <h3 className="mt-4 text-[15.5px] font-semibold tracking-[-0.015em] text-bw-ink">{feature.title}</h3>
         <p className="mt-2 text-[13.5px] leading-[1.6] text-bw-ink-2">{feature.copy}</p>
       </div>
 
@@ -203,8 +206,8 @@ const BenchmarkCard: React.FC<{ feature: Feature; compact?: boolean }> = ({ feat
         <span className="font-mono text-bw-ink font-medium tracking-tight truncate min-w-0">
           {feature.telemetry}
         </span>
-        <span className={`inline-flex items-center gap-1 font-semibold ${tone.badge} text-[10.5px]`}>
-          <Icon name="check" size={11} strokeWidth={2.4} />
+        <span className="inline-flex items-center gap-1 font-medium text-bw-ink-2 text-[11px]">
+          <Icon name="check" size={11} strokeWidth={2.2} className="text-bw-accent" />
           <span className="truncate">{feature.specDetail}</span>
         </span>
       </div>
@@ -229,25 +232,22 @@ export const FeatureStrip: React.FC = () => {
           <div className="mt-6 md:mt-8 grid grid-cols-1 gap-4 lg:grid-cols-12 min-w-0">
             <motion.article
               variants={fadeRise}
-              className="bw-surface lg:col-span-7 p-5 sm:p-6 rounded-[14px] grid grid-cols-1 sm:grid-cols-[1.15fr_0.85fr] gap-5 items-center min-w-0"
+              className="lg:col-span-7 p-5 sm:p-6 rounded-[12px] border border-bw-line bg-bw-surface shadow-sm grid grid-cols-1 sm:grid-cols-[1.15fr_0.85fr] gap-5 items-center min-w-0"
             >
               <div className="flex flex-col justify-between h-full min-w-0">
                 <div>
                   <div className="flex items-center justify-between gap-2.5">
                     <span
                       aria-hidden
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-bw-line-soft ${blueprintTone.iconBox}`}
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-bw-line ${blueprintTone.iconBox}`}
                     >
-                      <Icon name={FEATURED_BLUEPRINT.iconName} size={18} strokeWidth={1.9} />
+                      <Icon name={FEATURED_BLUEPRINT.iconName} size={16} strokeWidth={1.8} />
                     </span>
-                    <span
-                      className={`font-mono text-[10.5px] font-semibold uppercase ${blueprintTone.badge}`}
-                      style={{ letterSpacing: '0.1em' }}
-                    >
+                    <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-bw-accent-deep">
                       {FEATURED_BLUEPRINT.meta} · {FEATURED_BLUEPRINT.category}
                     </span>
                   </div>
-                  <h3 className="mt-4 text-[18px] font-bold tracking-[-0.02em] text-bw-ink">
+                  <h3 className="mt-4 text-[17.5px] font-semibold tracking-[-0.015em] text-bw-ink">
                     {FEATURED_BLUEPRINT.title}
                   </h3>
                   <p className="mt-2 text-[14px] leading-[1.6] text-bw-ink-2">{FEATURED_BLUEPRINT.copy}</p>
@@ -255,8 +255,8 @@ export const FeatureStrip: React.FC = () => {
 
                 <div className="mt-5 pt-3 border-t border-bw-line-soft flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <span className="font-mono text-bw-ink font-medium">{FEATURED_BLUEPRINT.telemetry}</span>
-                  <span className={`inline-flex items-center gap-1 font-semibold ${blueprintTone.badge}`}>
-                    <Icon name="check" size={11} strokeWidth={2.4} />
+                  <span className="inline-flex items-center gap-1 font-medium text-bw-ink-2">
+                    <Icon name="check" size={11} strokeWidth={2.2} className="text-bw-accent" />
                     <span>{FEATURED_BLUEPRINT.specDetail}</span>
                   </span>
                 </div>
@@ -270,10 +270,10 @@ export const FeatureStrip: React.FC = () => {
             </div>
           </div>
 
-          {/* Tier 2: Four Categorized Benchmark Cards (2 cols tablet, 4 cols >=1200px) */}
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 min-[1200px]:grid-cols-4 min-w-0">
+          {/* Tier 2: Four Categorized Benchmark Cells in a hairline-ruled engineering ledger */}
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 min-[1200px]:grid-cols-4 gap-px bg-bw-line border border-bw-line rounded-[12px] shadow-sm overflow-hidden min-w-0">
             {BENCHMARKS.map((f) => (
-              <BenchmarkCard key={f.title} feature={f} compact />
+              <BenchmarkCard key={f.title} feature={f} compact hairlineCell />
             ))}
           </div>
         </motion.div>

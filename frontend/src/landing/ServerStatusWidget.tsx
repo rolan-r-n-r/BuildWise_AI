@@ -69,11 +69,11 @@ export const ServerStatusWidget: React.FC<ServerStatusWidgetProps> = ({
       <div
         className={`group relative ${
           isWaking
-            ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 rounded-[18px] px-3.5 py-2.5 md:inline-flex md:flex-nowrap md:gap-2.5 md:rounded-full md:py-1 md:pl-3.5 md:pr-1.5'
+            ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 rounded-[9px] px-3 py-2 md:inline-flex md:flex-nowrap md:gap-2.5 md:py-1 md:pl-3 md:pr-1.5'
             : isActionBar
-              ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 rounded-[18px] px-3.5 py-2.5 xs:inline-flex xs:flex-nowrap xs:gap-2 xs:rounded-full xs:py-0.5 xs:pl-3.5 xs:pr-1'
-              : 'inline-grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2 rounded-full pl-3.5 pr-1 py-0.5'
-        } border border-bw-line bg-bw-surface text-[12px] font-medium text-bw-ink-2 transition-colors duration-200 hover:border-bw-ink-3 max-w-full min-h-[44px]`}
+              ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 rounded-[9px] px-3 py-2 xs:inline-flex xs:flex-nowrap xs:gap-2 xs:py-0.5 xs:pl-3 xs:pr-1'
+              : 'inline-grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2 rounded-[9px] pl-3 pr-1 py-0.5'
+        } border border-bw-line bg-bw-surface text-[12px] font-medium text-bw-ink-2 transition-colors duration-150 hover:border-bw-ink-3 max-w-full min-h-[44px]`}
         style={{ boxShadow: 'var(--bw-shadow-1)' }}
       >
         {/* Status Indicator Icon / Dot + Message */}
@@ -130,7 +130,7 @@ export const ServerStatusWidget: React.FC<ServerStatusWidgetProps> = ({
               title="Connection error"
               aria-hidden="true"
             >
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--semantic-red)]" />
             </span>
           )}
 
@@ -195,7 +195,7 @@ export const ServerStatusWidget: React.FC<ServerStatusWidgetProps> = ({
             )}
 
             {status === 'ERROR' && (
-              <span className="text-rose-600 dark:text-rose-400 font-medium truncate">
+              <span className="text-[var(--semantic-red-ink)] font-medium truncate">
                 Server wake-up delayed
               </span>
             )}
@@ -212,7 +212,7 @@ export const ServerStatusWidget: React.FC<ServerStatusWidgetProps> = ({
             <button
               type="button"
               onClick={() => void checkHealth()}
-              className="inline-flex h-11 w-11 items-center justify-center text-bw-ink-3 hover:text-bw-ink rounded-full transition-colors duration-150 hover:bg-bw-line-soft active:scale-90 cursor-pointer"
+              className="inline-flex h-11 w-11 items-center justify-center text-bw-ink-3 hover:text-bw-ink rounded-[6px] transition-colors duration-150 hover:bg-bw-line-soft active:scale-90 cursor-pointer"
               title="Refresh server status"
               aria-label="Refresh server status"
             >
@@ -226,7 +226,7 @@ export const ServerStatusWidget: React.FC<ServerStatusWidgetProps> = ({
             onClick={() => setShowDetails((prev) => !prev)}
             aria-expanded={showDetails}
             aria-label="Toggle server architecture details"
-            className="inline-flex h-11 w-11 items-center justify-center text-bw-ink-3 hover:text-bw-ink rounded-full transition-colors duration-150 hover:bg-bw-line-soft active:scale-90 cursor-pointer"
+            className="inline-flex h-11 w-11 items-center justify-center text-bw-ink-3 hover:text-bw-ink rounded-[6px] transition-colors duration-150 hover:bg-bw-line-soft active:scale-90 cursor-pointer"
             title="Why does the server sleep?"
           >
             <Icon name="info" size={14} />
@@ -238,11 +238,11 @@ export const ServerStatusWidget: React.FC<ServerStatusWidgetProps> = ({
           <button
             type="button"
             onClick={() => void wakeUp()}
-            className="group/btn col-span-full w-full xs:w-auto xs:order-2 inline-flex min-h-11 items-center justify-center rounded-[12px] xs:rounded-full cursor-pointer"
+            className="group/btn col-span-full w-full xs:w-auto xs:order-2 inline-flex min-h-11 items-center justify-center rounded-[6px] cursor-pointer"
             aria-label="Wake Up Server — start BuildWise backend"
           >
             <span
-              className="w-full xs:w-auto inline-flex h-10 xs:h-8 items-center justify-center gap-1.5 rounded-[11px] xs:rounded-full bg-bw-cta px-3.5 text-[11.5px] font-semibold text-bw-cta-ink transition-[background-color,transform] duration-150 group-hover/btn:bg-bw-cta-hover group-active/btn:scale-95 whitespace-nowrap"
+              className="w-full xs:w-auto inline-flex h-10 xs:h-8 items-center justify-center gap-1.5 rounded-[5px] bg-bw-cta px-3.5 text-[11.5px] font-semibold text-bw-cta-ink transition-[background-color,transform] duration-150 group-hover/btn:bg-bw-cta-hover group-active/btn:scale-95 whitespace-nowrap"
               style={{ boxShadow: 'var(--bw-shadow-1)' }}
             >
               <Icon name="zap" size={12} className="text-bw-amber shrink-0" />
@@ -255,10 +255,10 @@ export const ServerStatusWidget: React.FC<ServerStatusWidgetProps> = ({
           <button
             type="button"
             onClick={() => void wakeUp()}
-            className="group/btn col-span-full w-full xs:w-auto xs:order-2 inline-flex min-h-11 items-center justify-center rounded-[12px] xs:rounded-full cursor-pointer"
+            className="group/btn col-span-full w-full xs:w-auto xs:order-2 inline-flex min-h-11 items-center justify-center rounded-[6px] cursor-pointer"
             aria-label="Retry server wake-up"
           >
-            <span className="w-full xs:w-auto inline-flex h-10 xs:h-8 items-center justify-center gap-1.5 rounded-[11px] xs:rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 px-3.5 text-[11.5px] font-semibold text-rose-700 dark:text-rose-300 transition-colors duration-150 group-hover/btn:bg-rose-100 dark:group-hover/btn:bg-rose-900/60 group-active/btn:scale-95 whitespace-nowrap">
+            <span className="w-full xs:w-auto inline-flex h-10 xs:h-8 items-center justify-center gap-1.5 rounded-[5px] bg-[var(--semantic-red)]/10 border border-[var(--semantic-red)]/30 px-3.5 text-[11.5px] font-semibold text-[var(--semantic-red-ink)] transition-colors duration-150 group-hover/btn:bg-[var(--semantic-red)]/15 group-active/btn:scale-95 whitespace-nowrap">
               <Icon name="refresh" size={11} />
               <span>Retry</span>
             </span>
@@ -293,7 +293,7 @@ export const ServerStatusWidget: React.FC<ServerStatusWidgetProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.15 }}
-            className="rounded-xl border border-bw-line bg-bw-surface p-3.5 text-[12px] leading-relaxed text-bw-ink-2 max-w-md"
+            className="rounded-[12px] border border-bw-line bg-bw-surface p-3.5 text-[12px] leading-relaxed text-bw-ink-2 max-w-md"
             style={{ boxShadow: 'var(--bw-shadow-2)' }}
           >
             <div className="flex items-start justify-between gap-2">
