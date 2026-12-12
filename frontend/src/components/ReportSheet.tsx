@@ -1478,8 +1478,11 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                         groundCoverageRatio={analysisRequest?.ground_coverage_ratio ?? analysisData.land_value?.ground_coverage_ratio_applied}
                         clientNotes={analysisRequest?.client_requirements}
                         aiProvider={analysisRequest?.ai_provider ?? analysisData.ai_metadata?.provider_requested}
+                        aiModel={analysisRequest?.ai_model}
                         solarAxisDegrees={analysisData.orientation?.optimal_axis_degrees}
                         prevailingWindDirectionDegrees={analysisData.orientation?.prevailing_wind_direction_degrees}
+                        siteCoordinates={analysisData.coordinates}
+                        siteAddress={analysisData.formatted_address}
                       />
                     </div>
                   </section>

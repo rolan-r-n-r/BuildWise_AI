@@ -2,7 +2,8 @@
  * aiProviderApi.ts — Frontend client service for AI Provider BYOK management.
  * Communicates with backend endpoints (/api/ai/*) with authenticated session credentials.
  */
-import { API_BASE_URL } from './api';
+import { env } from '../config/env';
+const API_BASE_URL = env.VITE_API_URL;
 
 export interface ProviderCatalogItem {
   id: string;

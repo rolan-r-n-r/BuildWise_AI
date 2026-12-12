@@ -66,6 +66,7 @@ export const Drawer: React.FC<DrawerProps> = ({
     if (!panel) return;
 
     const previous = document.activeElement as HTMLElement | null;
+    const returnFocusEl = returnFocusRef?.current;
     const focusTimer = window.setTimeout(() => {
       const first = panel.querySelector<HTMLElement>(FOCUSABLE);
       (first ?? panel).focus();
@@ -95,7 +96,7 @@ export const Drawer: React.FC<DrawerProps> = ({
     return () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', onKey, true);
-      const target = returnFocusRef?.current ?? previous;
+      const target = returnFocusEl ?? previous;
       if (target && typeof target.focus === 'function') target.focus();
     };
   }, [open, onClose, returnFocusRef]);

@@ -18,6 +18,8 @@ interface SavedProjectsDrawerProps {
   onDeleteProject?: (projectId: string) => void;
 }
 
+const PAGE_SIZE = 25;
+
 export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
   isOpen,
   onClose,
@@ -26,24 +28,47 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
 }) => {
   const pushToast = useToast();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const [loadingProjectId, setLoadingProjectId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
-  // Fetch all projects when drawer opens
+  // Fetch initial page of projects when drawer opens
   const loadProjects = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetchProjects();
+      const res = await fetchProjects({ limit: PAGE_SIZE, offset: 0 });
       setProjects(res.items);
+      setTotalCount(typeof res.total === 'number' ? res.total : res.items.length);
     } catch {
       pushToast({ message: 'Failed to load saved projects', tone: 'critical' });
     } finally {
       setIsLoading(false);
     }
   }, [pushToast]);
+
+  const handleLoadMore = async () => {
+    if (isLoadingMore || projects.length >= totalCount) return;
+    setIsLoadingMore(true);
+    try {
+      const res = await fetchProjects({ limit: PAGE_SIZE, offset: projects.length });
+      setProjects((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const next = res.items.filter((p) => !seen.has(p.id));
+        return [...prev, ...next];
+      });
+      if (typeof res.total === 'number') {
+        setTotalCount(res.total);
+      }
+    } catch {
+      pushToast({ message: 'Failed to load more saved projects', tone: 'critical' });
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -141,6 +166,7 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
     try {
       await deleteProject(projectId);
       setProjects((prev) => prev.filter((p) => p.id !== projectId));
+      setTotalCount((prev) => Math.max(0, prev - 1));
       setDeleteConfirmId(null);
       onDeleteProject?.(projectId);
       pushToast({ message: 'Project deleted', tone: 'neutral' });
@@ -174,10 +200,10 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-semibold text-[var(--text-1)] tracking-tight">Saved Projects</h2>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--fill)] text-[var(--text-2)] tabular-nums">
-                  {projects.length}
+                  {totalCount || projects.length}
                 </span>
               </div>
-              <p className="text-[11px] text-[var(--text-3)]">SQLite Feasibility Studies Archive</p>
+              <p className="text-[11px] text-[var(--text-3)]">Saved Feasibility Studies Archive</p>
             </div>
           </div>
           <button
@@ -441,6 +467,27 @@ export const SavedProjectsDrawer: React.FC<SavedProjectsDrawerProps> = ({
                 </div>
               );
             })
+          )}
+          {projects.length < totalCount && (
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={isLoadingMore}
+                className="w-full py-2.5 px-4 rounded-xl border border-[var(--hairline)] bg-[var(--fill)] hover:bg-[var(--fill-hover)] text-[12px] font-semibold text-[var(--text-1)] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {isLoadingMore ? (
+                  <>
+                    <Icon name="loader" size={13} className="animate-spin" />
+                    <span>Loading more...</span>
+                  </>
+                ) : (
+                  <span>
+                    Load more projects ({projects.length} of {totalCount})
+                  </span>
+                )}
+              </button>
+            </div>
           )}
         </div>
       </div>

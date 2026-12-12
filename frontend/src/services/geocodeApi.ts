@@ -8,7 +8,8 @@
  * Attribution: Nominatim / OpenStreetMap contributors; Photon / Komoot
  */
 
-import { API_BASE_URL } from './api';
+import { env } from '../config/env';
+const API_BASE_URL = env.VITE_API_URL;
 
 export interface GeocodeResult {
   display_name: string;

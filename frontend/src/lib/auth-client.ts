@@ -4,10 +4,10 @@
  */
 import { createAuthClient } from 'better-auth/react';
 import { emailOTPClient } from 'better-auth/client/plugins';
-import { API_BASE_URL } from '../services/api';
+import { env } from '../config/env';
 
 export const authClient = createAuthClient({
-  baseURL: API_BASE_URL,
+  baseURL: env.VITE_API_URL,
   plugins: [emailOTPClient()],
 });
 

@@ -82,6 +82,14 @@ export function engineBadge(
   }
 
   if (activeAiProvider === 'ollama') {
+    if (serverStatus?.ollama) {
+      return {
+        state: 'live',
+        label: 'Live · Ollama',
+        dotClass: 'bg-[var(--semantic-green)]',
+        title: 'AI engine: Live — your Ollama server endpoint is configured.',
+      };
+    }
     return {
       state: 'unverified',
       label: 'Unverified · Ollama',

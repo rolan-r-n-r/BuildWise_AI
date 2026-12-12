@@ -4,8 +4,7 @@ import type {
   AnalysisRequest,
   ReportRequestPayload,
 } from './services/types';
-import { submitSiteVision } from './services/api';
-import { generateFeasibilityReport, fetchBackendStatus } from './services/aiService';
+import { fetchBackendStatus } from './services/backendStatus';
 import { AppHeader } from './components/AppHeader';
 import { CoordinatesInput } from './components/CoordinatesInput';
 import { AnalysisForm } from './components/AnalysisForm';
@@ -20,7 +19,6 @@ import { useMapLoadIntent } from './services/mapLoadIntent';
 import { isAssistedNoticeSessionDismissed, dismissAssistedNoticeForSession } from './services/sessionPrefs';
 import type { CaptureStep } from './components/map/CaptureSheet';
 import { BoundaryChip } from './components/map/BoundaryChip';
-import { SitePreviewHUD } from './components/map/SitePreviewHUD';
 import { useSitePreview } from './hooks/useSitePreview';
 import { usePlotCameraFocus } from './hooks/usePlotCameraFocus';
 import type { SharedBoundaryState } from './services/siteBoundary';
@@ -110,6 +108,9 @@ const AccountModal = React.lazy(() =>
 );
 const AIProviderSettingsModal = React.lazy(() =>
   import('./components/AIProviderSettingsModal').then((m) => ({ default: m.AIProviderSettingsModal })),
+);
+const SitePreviewHUD = React.lazy(() =>
+  import('./components/map/SitePreviewHUD').then((m) => ({ default: m.SitePreviewHUD })),
 );
 
 const PIPELINE_STAGES = [
@@ -658,18 +659,32 @@ const AppShell: React.FC = () => {
             configured_models: res.configured_models,
             user_preferred_model: res.user_preferred_model,
           });
-          if (res.user_preferred_provider && res.user_preferred_provider !== 'deterministic') {
+          if (res.user_preferred_provider === 'deterministic') {
+            dispatchSession({
+              type: 'request',
+              patch: {
+                ai_provider: 'deterministic',
+                ai_model: undefined,
+              },
+            });
+          } else if (res.user_preferred_provider) {
             dispatchSession({
               type: 'request',
               patch: {
                 ai_provider: res.user_preferred_provider,
-                ...(res.user_preferred_model ? { ai_model: res.user_preferred_model } : {}),
+                ai_model: res.user_preferred_model ?? undefined,
               },
             });
           } else if (res.groq) {
-            dispatchSession({ type: 'request', patch: { ai_provider: 'groq' } });
+            dispatchSession({ type: 'request', patch: { ai_provider: 'groq', ai_model: res.configured_models?.groq } });
           } else if (res.gemini) {
-            dispatchSession({ type: 'request', patch: { ai_provider: 'gemini' } });
+            dispatchSession({ type: 'request', patch: { ai_provider: 'gemini', ai_model: res.configured_models?.gemini } });
+          } else if (res.openai) {
+            dispatchSession({ type: 'request', patch: { ai_provider: 'openai', ai_model: res.configured_models?.openai } });
+          } else if (res.anthropic) {
+            dispatchSession({ type: 'request', patch: { ai_provider: 'anthropic', ai_model: res.configured_models?.anthropic } });
+          } else if (res.ollama) {
+            dispatchSession({ type: 'request', patch: { ai_provider: 'ollama', ai_model: res.configured_models?.ollama } });
           }
         })
         .catch(() => {
@@ -855,6 +870,7 @@ const AppShell: React.FC = () => {
     if (!siteLocation) return;
     setIsSiteVisionLoading(true);
     try {
+      const { submitSiteVision } = await import('./services/api');
       const resp = await submitSiteVision({
         latitude: siteLocation.latitude,
         longitude: siteLocation.longitude,
@@ -934,6 +950,7 @@ const AppShell: React.FC = () => {
         // keeps the legacy request shape byte-comparable).
         boundary: boundary ? boundaryToSummaryPayload(boundary) : null,
       };
+      const { generateFeasibilityReport } = await import('./services/aiService');
       const { data: response, fallbackTriggered } = await generateFeasibilityReport(
         analyzeRequest,
         controller.signal
@@ -1300,14 +1317,16 @@ const AppShell: React.FC = () => {
 
         {/* Deterministic site preview overlay + measurement HUD (also yields
             to the capture sheet so one owner holds the bottom band at a time) */}
-        {!captureOpen && (
-          <SitePreviewHUD
-            preview={sitePreview}
-            loading={previewLoading}
-            error={previewError}
-            onDismiss={handleDismissPreview}
-            onEditBoundary={boundary ? () => openCapture('trace') : undefined}
-          />
+        {!captureOpen && Boolean(sitePreview || previewLoading || previewError) && (
+          <React.Suspense fallback={null}>
+            <SitePreviewHUD
+              preview={sitePreview}
+              loading={previewLoading}
+              error={previewError}
+              onDismiss={handleDismissPreview}
+              onEditBoundary={boundary ? () => openCapture('trace') : undefined}
+            />
+          </React.Suspense>
         )}
       </section>
 
@@ -1727,7 +1746,7 @@ const AppShell: React.FC = () => {
                     type: 'request',
                     patch: {
                       ai_provider: preferred,
-                      ...(model ? { ai_model: model } : {}),
+                      ai_model: preferred === 'deterministic' ? undefined : model,
                     },
                   });
                 }

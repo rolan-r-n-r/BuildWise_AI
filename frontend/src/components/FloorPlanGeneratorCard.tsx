@@ -86,6 +86,7 @@ interface FloorPlanGeneratorCardProps {
   groundCoverageRatio?: number;
   clientNotes?: string;
   aiProvider?: string;
+  aiModel?: string;
   solarAxisDegrees?: number;
   prevailingWindDirectionDegrees?: number;
   topVastuEntrances?: string[];
@@ -93,6 +94,8 @@ interface FloorPlanGeneratorCardProps {
   sharedBoundary?: SharedBoundaryState | null;
   /** Applies an applied remediation's validated parameters to the shared request. */
   onRequestPatch?: (patch: Partial<AnalysisParams>) => void;
+  siteCoordinates?: { latitude: number; longitude: number } | null;
+  siteAddress?: string | null;
 }
 
 export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
@@ -108,11 +111,14 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
   groundCoverageRatio,
   clientNotes,
   aiProvider,
+  aiModel,
   solarAxisDegrees,
   prevailingWindDirectionDegrees,
   topVastuEntrances,
   sharedBoundary,
   onRequestPatch,
+  siteCoordinates,
+  siteAddress,
 }) => {
   // Inherit parameters directly from shared request (single source of truth)
   // Delete card's local copies of storeys/typology/coverage so disagreement is impossible.
@@ -123,6 +129,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
   const activeGrade = analysisRequest?.quality_grade ?? qualityGrade ?? 'standard';
   const activeAreaSqft = analysisRequest?.built_up_area_sqft ?? builtUpAreaSqft;
   const activeProvider = analysisRequest?.ai_provider ?? aiProvider;
+  const activeModel = analysisRequest?.ai_model ?? aiModel;
   const activeConstraints = analysisRequest?.extracted_constraints;
 
   const [userWidth, setUserWidth] = useState<number | null>(null);
@@ -583,6 +590,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
       ground_coverage_ratio: activeCoverage,
       client_notes: activeNotes,
       ai_provider: activeProvider,
+      ai_model: activeModel,
       solar_axis_degrees: solarAxisDegrees,
       prevailing_wind_direction_degrees: prevailingWindDirectionDegrees,
       top_vastu_entrances: topVastuEntrances,
@@ -773,34 +781,44 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
   // snapshot, which is the same inputs in a looser shape. Normalise it here so
   // the panel always receives validated request fields, never a raw snapshot.
   const remediationRequest = React.useMemo<Partial<FloorPlanRequest> | null>(() => {
-    if (lastRequest) return lastRequest;
-    const snapshot = floorPlan?.params_snapshot;
-    if (!snapshot) return null;
+    const base: Partial<FloorPlanRequest> | null = lastRequest
+      ? lastRequest
+      : (() => {
+          const snapshot = floorPlan?.params_snapshot;
+          if (!snapshot) return null;
+          return {
+            plot_width_m: snapshot.plot_width_m,
+            plot_depth_m: snapshot.plot_depth_m,
+            required_rooms: snapshot.required_rooms,
+            floors: snapshot.floors,
+            ground_coverage_ratio: snapshot.ground_coverage_ratio,
+            building_typology: snapshot.building_typology as FloorPlanRequest['building_typology'],
+            vastu_strictness: snapshot.vastu_strictness as FloorPlanRequest['vastu_strictness'],
+            built_up_area_sqft: snapshot.built_up_area_sqft,
+            client_notes: snapshot.client_notes,
+            ai_provider: snapshot.ai_provider,
+            ai_model: snapshot.ai_model,
+            plot_polygon: snapshot.plot_polygon,
+            solar_axis_degrees: snapshot.solar_axis_degrees,
+            prevailing_wind_direction_degrees: snapshot.prevailing_wind_direction_degrees,
+            terrace_bands: snapshot.terrace_bands,
+            floor_plate_masks: snapshot.floor_plate_masks,
+            design_intent: snapshot.design_intent,
+            include_service_layer: snapshot.include_service_layer,
+            include_structural_sheet: snapshot.include_structural_sheet,
+            include_scheme_alternatives: true,
+            selected_scheme_id: snapshot.selected_scheme_id,
+            partition_variant: snapshot.partition_variant,
+            units_per_floor: snapshot.units_per_floor,
+          };
+        })();
+    if (!base) return null;
     return {
-      plot_width_m: snapshot.plot_width_m,
-      plot_depth_m: snapshot.plot_depth_m,
-      required_rooms: snapshot.required_rooms,
-      floors: snapshot.floors,
-      ground_coverage_ratio: snapshot.ground_coverage_ratio,
-      building_typology: snapshot.building_typology as FloorPlanRequest['building_typology'],
-      vastu_strictness: snapshot.vastu_strictness as FloorPlanRequest['vastu_strictness'],
-      built_up_area_sqft: snapshot.built_up_area_sqft,
-      client_notes: snapshot.client_notes,
-      ai_provider: snapshot.ai_provider,
-      plot_polygon: snapshot.plot_polygon,
-      solar_axis_degrees: snapshot.solar_axis_degrees,
-      prevailing_wind_direction_degrees: snapshot.prevailing_wind_direction_degrees,
-      terrace_bands: snapshot.terrace_bands,
-      floor_plate_masks: snapshot.floor_plate_masks,
-      design_intent: snapshot.design_intent,
-      include_service_layer: snapshot.include_service_layer,
-      include_structural_sheet: snapshot.include_structural_sheet,
-      include_scheme_alternatives: true,
-      selected_scheme_id: snapshot.selected_scheme_id,
-      partition_variant: snapshot.partition_variant,
-      units_per_floor: snapshot.units_per_floor,
+      ...base,
+      ai_provider: activeProvider ?? base.ai_provider,
+      ai_model: activeModel ?? base.ai_model,
     };
-  }, [lastRequest, floorPlan?.params_snapshot]);
+  }, [lastRequest, floorPlan?.params_snapshot, activeProvider, activeModel]);
 
   /**
    * Apply a remediation through the existing validated inputs and re-solve.
@@ -1802,6 +1820,8 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
               buildingTypology={activeTypology}
               builtUpAreaSqft={activeAreaSqft}
               floors={activeFloors}
+              aiProvider={remediationRequest?.ai_provider ?? activeProvider}
+              aiModel={remediationRequest?.ai_model ?? activeModel}
               rawWarningsView={
                 <WarningReportView
                   warnings={floorPlan.warnings ?? []}
@@ -2111,6 +2131,10 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
                 isStale={isPlanStale}
                 requestedTypology={activeTypology}
                 planVerdict={planVerdict}
+                floorPlan={floorPlan}
+                exportRequest={remediationRequest ?? lastRequest}
+                siteCoordinates={siteCoordinates}
+                siteAddress={siteAddress}
               />
             </React.Suspense>
           ) : (

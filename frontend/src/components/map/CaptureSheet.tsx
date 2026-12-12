@@ -134,9 +134,21 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
   const [cursorPx, setCursorPx] = useState<{ x: number; y: number } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importText, setImportText] = useState('');
-  const [rectW, setRectW] = useState(12);
-  const [rectD, setRectD] = useState(18);
-  const [rectRot, setRectRot] = useState(0);
+  const [rectWInput, setRectWInput] = useState('12');
+  const [rectDInput, setRectDInput] = useState('18');
+  const [rectRotInput, setRectRotInput] = useState('0');
+  const clampDim = (val: string, min: number, max: number, fallback: number): number => {
+    const n = Number(val);
+    if (!val.trim() || !Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  };
+  const rectW = clampDim(rectWInput, 6, 60, 12);
+  const rectD = clampDim(rectDInput, 6, 60, 18);
+  const rectRot = clampDim(rectRotInput, 0, 359, 0);
+  const isRectDimOutOfRange =
+    (rectWInput.trim() !== '' && (Number(rectWInput) < 6 || Number(rectWInput) > 60)) ||
+    (rectDInput.trim() !== '' && (Number(rectDInput) < 6 || Number(rectDInput) > 60)) ||
+    (rectRotInput.trim() !== '' && (Number(rectRotInput) < 0 || Number(rectRotInput) > 359));
   /** Presets dropdown (replaces the single-letter wizard chips). */
   const [presetOpen, setPresetOpen] = useState<boolean>(false);
   // Escape must close the menu before it reaches the wizard's cancel handler.
@@ -1698,19 +1710,63 @@ export const CaptureSheet: React.FC<CaptureSheetProps> = ({
                   Preset dimensions
                 </div>
                 <div className="flex items-end gap-2 flex-wrap">
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] text-[var(--text-3)]">Frontage width (m)</span>
-                    <input type="number" min={6} max={60} step={0.5} value={rectW} onChange={(e) => setRectW(Number(e.target.value) || 12)} className="w-16 h-7 rounded-[6px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]" />
-                  </label>
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] text-[var(--text-3)]">Plot depth (m)</span>
-                    <input type="number" min={6} max={60} step={0.5} value={rectD} onChange={(e) => setRectD(Number(e.target.value) || 18)} className="w-16 h-7 rounded-[6px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]" />
-                  </label>
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] text-[var(--text-3)]">Rotation (°)</span>
-                    <input type="number" min={0} max={359} step={1} value={rectRot} onChange={(e) => setRectRot(Number(e.target.value) || 0)} className="w-16 h-7 rounded-[6px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]" />
-                  </label>
+                  <div className="flex flex-col gap-0.5">
+                    <label htmlFor="preset-frontage-width" className="text-[10px] text-[var(--text-3)]">
+                      Frontage width (m)
+                    </label>
+                    <input
+                      id="preset-frontage-width"
+                      type="number"
+                      min={6}
+                      max={60}
+                      step={0.5}
+                      aria-label="Frontage width in meters"
+                      value={rectWInput}
+                      onChange={(e) => setRectWInput(e.target.value)}
+                      onBlur={() => setRectWInput(String(clampDim(rectWInput, 6, 60, 12)))}
+                      className="w-16 h-7 rounded-[6px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <label htmlFor="preset-plot-depth" className="text-[10px] text-[var(--text-3)]">
+                      Plot depth (m)
+                    </label>
+                    <input
+                      id="preset-plot-depth"
+                      type="number"
+                      min={6}
+                      max={60}
+                      step={0.5}
+                      aria-label="Plot depth in meters"
+                      value={rectDInput}
+                      onChange={(e) => setRectDInput(e.target.value)}
+                      onBlur={() => setRectDInput(String(clampDim(rectDInput, 6, 60, 18)))}
+                      className="w-16 h-7 rounded-[6px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <label htmlFor="preset-plot-rotation" className="text-[10px] text-[var(--text-3)]">
+                      Rotation (°)
+                    </label>
+                    <input
+                      id="preset-plot-rotation"
+                      type="number"
+                      min={0}
+                      max={359}
+                      step={1}
+                      aria-label="Plot rotation in degrees"
+                      value={rectRotInput}
+                      onChange={(e) => setRectRotInput(e.target.value)}
+                      onBlur={() => setRectRotInput(String(clampDim(rectRotInput, 0, 359, 0)))}
+                      className="w-16 h-7 rounded-[6px] bg-[var(--fill)] px-1.5 text-[11px] ui-font-tabular text-[var(--text-1)]"
+                    />
+                  </div>
                 </div>
+                {isRectDimOutOfRange && (
+                  <p role="status" className="text-[10.5px] text-[var(--semantic-amber-ink)]">
+                    Dimensions will clamp to valid preset range (6–60 m, rotation 0–359°) when applied.
+                  </p>
+                )}
               </div>
 
               {/* Import */}

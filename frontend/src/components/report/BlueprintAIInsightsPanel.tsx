@@ -14,6 +14,8 @@ interface BlueprintAIInsightsPanelProps {
   buildingTypology?: string | null;
   builtUpAreaSqft?: number | null;
   floors?: number | null;
+  aiProvider?: string | null;
+  aiModel?: string | null;
   rawWarningsView?: React.ReactNode;
 }
 
@@ -24,6 +26,8 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
   buildingTypology,
   builtUpAreaSqft,
   floors,
+  aiProvider,
+  aiModel,
   rawWarningsView,
 }) => {
   const [analysis, setAnalysis] = useState<BlueprintAIAnalysisResponse | null>(null);
@@ -40,6 +44,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
 
   useEffect(() => {
     let isCancelled = false;
+    const controller = new AbortController();
 
     async function loadAnalysis() {
       if (cleanWarnings.length === 0) {
@@ -51,20 +56,28 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
       setError(null);
 
       try {
-        const res = await fetchBlueprintAIAnalysis({
-          warnings: cleanWarnings,
-          plan_verdict: planVerdict,
-          building_typology: buildingTypology || 'residential_single',
-          built_up_area_sqft: builtUpAreaSqft || undefined,
-          floors: floors || 1,
-        });
+        const res = await fetchBlueprintAIAnalysis(
+          {
+            warnings: cleanWarnings,
+            plan_verdict: planVerdict,
+            building_typology: buildingTypology || 'residential_single',
+            built_up_area_sqft: builtUpAreaSqft || undefined,
+            floors: floors || 1,
+            ai_provider: aiProvider || undefined,
+            ai_model: aiModel || undefined,
+          },
+          controller.signal,
+        );
 
         if (!isCancelled) {
           setAnalysis(res);
         }
       } catch (err: any) {
+        if (controller.signal.aborted || err?.name === 'AbortError') {
+          return;
+        }
         if (!isCancelled) {
-          logger_error: console.error('Blueprint AI analysis fetch failed:', err);
+          console.error('Blueprint AI analysis fetch failed:', err);
           setError(err?.message || 'Failed to load AI blueprint advisory.');
         }
       } finally {
@@ -78,8 +91,9 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
 
     return () => {
       isCancelled = true;
+      controller.abort();
     };
-  }, [cleanWarnings, planVerdict, buildingTypology, builtUpAreaSqft, floors]);
+  }, [cleanWarnings, planVerdict, buildingTypology, builtUpAreaSqft, floors, aiProvider, aiModel]);
 
   const categories = useMemo(() => {
     if (!analysis?.categorized_warnings) return [];

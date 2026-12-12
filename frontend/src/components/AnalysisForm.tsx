@@ -5,7 +5,6 @@ import { Select, Tooltip, useDesign } from '../design';
 import { ConstraintChips } from './ConstraintChips';
 import { CollapsibleSection } from './report/CollapsibleSection';
 import { MethodologyPopover } from './report/MethodologyPopover';
-import { parseRequirements, parseRequirementsClientFallback } from '../services/api';
 import {
   TYPOLOGY_OPTIONS,
   getMaxStoreys,
@@ -237,15 +236,19 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
   const [isParsingConstraints, setIsParsingConstraints] = useState(false);
   const [dragSlider, setDragSlider] = useState<'area' | 'coverage' | null>(null);
   const lastParsedTextRef = useRef<string | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const extractedConstraintsRef = useRef(request.extracted_constraints);
+  extractedConstraintsRef.current = request.extracted_constraints;
   const { pushToast } = useDesign();
 
   // Auto-parse client requirements into editable constraint chips
   useEffect(() => {
     const text = (request.client_requirements || '').trim();
     if (!text) {
-      if (lastParsedTextRef.current !== null && request.extracted_constraints) {
+      if (lastParsedTextRef.current !== null && extractedConstraintsRef.current) {
         lastParsedTextRef.current = null;
-        onChange({ extracted_constraints: undefined });
+        onChangeRef.current({ extracted_constraints: undefined });
       }
       return;
     }
@@ -254,27 +257,35 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
       return;
     }
 
+    let cancelled = false;
+
     // Immediately provide synchronous fallback chips for instantaneous UI feedback
-    if (!request.extracted_constraints) {
-      const immediate = parseRequirementsClientFallback(text);
-      onChange({ extracted_constraints: immediate });
+    if (!extractedConstraintsRef.current) {
+      void import('../services/api').then(({ parseRequirementsClientFallback }) => {
+        if (!cancelled) {
+          onChangeRef.current({ extracted_constraints: parseRequirementsClientFallback(text) });
+        }
+      });
     }
 
     const timer = setTimeout(async () => {
       lastParsedTextRef.current = text;
       setIsParsingConstraints(true);
+      const { parseRequirements, parseRequirementsClientFallback } = await import('../services/api');
       try {
         const parsed = await parseRequirements(text, request.ai_provider);
-        onChange({ extracted_constraints: parsed });
+        if (!cancelled) onChangeRef.current({ extracted_constraints: parsed });
       } catch {
-        const fallback = parseRequirementsClientFallback(text);
-        onChange({ extracted_constraints: fallback });
+        if (!cancelled) onChangeRef.current({ extracted_constraints: parseRequirementsClientFallback(text) });
       } finally {
-        setIsParsingConstraints(false);
+        if (!cancelled) setIsParsingConstraints(false);
       }
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [request.client_requirements, request.ai_provider]);
 
   const isAreaValid = request.built_up_area_sqft >= AREA_MIN && request.built_up_area_sqft <= AREA_MAX;
@@ -369,7 +380,7 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
     },
     {
       id: 'gemini',
-      label: geminiModel ? `Google Gemini (${geminiModel})` : 'Google Gemini (gemini-3.5-flash)',
+      label: geminiModel ? `Google Gemini (${geminiModel})` : 'Google Gemini (gemini-2.5-flash)',
       description: hostedDescription(Boolean(providerAvailability?.gemini)),
       state: !statusKnown ? 'unknown' : providerAvailability?.gemini ? 'live' : 'fallback',
     },
@@ -394,7 +405,9 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
     {
       id: 'ollama',
       label: ollamaModel ? `Ollama (${ollamaModel})` : 'Ollama (local server)',
-      description: 'Requires an Ollama server on localhost:11434',
+      description: providerAvailability?.ollama
+        ? 'Endpoint configured - local Ollama inference'
+        : 'Requires an Ollama server on localhost:11434',
       state: !statusKnown ? 'unknown' : providerAvailability?.ollama ? 'live' : 'fallback',
     },
   ];
@@ -958,10 +971,13 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
             value={request.ai_provider === 'deterministic' ? 'mock' : request.ai_provider}
             onChange={(val) => {
               const actualProvider = val === 'mock' ? 'deterministic' : val;
-              const actualModel = providerAvailability?.configured_models?.[actualProvider];
+              const actualModel =
+                actualProvider === 'deterministic'
+                  ? undefined
+                  : providerAvailability?.configured_models?.[actualProvider];
               onChange({
                 ai_provider: actualProvider,
-                ...(actualModel ? { ai_model: actualModel } : {}),
+                ai_model: actualModel,
               });
             }}
             options={aiProviders}

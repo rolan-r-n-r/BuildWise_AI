@@ -2,7 +2,8 @@
  * projectApi.ts — Client services for BuildWise project feasibility persistence (SQLite).
  * Enforces authenticated multi-user isolation by including session credentials in all requests.
  */
-import { API_BASE_URL } from './api';
+import { env } from '../config/env';
+const API_BASE_URL = env.VITE_API_URL;
 
 export interface ProjectSummary {
   id: string;

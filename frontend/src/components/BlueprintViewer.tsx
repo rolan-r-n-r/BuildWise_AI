@@ -1,6 +1,14 @@
 import React, { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from 'react';
 import ReactDOM from 'react-dom';
-import type { RoomPlacement, MultiStoreyBuildingModel, SingleFloorPlanModel, SitePlanModel, MultiFloorRoomRectangle } from '../services/types';
+import type {
+  FloorPlanRequest,
+  FloorPlanResponse,
+  RoomPlacement,
+  MultiStoreyBuildingModel,
+  SingleFloorPlanModel,
+  SitePlanModel,
+  MultiFloorRoomRectangle,
+} from '../services/types';
 import { downloadFloorplanDossier } from '../services/api';
 import { Icon } from './Icon';
 import { prefersReducedMotion, useDesign } from '../design';
@@ -156,6 +164,10 @@ interface BlueprintViewerProps {
   requestedTypology?: string;
   /** Server-computed plan verdict, rendered verbatim. */
   planVerdict?: string | null;
+  floorPlan?: FloorPlanResponse | null;
+  exportRequest?: Partial<FloorPlanRequest> | null;
+  siteCoordinates?: { latitude: number; longitude: number } | null;
+  siteAddress?: string | null;
 }
 
 export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
@@ -172,6 +184,10 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   isStale = false,
   requestedTypology,
   planVerdict,
+  floorPlan = null,
+  exportRequest = null,
+  siteCoordinates = null,
+  siteAddress = null,
 }) => {
   const { pushToast } = useDesign();
   const [mode, setMode] = useState<'cad' | 'paper'>('cad');
@@ -744,14 +760,38 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     if (isStale) return;
     try {
       setIsExportingPdf(true);
+      const snapshot = floorPlan?.params_snapshot;
+      const effectiveMulti = multiStorey ?? floorPlan?.multi_storey ?? null;
       const payload: Record<string, any> = {
-        plot_width_m: plotWidthM || (multiStorey?.plot_width_m ?? 12.0),
-        plot_depth_m: plotDepthM || (multiStorey?.plot_depth_m ?? 15.0),
-        floors: multiStorey ? multiStorey.total_storeys : 1,
-        building_typology: multiStorey ? multiStorey.building_typology : 'residential_single',
+        plot_width_m: exportRequest?.plot_width_m ?? snapshot?.plot_width_m ?? plotWidthM ?? (effectiveMulti?.plot_width_m ?? 12.0),
+        plot_depth_m: exportRequest?.plot_depth_m ?? snapshot?.plot_depth_m ?? plotDepthM ?? (effectiveMulti?.plot_depth_m ?? 15.0),
+        floors: exportRequest?.floors ?? snapshot?.floors ?? (effectiveMulti ? effectiveMulti.total_storeys : (storeys || 1)),
+        building_typology: exportRequest?.building_typology ?? snapshot?.building_typology ?? (effectiveMulti ? effectiveMulti.building_typology : (requestedTypology || 'residential_single')),
+        required_rooms: exportRequest?.required_rooms ?? snapshot?.required_rooms,
+        ground_coverage_ratio: exportRequest?.ground_coverage_ratio ?? snapshot?.ground_coverage_ratio,
+        vastu_strictness: exportRequest?.vastu_strictness ?? snapshot?.vastu_strictness,
+        built_up_area_sqft: exportRequest?.built_up_area_sqft ?? snapshot?.built_up_area_sqft,
+        quality_grade: exportRequest?.quality_grade ?? snapshot?.quality_grade,
+        client_notes: exportRequest?.client_notes ?? snapshot?.client_notes,
+        plot_polygon: exportRequest?.plot_polygon ?? snapshot?.plot_polygon,
+        terrace_bands: exportRequest?.terrace_bands ?? snapshot?.terrace_bands,
+        floor_plate_masks: exportRequest?.floor_plate_masks ?? snapshot?.floor_plate_masks,
+        design_intent: exportRequest?.design_intent ?? snapshot?.design_intent,
+        include_service_layer: exportRequest?.include_service_layer ?? snapshot?.include_service_layer,
+        include_structural_sheet: exportRequest?.include_structural_sheet ?? snapshot?.include_structural_sheet,
+        selected_scheme_id: exportRequest?.selected_scheme_id ?? snapshot?.selected_scheme_id ?? floorPlan?.selected_scheme_id,
+        partition_variant: exportRequest?.partition_variant ?? snapshot?.partition_variant,
+        units_per_floor: exportRequest?.units_per_floor ?? snapshot?.units_per_floor,
+        seed: floorPlan?.seed ?? effectiveMulti?.seed,
+        latitude: siteCoordinates?.latitude,
+        longitude: siteCoordinates?.longitude,
+        formatted_address: siteAddress ?? undefined,
       };
-      if (multiStorey) {
-        payload.multi_storey = multiStorey;
+      if (effectiveMulti) {
+        payload.multi_storey = effectiveMulti;
+      }
+      if (floorPlan) {
+        payload.exported_plan = floorPlan;
       }
       await downloadFloorplanDossier(payload);
     } catch (error) {

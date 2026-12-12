@@ -45,7 +45,7 @@ function isMaskedKey(val: string): boolean {
   if (!val) return true;
   const trimmed = val.trim();
   if (!trimmed) return true;
-  if (/^[\u2022\u25cf\*\.\s]+$/.test(trimmed)) return true;
+  if (/^[\u2022\u25cf*.\s]+$/.test(trimmed)) return true;
   if (trimmed.includes('...') || trimmed.includes('•••') || trimmed.includes('●●●') || trimmed.includes('***')) return true;
   return false;
 }
@@ -76,16 +76,17 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
   const [confirmDisconnect, setConfirmDisconnect] = useState<string | null>(null);
 
   // Load catalog and current config
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (): Promise<UserAIConfigResponse | null> => {
     setLoading(true);
     setErrorMsg(null);
+    let userConf: UserAIConfigResponse | null = null;
     try {
       const cat = await fetchSupportedProviders().catch(() => []);
       setCatalog(cat);
       try {
-        const userConf = await fetchUserAIConfig();
+        userConf = await fetchUserAIConfig();
         setConfig(userConf);
-      } catch (authErr: any) {
+      } catch {
         // User is a guest or not yet authenticated; catalog still operates deterministically
         setConfig(null);
       }
@@ -94,6 +95,7 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
     } finally {
       setLoading(false);
     }
+    return userConf;
   }, []);
 
   useEffect(() => {
@@ -238,10 +240,13 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
     setIsDisconnecting(providerId);
     try {
       await disconnectProvider(providerId);
-      await loadData();
+      const updated = await loadData();
       setConfirmDisconnect(null);
       if (onConfigChanged) {
-        onConfigChanged('deterministic');
+        const nextPref = updated?.preference?.preferred_provider || 'deterministic';
+        const nextModel =
+          nextPref === 'deterministic' ? undefined : updated?.preference?.preferred_model || undefined;
+        onConfigChanged(nextPref, nextModel);
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to disconnect provider.');
@@ -592,6 +597,16 @@ export const AIProviderSettingsModal: React.FC<AIProviderSettingsModalProps> = (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900/60">
                                     <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                                     Invalid Key
+                                  </span>
+                                ) : cred?.status === 'rate_limited' ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900/60">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                    Rate Limited
+                                  </span>
+                                ) : cred?.status && cred.status !== 'connected' ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900/60">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                                    Connection Error
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60">

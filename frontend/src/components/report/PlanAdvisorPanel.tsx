@@ -184,7 +184,14 @@ export const PlanAdvisorPanel: React.FC<PlanAdvisorPanelProps> = ({
       }
 
       setAdvisorState('loading');
-      const advisoryPayload = buildAdvisoryRequest(planHash, planVerdict, report, remediationOpts);
+      const advisoryPayload = buildAdvisoryRequest(
+        planHash,
+        planVerdict,
+        report,
+        remediationOpts,
+        request?.ai_provider,
+        request?.ai_model,
+      );
       try {
         const response = await withTimeout(
           fetchPlanAdvisory(advisoryPayload, controller.signal),

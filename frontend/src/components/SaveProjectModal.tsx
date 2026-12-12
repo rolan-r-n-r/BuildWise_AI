@@ -192,8 +192,8 @@ export const SaveProjectModal: React.FC<SaveProjectModalProps> = ({
               </h2>
               <p className="text-[11px] text-[var(--text-3)]">
                 {hasExistingStudy
-                  ? 'Update existing feasibility study in SQLite'
-                  : 'Persist this feasibility study to SQLite archive'}
+                  ? 'Update your existing saved feasibility study'
+                  : 'Save this feasibility study to your workspace'}
               </p>
             </div>
           </div>

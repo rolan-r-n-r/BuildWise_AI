@@ -4,7 +4,8 @@
  * pure logic in siteIntelligence.ts (which the boundary-pipeline test harness
  * transpiles without import.meta support).
  */
-import { API_BASE_URL } from './api';
+import { env } from '../config/env';
+const API_BASE_URL = env.VITE_API_URL;
 import type { NearestRoadResponse, SitePreviewPayload, SitePreviewResponse } from './siteIntelligence';
 
 /** Overpass nearest-road proxy (server cache + <=1 req/s upstream throttle). */

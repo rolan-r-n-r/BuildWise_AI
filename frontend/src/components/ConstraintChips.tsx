@@ -91,12 +91,12 @@ export const ConstraintChips: React.FC<ConstraintChipsProps> = ({
           )}
           <span
             className={`px-1.5 py-0.5 rounded-[4px] text-[10px] font-semibold uppercase tracking-wider ${
-              constraints.extraction_source === 'groq_llm'
+              constraints.extraction_source?.endsWith('_llm')
                 ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)]'
                 : 'bg-[var(--fill)] text-[var(--text-3)]'
             }`}
           >
-            {constraints.extraction_source === 'groq_llm' ? 'AI Extracted' : 'Rule Parsed'}
+            {constraints.extraction_source?.endsWith('_llm') ? 'AI Extracted' : 'Rule Parsed'}
           </span>
         </div>
       </div>
