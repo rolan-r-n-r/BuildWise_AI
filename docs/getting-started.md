@@ -108,16 +108,21 @@ This batch script automatically performs first-time bootstrapping (creates Pytho
 
 | Variable | Default Value | Description |
 | :--- | :--- | :--- |
-| `HOST` | `127.0.0.1` | Network interface IP binding. Use `0.0.0.0` for Docker containerization. |
+| `ENVIRONMENT` | `development` | Application environment (`development` or `production`). |
+| `HOST` | `127.0.0.1` | Network interface IP binding. Use `0.0.0.0` for containerized/cloud deployments. |
 | `PORT` | `8000` | HTTP port on which the FastAPI application listens. |
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated list of origins allowed for cross-origin browser requests. |
-| `DEFAULT_AI_PROVIDER` | `mock` | Default LLM provider for narrative generation. Options: `mock`, `groq`, `gemini`, `ollama`. |
-| `GROQ_API_KEY` | *(empty)* | Optional. API key for Groq Cloud. The model defaults to `openai/gpt-oss-120b`; override with `GROQ_MODEL`. |
-| `GEMINI_API_KEY` | *(empty)* | Optional. API key for Google Gemini (`gemini-2.5-flash`). |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Endpoint for local self-hosted Ollama server (`llama3` or `mistral`). |
+| `COOKIE_SAMESITE` | `lax` | Local HTTP cookie policy (`lax` + `COOKIE_SECURE=false`). Use `none` + `COOKIE_SECURE=true` in cross-site HTTPS production. |
+| `AI_CREDENTIAL_ENCRYPTION_KEY` | *(unique random secret)* | Required for encrypting signed-in users' BYOK API keys (AES-256-GCM) at rest. Auto-generated on first run by `run_project.bat`. |
+| `DEFAULT_AI_PROVIDER` | `mock` | Server default AI engine (`mock`, `groq`, `gemini`, `openai`, `anthropic`, `ollama`). Keeping `mock` runs locally with deterministic rule-based insights and zero API keys. |
+| `ENABLE_DEV_OTP_BYPASS` | `false` | Explicit opt-in local OTP bypass (`123456`) when Brevo is unconfigured. Automatically ignored when `ENVIRONMENT=production`. |
+| `GROQ_API_KEY` | *(empty)* | Optional server-side key for Groq Cloud (default model `llama-3.3-70b-versatile`; override with `GROQ_MODEL`). |
+| `GEMINI_API_KEY` | *(empty)* | Optional server-side key for Google Gemini (`gemini-2.5-flash`). |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Local self-hosted Ollama endpoint when `ollama` is selected. |
+| `ENABLE_SEGFORMER` | `false` | Optional CPU semantic segmentation (`true` requires PyTorch/Transformers; keep `false` on 512 MB free-tier hosts). |
 
 > [!TIP]
-> **Zero-Key Operation:** Leaving `GROQ_API_KEY` and `GEMINI_API_KEY` empty is completely valid. The platform automatically uses the high-precision `mock` adapter which executes deterministic rule-based generation with zero latency.
+> **BYOK & Zero-Key Deterministic Mode:** Leaving `GROQ_API_KEY` and `GEMINI_API_KEY` empty is completely valid. BuildWise runs out of the box with `DEFAULT_AI_PROVIDER=mock` (deterministic civil engineering insights with explicit fallback/deterministic provenance). Signed-in users can connect personal Bring Your Own Key (BYOK) credentials for **Google Gemini**, **Groq**, **OpenAI**, **Anthropic**, or **Ollama** anytime under **Settings → AI Provider**, or switch explicitly to **Deterministic (No Key)**. Never commit real `.env` keys to Git.
 
 ### Frontend Configuration (`frontend/.env`)
 

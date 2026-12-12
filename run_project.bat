@@ -75,11 +75,14 @@ if "!DO_BACKEND_SETUP!"=="1" (
     echo.
 )
 
-:: Auto-copy .env if missing in backend
+:: Auto-copy .env if missing in backend and generate unique local random secrets
 if not exist "%BACKEND_DIR%\.env" (
     if exist "%BACKEND_DIR%\.env.example" (
-        echo [Backend] Initializing backend\.env from .env.example...
+        echo [Backend] Initializing backend\.env from .env.example with fresh local secrets...
         copy "%BACKEND_DIR%\.env.example" "%BACKEND_DIR%\.env" >nul
+        if exist "%BACKEND_PYTHON%" (
+            "%BACKEND_PYTHON%" -c "import secrets, pathlib; p = pathlib.Path(r'%BACKEND_DIR%\.env'); txt = p.read_text(encoding='utf-8'); txt = txt.replace('replace-with-secure-random-32-char-auth-secret-before-prod', secrets.token_urlsafe(36)).replace('replace-with-secure-random-32-char-crypto-key-before-prod', secrets.token_urlsafe(36)); p.write_text(txt, encoding='utf-8')"
+        )
     )
 )
 
