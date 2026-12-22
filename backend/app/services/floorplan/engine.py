@@ -283,6 +283,57 @@ class SoleGeometryEngine:
         self.coverage = float(self.req.ground_coverage_ratio or 0.60)
         self.strictness = self.req.vastu_strictness or "high"
         self.client_constraints = self.req.extracted_constraints
+        # Resolve unified SiteDesignContext & RegulatoryProfile (Phase 2 — AI-004, AI-012)
+        from app.schemas.site_design_context import SiteDesignContext, EnvironmentalContext
+        from app.services.regulatory_service import resolve_regulatory_profile
+        _req_sdc = getattr(self.req, "site_design_context", None)
+        if _req_sdc is not None:
+            _req_env = _req_sdc.environment
+            _env_updates: Dict[str, Any] = {}
+            if _req_env.solar_axis_deg is None and getattr(self.req, "solar_axis_degrees", None) is not None:
+                _env_updates["solar_axis_deg"] = self.req.solar_axis_degrees
+            if _req_env.prevailing_wind_deg is None and getattr(self.req, "prevailing_wind_direction_degrees", None) is not None:
+                _env_updates["prevailing_wind_deg"] = self.req.prevailing_wind_direction_degrees
+            if _env_updates and _req_env.climate_confidence == "unavailable":
+                _env_updates["climate_confidence"] = "derived"
+            _sdc_updates: Dict[str, Any] = {}
+            if _env_updates:
+                _sdc_updates["environment"] = _req_env.model_copy(update=_env_updates)
+            if not _req_sdc.top_vastu_entrances and getattr(self.req, "top_vastu_entrances", None):
+                _sdc_updates["top_vastu_entrances"] = list(self.req.top_vastu_entrances)
+            if _req_sdc.latitude is None and getattr(self.req, "latitude", None) is not None:
+                _sdc_updates["latitude"] = self.req.latitude
+            if _req_sdc.longitude is None and getattr(self.req, "longitude", None) is not None:
+                _sdc_updates["longitude"] = self.req.longitude
+            if not _req_sdc.formatted_address and getattr(self.req, "formatted_address", None):
+                _sdc_updates["formatted_address"] = self.req.formatted_address
+            self.site_design_context = _req_sdc.model_copy(update=_sdc_updates) if _sdc_updates else _req_sdc
+        else:
+            self.site_design_context = SiteDesignContext(
+                latitude=getattr(self.req, "latitude", None),
+                longitude=getattr(self.req, "longitude", None),
+                formatted_address=getattr(self.req, "formatted_address", None),
+                top_vastu_entrances=list(getattr(self.req, "top_vastu_entrances", None) or []),
+                frontage_source="assumed_default",
+                environment=EnvironmentalContext(
+                    solar_axis_deg=getattr(self.req, "solar_axis_degrees", None),
+                    prevailing_wind_deg=getattr(self.req, "prevailing_wind_direction_degrees", None),
+                    climate_confidence="derived" if (getattr(self.req, "solar_axis_degrees", None) is not None or getattr(self.req, "prevailing_wind_direction_degrees", None) is not None) else "unavailable",
+                ),
+            )
+        _explicit_reg = getattr(self.req, "regulatory_profile", None) or (
+            self.site_design_context.regulatory
+            if _req_sdc is not None and self.site_design_context.regulatory.provenance != "ASSUMED_NBC_BASELINE"
+            else None
+        )
+        self.regulatory_profile = resolve_regulatory_profile(
+            formatted_address=self.site_design_context.formatted_address or getattr(self.req, "formatted_address", None),
+            user_override=_explicit_reg,
+            ground_coverage_ratio=getattr(self.req, "ground_coverage_ratio", None),
+            typology=getattr(self.req, "building_typology", None) or "T1_SINGLE_FAMILY",
+        )
+        self.site_design_context = self.site_design_context.model_copy(update={"regulatory": self.regulatory_profile})
+        self.environmental_design_notes: List[str] = []
         # LLM-BOUNDARY INVARIANT: enforced at solve() time (see below) so ANY
         # constraint object that reaches the solver is audited, even if a future
         # refactor bypasses the pydantic schema layer.
@@ -796,6 +847,13 @@ class SoleGeometryEngine:
                 program_needed_area_m2=(getattr(self, "program_needed_area_m2", None)
                                         if getattr(self.req, "program_aware_footprint", False) else None),
                 typology=f"{self.req.building_typology}_courtyard" if (self.req.client_notes and "courtyard" in self.req.client_notes.lower()) else self.req.building_typology,
+                frontage_edge_index=getattr(self.site_design_context, "frontage_edge_index", None),
+                regulatory_profile=self.regulatory_profile,
+                provenance={
+                    "frontage_edge_index": getattr(self.site_design_context, "frontage_edge_index", None),
+                    "frontage_side": getattr(self.site_design_context, "frontage_side", None),
+                    "frontage_source": getattr(self.site_design_context, "frontage_source", None),
+                },
             )
             warnings.extend(site_warns)
             if not is_ok or site_plan is None:
@@ -809,6 +867,14 @@ class SoleGeometryEngine:
             # programme-sized path left irregular plots with no plan, so every
             # declared wing mask was silently ignored.)
             self.site_plan = site_plan
+            _sp_fside = (site_plan.provenance or {}).get("frontage_side")
+            if (
+                _sp_fside in ("N", "E", "S", "W")
+                and self.site_design_context.frontage_side not in ("N", "E", "S", "W")
+            ):
+                self.site_design_context = self.site_design_context.model_copy(
+                    update={"frontage_side": _sp_fside}
+                )
 
             # Programme-sized plate on a large irregular site.  The inscribed
             # decomposition is the CAP, not the target: a 122 m2 brief on a
@@ -890,6 +956,13 @@ class SoleGeometryEngine:
                                 else self.req.building_typology
                             ),
                             inscribed_override=_fit_rect,
+                            frontage_edge_index=getattr(self.site_design_context, "frontage_edge_index", None),
+                            regulatory_profile=self.regulatory_profile,
+                            provenance={
+                                "frontage_edge_index": getattr(self.site_design_context, "frontage_edge_index", None),
+                                "frontage_side": getattr(self.site_design_context, "frontage_side", None),
+                                "frontage_source": getattr(self.site_design_context, "frontage_source", None),
+                            },
                         )
                         if (
                             _ok_t1
@@ -951,6 +1024,13 @@ class SoleGeometryEngine:
                                 else self.req.building_typology
                             ),
                             inscribed_override=_override,
+                            frontage_edge_index=getattr(self.site_design_context, "frontage_edge_index", None),
+                            regulatory_profile=self.regulatory_profile,
+                            provenance={
+                                "frontage_edge_index": getattr(self.site_design_context, "frontage_edge_index", None),
+                                "frontage_side": getattr(self.site_design_context, "frontage_side", None),
+                                "frontage_source": getattr(self.site_design_context, "frontage_source", None),
+                            },
                         )
                         if _ok2 and _sp2 is not None and 0 < _sp2.footprint.area_sqm <= _target * 1.05:
                             site_plan = _sp2
@@ -990,23 +1070,28 @@ class SoleGeometryEngine:
                 "topology_type": site_plan.footprint.topology_type,
             }
         else:
-            # NBC 2016 Part 3 Setbacks
-            front_setback = max(1.8, min(3.5, self.plot_d * 0.15))
-            rear_setback = max(1.2, min(2.5, self.plot_d * 0.10))
-            side_setback = max(1.0, min(2.0, self.plot_w * 0.10))
-
-            # The setback envelope below is corner-based (it measures from the
-            # plot's edges), but a CAPTURED boundary is pin-centred, so its local
-            # origin is not the bbox corner. Anchor the envelope on that corner:
-            # otherwise the override places the footprint (and the whole floor
-            # plate) beside the plot, split from its own buildable polygon.
-            # Origin-anchored plots keep minx/miny = 0 and are unchanged.
+            # Single authoritative setback box shared with site_geometry.compute_canonical_site_plan
+            # Eliminates LAND-09 divergence on N/E/W frontage edges and custom RegulatoryProfile setbacks.
+            from app.services.floorplan.site_geometry import compute_rectangular_setback_box
             _poly_vs = getattr(self.req.plot_polygon, "vertices", None) or []
             poly_minx = min((float(v[0]) for v in _poly_vs), default=0.0)
             poly_miny = min((float(v[1]) for v in _poly_vs), default=0.0)
-
-            avail_w = max(4.0, self.plot_w - 2 * side_setback)
-            avail_d = max(4.0, self.plot_d - front_setback - rear_setback)
+            _sdc = getattr(self, "site_design_context", None)
+            _sb_box = compute_rectangular_setback_box(
+                self.plot_w,
+                self.plot_d,
+                plot_coords=_poly_vs or [(0.0, 0.0), (self.plot_w, 0.0), (self.plot_w, self.plot_d), (0.0, self.plot_d)],
+                frontage_edge_index=getattr(_sdc, "frontage_edge_index", None),
+                frontage_side=getattr(_sdc, "frontage_side", None),
+                regulatory_profile=getattr(self, "regulatory_profile", None),
+            )
+            front_setback = _sb_box["front_setback"]
+            rear_setback = _sb_box["rear_setback"]
+            side_setback = _sb_box["side_setback"]
+            _west_sb = _sb_box["west_sb"]
+            _south_sb = _sb_box["south_sb"]
+            avail_w = _sb_box["avail_w"]
+            avail_d = _sb_box["avail_d"]
             avail_area = avail_w * avail_d
 
             # The coverage denominator is the PLOT's own plan area (shoelace when
@@ -1100,6 +1185,17 @@ class SoleGeometryEngine:
                 )
             else:
                 target_area = coverage_ceiling
+            # If the client explicitly specified a total built-up area target
+            # and its per-floor budget can accommodate the programme minimum,
+            # respect it as an upper cap so feasible targets are not silently
+            # inflated to coverage_ceiling. When the target is below `need`,
+            # keep `need` honestly and let area_reconciliation / verdict flag
+            # INFEASIBLE_TARGET (never squeeze rooms below statutory minima).
+            _req_total_sqft = getattr(self.req, "built_up_area_sqft", None)
+            if _req_total_sqft and float(_req_total_sqft) > 0.0:
+                _req_per_floor_sqm = (float(_req_total_sqft) * 0.09290304) / max(self.total_storeys, 1)
+                if _req_per_floor_sqm >= max(need, MIN_FOOTPRINT_AREA_M2):
+                    target_area = min(target_area, _req_per_floor_sqm)
             self.footprint_target_area = target_area
             self.footprint_ceiling_area = coverage_ceiling
             self.coverage_cap_area = round(plot_plan_area * self.coverage, 2)
@@ -1210,12 +1306,12 @@ class SoleGeometryEngine:
                         "reports the measured shortfall; no gate is relaxed."
                     )
 
-            # Anchor on the buildable's south-west corner so the plate sits
-            # inside the setback envelope (the legacy plate was anchored on the
-            # plot edge and encroached on the setbacks).
+            # Anchor on the authoritative buildable polygon's SW corner (_west_sb, _south_sb)
+            # computed by compute_rectangular_setback_box so footprint containment holds on ALL
+            # frontage edges (N/E/S/W) and custom RegulatoryProfile setbacks.
             envelope = {
-                "x": round(poly_minx + side_setback, 2),
-                "y": round(poly_miny + front_setback, 2),
+                "x": round(poly_minx + _west_sb, 2),
+                "y": round(poly_miny + _south_sb, 2),
                 "width": env_w,
                 "depth": env_d,
                 "area_sqm": env_area,
@@ -1239,9 +1335,24 @@ class SoleGeometryEngine:
                                         if getattr(self.req, "program_aware_footprint", False) else None),
                 inscribed_override=envelope,
                 typology=f"{self.req.building_typology}_courtyard" if (self.req.client_notes and "courtyard" in self.req.client_notes.lower()) else self.req.building_typology,
+                frontage_edge_index=getattr(self.site_design_context, "frontage_edge_index", None),
+                regulatory_profile=self.regulatory_profile,
+                provenance={
+                    "frontage_edge_index": getattr(self.site_design_context, "frontage_edge_index", None),
+                    "frontage_side": getattr(self.site_design_context, "frontage_side", None),
+                    "frontage_source": getattr(self.site_design_context, "frontage_source", None),
+                },
             )
             if is_ok and site_plan:
                 self.site_plan = site_plan
+                _sp_fside = (site_plan.provenance or {}).get("frontage_side")
+                if (
+                    _sp_fside in ("N", "E", "S", "W")
+                    and self.site_design_context.frontage_side not in ("N", "E", "S", "W")
+                ):
+                    self.site_design_context = self.site_design_context.model_copy(
+                        update={"frontage_side": _sp_fside}
+                    )
 
         min_habitable_m2 = 28.0
         if env_area < min_habitable_m2 and self.plot_w * self.plot_d < 45.0:
@@ -1595,10 +1706,21 @@ class SoleGeometryEngine:
         - Default typology program if not provided.
         """
         program_spaces: List[SpaceTypeSpec] = []
+        _compiled = getattr(self, "compiled_constraints", None)
+        _excluded_ids = set(_compiled.excluded_room_ids) if _compiled is not None else set()
 
         if client_rooms and len(client_rooms) >= 3 and self.typology == "T1_SINGLE_FAMILY":
-            # Map client requested room tokens to ontology space types
-            mapped_ids: List[str] = [self._map_client_room_token(t) for t in client_rooms]
+            # Map client requested room tokens to ontology space types, honoring explicit exclusions
+            mapped_ids: List[str] = [
+                mid for t in client_rooms
+                if (mid := self._map_client_room_token(t)) not in _excluded_ids
+            ]
+
+            # Include mandatory compiled specialized spaces when auto_from_brief is active
+            if _compiled is not None and getattr(self.req, "programme_mode", "manual_rooms") == "auto_from_brief":
+                for _m_id in _compiled.mandatory_room_ids:
+                    if _m_id not in _excluded_ids and _m_id not in mapped_ids:
+                        mapped_ids.append(_m_id)
 
             # Ground floor receives living, kitchen, puja, bath_1, dining, master_bed (if 1-floor)
             for sid in mapped_ids:
@@ -1617,6 +1739,8 @@ class SoleGeometryEngine:
                         program_spaces.append(s)
             elif floor_index > 0:
                 for req_id in ["master_bed", "bed_2", "bath_master"]:
+                    if req_id in _excluded_ids:
+                        continue
                     s = ONTOLOGY.get_space(req_id)
                     if s and s not in program_spaces:
                         program_spaces.append(s)
@@ -1628,9 +1752,20 @@ class SoleGeometryEngine:
         mod = get_typology_module(self.typology)
         prog = mod.vertical_program(self.total_storeys)
         if floor_index < len(prog):
-            ids = prog[floor_index]["space_ids"]
+            ids = list(prog[floor_index]["space_ids"])
         else:
-            ids = prog[-1]["space_ids"]
+            ids = list(prog[-1]["space_ids"])
+
+        # Honor explicit client exclusions and auto_from_brief specialized spaces on T1
+        if self.typology == "T1_SINGLE_FAMILY" and _compiled is not None:
+            ids = [sid for sid in ids if sid not in _excluded_ids]
+            if getattr(self.req, "programme_mode", "manual_rooms") == "auto_from_brief":
+                for _m_id in _compiled.mandatory_room_ids:
+                    if _m_id in _excluded_ids or _m_id in ids:
+                        continue
+                    _ms = ONTOLOGY.get_space(_m_id)
+                    if _ms and (floor_index in _ms.permitted_levels or floor_index == 0):
+                        ids.append(_m_id)
 
         for sid in ids:
             spec = ONTOLOGY.get_space(sid)
@@ -2746,6 +2881,9 @@ class SoleGeometryEngine:
             rooms = self._partition_t1_rooms(
                 floor_index, envelope, None, None, 0.0, env_w, 0.0, 0.0, env_d, allocated_spaces
             )
+            # Fixture-driven bathroom carving for T1 (prevents 10-16 m² bloated baths!)
+            from app.services.floorplan.geometry_integrity import carve_oversized_bathrooms
+            carve_oversized_bathrooms(rooms, floor_index, typology="T1_SINGLE_FAMILY")
             # Check hard pruning constraints on generated rooms
             self._prune_and_verify_hard_constraints(floor_index, rooms, previous_rooms)
             return rooms
@@ -2938,8 +3076,22 @@ class SoleGeometryEngine:
         # VERT-01/02 must be satisfied BEFORE the hard verifier runs: an upper
         # wet room that overhangs its lower wet block by 20 cm into a bedroom is
         # a real violation, so the band is re-split here while a layout still
-        # Exists to repair.
-        for _align_line in self._align_wet_stack(floor_index, rooms, list(previous_rooms or [])):
+        # Exists to repair. When T1 E-W mirroring is active, F0 was already
+        # mirrored while F1 has not been mirrored yet — un-mirror F0 for the
+        # alignment check so both sit in the same frame before F1 is mirrored.
+        _zplan_align = getattr(self, "zoning_plan", None)
+        _align_prev = list(previous_rooms or [])
+        if (
+            self.typology == "T1_SINGLE_FAMILY"
+            and _zplan_align is not None
+            and getattr(_zplan_align, "mirror_x", False)
+            and _align_prev
+        ):
+            _align_prev = [
+                _p.model_copy(update={"x": round(max(0.0, env_w - (_p.x + _p.width_m)), 2)})
+                for _p in _align_prev
+            ]
+        for _align_line in self._align_wet_stack(floor_index, rooms, _align_prev):
             if _align_line not in self.warnings:
                 self.warnings.append(_align_line)
 
@@ -2951,6 +3103,18 @@ class SoleGeometryEngine:
             for _anchor_line in self._reanchor_t3_depth_split_service_row(rooms, env_w):
                 if _anchor_line not in self.warnings:
                     self.warnings.append(_anchor_line)
+
+        # Fixture-driven bathroom carving for default T1 plates (stops 7.9–15.6 m² bath bloat!)
+        if self.typology == "T1_SINGLE_FAMILY":
+            from app.services.floorplan.geometry_integrity import carve_oversized_bathrooms
+            carve_oversized_bathrooms(rooms, floor_index, typology="T1_SINGLE_FAMILY")
+            # Site-adaptive East-West mirroring when ZoningPlan selects opposite frontage orientation
+            _zplan_t1 = getattr(self, "zoning_plan", None)
+            if _zplan_t1 is not None and getattr(_zplan_t1, "mirror_x", False):
+                for _rm in rooms:
+                    _rm.x = round(max(0.0, env_w - (_rm.x + _rm.width_m)), 2)
+                    if "SITE-ADAPTIVE-ORIENT" not in _rm.applied_rules:
+                        _rm.applied_rules.append("SITE-ADAPTIVE-ORIENT")
 
         # Check hard pruning constraints on generated rooms
         self._prune_and_verify_hard_constraints(floor_index, rooms, previous_rooms)
@@ -4855,18 +5019,49 @@ class SoleGeometryEngine:
             _room("t2_unitB_bed", "Unit B Bedroom", "Unit_B", kitchen_w + living_w, south_y,
                   bed_w, south_h, "SE", "private", ["NBC-MIN-BEDROOM"]),
         ]
-        # The strip beside the core carries both bathrooms, one opening north to
-        # Unit A's living room and one south to Unit B's.  Each gets half the
-        # strip at the full core depth, which gives a near-square bath instead of
-        # the baseline's 1.4 m slot stretched over the whole band.
+        # Fixture-driven bathroom sizing: never stretch residential bathrooms across the full
+        # core depth when that exceeds the 5.4 m² fixture-driven comfort target. Leftover depth
+        # becomes a labelled MEP wet-core/utility chase so zero voids exist & wet stacks align.
+        from app.services.floorplan.geometry_integrity import fixture_sized_bath_depth
+        bath_d = fixture_sized_bath_depth(bath_w, core.depth_m)
+        bath_b_w = round(strip_w - bath_w, 2)
+        bath_b_d = fixture_sized_bath_depth(bath_b_w, core.depth_m)
         rooms.extend([
             _room("t2_unitA_bath", "Unit A Bathroom", "Unit_A", strip_x, core.y,
-                  bath_w, core.depth_m, "NE", "service",
-                  ["VERT-01-WET-STACK", "NBC-MIN-BATH"]),
+                  bath_w, bath_d, "NE", "service",
+                  ["VERT-01-WET-STACK", "NBC-MIN-BATH", "FIXTURE-SIZED-BATH"]),
             _room("t2_unitB_bath", "Unit B Bathroom", "Unit_B",
-                  strip_x + bath_w, core.y, round(strip_w - bath_w, 2), core.depth_m,
-                  "SE", "service", ["VERT-01-WET-STACK", "NBC-MIN-BATH"]),
+                  strip_x + bath_w, core.y, bath_b_w, bath_b_d,
+                  "SE", "service", ["VERT-01-WET-STACK", "NBC-MIN-BATH", "FIXTURE-SIZED-BATH"]),
         ])
+        chase_a_d = round(core.depth_m - bath_d, 2)
+        if chase_a_d >= 0.35:
+            _chase_a = _room(
+                "t2_store_A", "Unit A Store / Linen", "Unit_A",
+                strip_x, core.y + bath_d, bath_w, chase_a_d, "NE", "service",
+                ["VERT-01-WET-STACK", "FIXTURE-SIZED-BATH"],
+            )
+            _chase_a.space_type_id = "store"
+            rooms.append(_chase_a)
+        chase_b_d = round(core.depth_m - bath_b_d, 2)
+        if chase_b_d >= 0.35:
+            _chase_b = _room(
+                "t2_store_B", "Unit B Store / Linen", "Unit_B",
+                strip_x + bath_w, core.y + bath_b_d, bath_b_w, chase_b_d, "SE", "service",
+                ["VERT-01-WET-STACK", "FIXTURE-SIZED-BATH"],
+            )
+            _chase_b.space_type_id = "store"
+            rooms.append(_chase_b)
+
+        # Site-adaptive East-West mirroring for S1 service-row: mirror the WHOLE
+        # floor (core + lobby + all unit rooms) just like baseline S0 so HYG-01/02/03
+        # separations, vertical wet stacks, and core alignment remain 100% preserved.
+        _zplan = getattr(self, "zoning_plan", None)
+        if _zplan is not None and getattr(_zplan, "mirror_x", False):
+            for _rm in [core, lobby, *rooms]:
+                _rm.x = round(max(0.0, env_w - (_rm.x + _rm.width_m)), 2)
+                if "SITE-ADAPTIVE-ORIENT" not in _rm.applied_rules:
+                    _rm.applied_rules.append("SITE-ADAPTIVE-ORIENT")
         return rooms
 
     # ------------------------------------------------------------------
@@ -4901,23 +5096,25 @@ class SoleGeometryEngine:
     ) -> tuple:
         """Map a unit-local rectangle into its corner of the plate.
 
-        North units use the corridor's north edge as local y=0; south units are
-        reflected so their private stair lands against the same corridor.  East
-        units are mirrored in x.  The transformation is pure arithmetic, so a
-        repeated solve produces byte-identical coordinates.
+        Model coordinates are Y-down (``y=0`` is the North/top edge in
+        ``drawing_ir.py``, ``y=env_d`` is South/bottom).  North units (NW/NE)
+        occupy ``y=0..band`` reflected so their private stair touches the
+        corridor's north edge; South units (SW/SE) occupy ``y=north_y0..env_d``
+        with local ``y=0`` against the corridor's south edge.  East units are
+        mirrored in x.  Pure arithmetic: repeated solves are byte-identical.
         """
         env_w = float(env["width"])
         corridor_d = float(getattr(self, "_duplex_corridor_d", self._T2_DUPLEX_CORRIDOR_D))
         band = round((float(env["depth"]) - corridor_d) / 2.0, 2)
-        south_top = band
-        north_y0 = round(band + corridor_d, 2)
+        north_bottom = band
+        south_y0 = round(band + corridor_d, 2)
         if quadrant == "NW":
-            return round(lx, 2), round(north_y0 + ly, 2), round(w, 2), round(d, 2)
+            return round(lx, 2), round(north_bottom - ly - d, 2), round(w, 2), round(d, 2)
         if quadrant == "NE":
-            return round(env_w - lx - w, 2), round(north_y0 + ly, 2), round(w, 2), round(d, 2)
+            return round(env_w - lx - w, 2), round(north_bottom - ly - d, 2), round(w, 2), round(d, 2)
         if quadrant == "SW":
-            return round(lx, 2), round(south_top - ly - d, 2), round(w, 2), round(d, 2)
-        return round(env_w - lx - w, 2), round(south_top - ly - d, 2), round(w, 2), round(d, 2)
+            return round(lx, 2), round(south_y0 + ly, 2), round(w, 2), round(d, 2)
+        return round(env_w - lx - w, 2), round(south_y0 + ly, 2), round(w, 2), round(d, 2)
 
     def _duplex_room(
         self, floor_index: int, rid: str, name: str, unit: str, dwelling: str,
@@ -5464,6 +5661,20 @@ class SoleGeometryEngine:
             applied_rules=["NBC-CIRCULATION-T2"],
         )
         t2_rooms.append(amenity)
+
+        # Fixture-driven bathroom carving for T2 baseline (S0): prevent bloated > 6.0 m² baths
+        from app.services.floorplan.geometry_integrity import carve_oversized_bathrooms
+        carve_oversized_bathrooms(t2_rooms, floor_index, typology="T2_FAMILY_APARTMENT")
+
+        # Site-adaptive East-West mirroring for T2 baseline: mirror the WHOLE floor
+        # (core + lobby + amenity + Unit A + Unit B) so hygiene separations (HYG-01/02/03)
+        # and vertical wet-stack alignments remain 100% preserved while adapting to West frontage!
+        _zplan = getattr(self, "zoning_plan", None)
+        if _zplan is not None and getattr(_zplan, "mirror_x", False):
+            for _rm in [core, lobby, *t2_rooms]:
+                _rm.x = round(max(0.0, env_w - (_rm.x + _rm.width_m)), 2)
+                if "SITE-ADAPTIVE-ORIENT" not in _rm.applied_rules:
+                    _rm.applied_rules.append("SITE-ADAPTIVE-ORIENT")
 
         return t2_rooms
 
@@ -6970,7 +7181,7 @@ class SoleGeometryEngine:
             y0, y1 = room.y, room.y + room.depth_m
             same_band = [
                 r for r in lower_wet
-                if (min(y1, r.y + r.depth_m) - max(y0, r.y)) >= 0.6 * room.depth_m
+                if (min(y1, r.y + r.depth_m) - max(y0, r.y)) >= 0.6 * min(room.depth_m, r.depth_m)
             ]
             if not same_band:
                 continue
@@ -6979,8 +7190,13 @@ class SoleGeometryEngine:
                 key=lambda r: min(room.x + room.width_m, r.x + r.width_m) - max(room.x, r.x),
             )
             # Only a same-band, same-edge block can be re-split without moving
-            # walls across each other. Anything else is left to the law.
-            if abs(lower.x - room.x) > 0.05 or abs(lower.depth_m - room.depth_m) > 0.05:
+            # walls across each other. Allow depth mismatch when the lower wet
+            # room was carved into bath + linen/utility niche along its depth.
+            lower_carved = any(
+                "FIXTURE-BATH-CARVE" in (getattr(r, "applied_rules", None) or [])
+                for r in (lower,)
+            )
+            if abs(lower.x - room.x) > 0.05 or (not lower_carved and abs(lower.depth_m - room.depth_m) > 0.05):
                 continue
             delta = round(lower.width_m - room.width_m, 2)
             if abs(delta) < 0.01:
@@ -7334,23 +7550,26 @@ class SoleGeometryEngine:
         doors: List[MultiFloorDoorGeometry] = []
         windows: List[MultiFloorWindowGeometry] = []
 
-        # 1. Door: Core Landing to Central Lobby (Fire-Rated)
+        # 1. Door: Core Landing to Central Lobby (Fire-Rated) — hosted on actual shared wall
         if core_room is not None and getattr(core_room, "is_vertical_core", False) and lobby is not None:
+            _core_door = host_door_on_shared_wall(core_room, lobby, 1.00)
             doors.append(MultiFloorDoorGeometry(
                 door_id=f"door_core_lobby_F{floor_index}",
                 floor_index=floor_index,
                 from_room=core_room.room_id,
                 to_room=lobby.room_id,
-                wall_edge="east",
-                x1=core_room.x + core_room.width_m,
-                y1=core_room.y + 0.50,
-                x2=core_room.x + core_room.width_m,
-                y2=core_room.y + 1.50,
-                hinge_x=core_room.x + core_room.width_m,
-                hinge_y=core_room.y + 0.50,
-                swing_direction="inward_right",
-                width_m=1.00,
                 door_type="fire_rated" if floor_index > 0 or self.typology in ("T3_LARGE_COMPLEX", "T4_WAREHOUSE") else "standard",
+                **(_core_door or {
+                    "wall_edge": "east",
+                    "x1": round(core_room.x + core_room.width_m, 2),
+                    "y1": round(core_room.y + 0.50, 2),
+                    "x2": round(core_room.x + core_room.width_m, 2),
+                    "y2": round(core_room.y + 1.50, 2),
+                    "hinge_x": round(core_room.x + core_room.width_m, 2),
+                    "hinge_y": round(core_room.y + 0.50, 2),
+                    "swing_direction": "inward_right",
+                    "width_m": 1.00,
+                }),
             ))
 
         # 2. Main Entry Door to Building (on North wall into Living/Reception/Lobby)
@@ -8482,16 +8701,103 @@ class SoleGeometryEngine:
         # may carry TEXT-DERIVED intent only. Any geometry/coordinate fields are
         # stripped (never honored) and the strip is logged as an auditable event.
         _llm = sanitize_llm_constraints(self.client_constraints, source="solver_boundary")
+        if _llm["sanitized"] is not None and self.client_constraints is not None:
+            from app.schemas.multi_floor_plan import ExtractedClientConstraints as _ECC
+            try:
+                self.client_constraints = _ECC.model_validate(_llm["sanitized"])
+            except Exception as _exc:
+                if _llm["event_ids"]:
+                    # Fail closed: never keep unsanitized LLM geometry constraints
+                    # if stripping forbidden fields broke validation.
+                    logger.warning(
+                        "LLM boundary sanitizer dropped invalid constraints after stripping geometry fields: %s",
+                        _exc,
+                    )
+                    self.client_constraints = None
+                else:
+                    logger.debug("Retaining already-validated client_constraints: %s", _exc)
         self.llm_boundary_audit = {
             "events": _llm["events"],
             "event_ids": _llm["event_ids"],
             "contract": "llm_confined_to_text_parsing_and_narrative_v1",
         }
 
+        # Compile client requirements & RoomProgram into deterministic constraints
+        # and detect internal contradictions / Vastu / area conflicts up front.
+        from app.services.floorplan.constraint_compiler import (
+            ConstraintCompiler,
+            evaluate_constraint_compliance,
+        )
+        self.compiled_constraints = ConstraintCompiler.compile(
+            self.client_constraints,
+            room_program=self.req.room_program,
+            built_up_area_sqft=self.req.built_up_area_sqft,
+            floors=self.total_storeys,
+            typology=self.typology,
+            vastu_strictness=self.strictness,
+            raw_notes=self.req.client_notes or "",
+        )
+        for _cf in self.compiled_constraints.conflicts:
+            _cf_line = f"CONSTRAINT-CONFLICT [{_cf.conflict_id}]: {_cf.message} Resolution: {_cf.resolution}"
+            if _cf_line not in self.warnings:
+                self.warnings.append(_cf_line)
+
         # Step 1: Envelope & Setbacks
         is_feasible, deg_level, envelope, warnings = self._compute_envelope()
         self.degradation_level = deg_level
         self.warnings.extend(warnings)
+
+        # Step 1a: Topology-First Pre-Solve Feasibility, Spatial Relationship Graph & Site-Adaptive Zoning
+        from app.services.floorplan.feasibility_gate import evaluate_pre_solve_feasibility
+        from app.services.floorplan.spatial_graph import build_spatial_graph_and_zoning
+        from app.schemas.floorplan import max_storeys_for_typology
+
+        _sdc_z = getattr(self, "site_design_context", None)
+        _env_z = getattr(_sdc_z, "environment", None) if _sdc_z is not None else None
+        _f_side = (
+            _sdc_z.resolved_frontage_side()
+            if (_sdc_z is not None and hasattr(_sdc_z, "resolved_frontage_side"))
+            else None
+        )
+        _f_src = str(getattr(_sdc_z, "frontage_source", None) or ("user_confirmed" if _f_side else "default"))
+        _is_reg_plot = bool(
+            self.req.plot_polygon is None or getattr(self.req.plot_polygon, "is_regular_rectangle", True)
+        )
+        self.spatial_graph, self.zoning_plan = build_spatial_graph_and_zoning(
+            typology=self.typology,
+            floors=self.total_storeys,
+            required_rooms=list(self.req.required_rooms or []),
+            units_per_floor=getattr(self.req, "units_per_floor", None),
+            compiled_constraints=self.compiled_constraints,
+            plot_w=self.plot_w,
+            plot_d=self.plot_d,
+            is_regular=_is_reg_plot,
+            frontage_side=_f_side,
+            frontage_source=_f_src,
+            solar_axis_deg=getattr(_env_z, "solar_axis_deg", None) or getattr(self.req, "solar_axis_degrees", None),
+            prevailing_wind_deg=getattr(_env_z, "prevailing_wind_deg", None) or getattr(self.req, "prevailing_wind_direction_degrees", None),
+            vastu_strictness=self.strictness,
+        )
+        _far_lim_f = float(getattr(self.regulatory_profile, "far_limit", 2.5) or 2.5) if getattr(self, "regulatory_profile", None) else 2.5
+        _build_a_f = float(getattr(self.site_plan, "buildable_area_sqm", 0.0) or 0.0) if self.site_plan else 0.0
+        self.feasibility_report = evaluate_pre_solve_feasibility(
+            typology=self.typology,
+            floors=self.total_storeys,
+            max_storeys_allowed=max_storeys_for_typology(self.typology),
+            plot_area_sqm=self._plot_plan_area(),
+            buildable_area_sqm=_build_a_f,
+            ground_coverage_ratio=self.coverage,
+            far_limit=_far_lim_f,
+            requested_total_area_sqft=self.req.built_up_area_sqft,
+            required_rooms=list(self.req.required_rooms or []),
+            units_per_floor=getattr(self.req, "units_per_floor", None),
+            conflict_count=len(self.compiled_constraints.conflicts or []),
+            program_needed_per_floor_override=float(getattr(self, "program_needed_area_m2", 0.0) or 0.0),
+        )
+        if not self.feasibility_report.can_generate_as_requested:
+            _f_msg = f"FEASIBILITY-{self.feasibility_report.status}: {self.feasibility_report.summary}"
+            if _f_msg not in self.warnings:
+                self.warnings.append(_f_msg)
 
         # Footprint provenance: name the constraint that actually sized the plate.
         # Irregular plots are always governed by their inscribed footprint; a
@@ -9071,11 +9377,17 @@ class SoleGeometryEngine:
                     self.warnings.append(vent_line)
 
             for r in rooms:
-                if any(k in r.room_id.lower() for k in ("bath", "toilet", "wc")):
-                    _f_ok, _fx, f_warns = place_and_audit_bathroom_fixtures(r, doors)
-                    for fw in f_warns:
-                        if fw not in self.warnings:
-                            self.warnings.append(fw)
+                rid_lc = r.room_id.lower()
+                if (
+                    getattr(r, "space_type_id", None) == "store"
+                    or "_store" in rid_lc
+                    or not any(k in rid_lc for k in ("bath", "toilet", "wc"))
+                ):
+                    continue
+                _f_ok, _fx, f_warns = place_and_audit_bathroom_fixtures(r, doors)
+                for fw in f_warns:
+                    if fw not in self.warnings:
+                        self.warnings.append(fw)
 
             for r in rooms:
                 if r.zone_category in ("circulation", "terrace"):
@@ -9454,6 +9766,26 @@ class SoleGeometryEngine:
                         "is disclosed, not hidden in the envelope."
                     )
 
+        # If the floor partition mirrored the whole plate (including the primary
+        # staircase core) for site-adaptive West orientation, mirror the declared
+        # vertical_cores / duct_shafts anchors once so metadata matches drawn geometry.
+        if (
+            getattr(self, "zoning_plan", None) is not None
+            and getattr(self.zoning_plan, "mirror_x", False)
+            and floors
+            and vertical_cores
+        ):
+            _f0_core = next(
+                (r for r in floors[0].rooms if r.is_vertical_core and "stair" in r.room_id.lower()),
+                None,
+            )
+            if _f0_core is not None and "SITE-ADAPTIVE-ORIENT" in (_f0_core.applied_rules or []):
+                _env_w = float(envelope.get("width", 0.0))
+                for _vc in vertical_cores:
+                    _vc.x = round(max(0.0, _env_w - (_vc.x + _vc.width_m)), 2)
+                for _ds in duct_shafts:
+                    _ds.x = round(max(0.0, _env_w - (_ds.x + _ds.width_m)), 2)
+
         # Land absorption is a MUTATION: it grows rooms into dead corners or
         # labels a dead corner as a storage room. A certificate computed before
         # it describes geometry that no longer exists, and the land checks
@@ -9589,17 +9921,44 @@ class SoleGeometryEngine:
                 "LQ-L8 Program intent: "
                 + ("; ".join(pi_warns[:4]) or "upper-floor programme does not meet the brief")
             )
+        # Living-quality layers: naming honesty (L5), stair compliance (L6),
+        # fixture clearances (L3), and furniture catalog envelopes (L4).
+        _naming_has_warn = any(
+            str(w).startswith("NAMING-") or "demoted" in str(w).lower()
+            for w in self.warnings
+        )
+        _stair_ok = True
+        for _fl in floors:
+            _sg = getattr(_fl, "stair_geometry", None)
+            if isinstance(_sg, dict) and _sg.get("is_compliant") is False:
+                _stair_ok = False
+                break
         cert.details["living_quality_layers"] = {
             "L2_door_swings": "pass" if cert.l2_door_swings_valid else "fail",
             "L3_fixture_clearances": "pass" if cert.l3_fixture_clearances_satisfied else "warn",
             "L4_furniture_clearances": "pass" if cert.l4_furniture_clearances_satisfied else "warn",
-            "L5_naming_honesty": "pass",
-            "L6_stair_compliance": "pass",
+            "L5_naming_honesty": "warn" if _naming_has_warn else "pass",
+            "L6_stair_compliance": "pass" if _stair_ok else "warn",
             "L7_vastu": "warn" if any("EC-04" in w or "Vastu" in w for w in self.warnings) else "pass",
             "L8_program_intent": "pass" if pi_ok else "fail",
             "design_intent": design_intent,
             "program_intent_audit": pi_audit,
         }
+
+        # Post-solve client constraint compliance audit (AI-003)
+        _compiled = getattr(self, "compiled_constraints", None)
+        _cc_report, _cc_unmet = evaluate_constraint_compliance(
+            _compiled, floors, typology=self.typology
+        ) if _compiled is not None else (None, [])
+        self.constraint_compliance = _cc_report.model_dump(mode="json") if _cc_report is not None else None
+        self.constraint_conflicts = [c.model_dump() for c in (_compiled.conflicts if _compiled is not None else [])]
+        self._constraint_unmet = _cc_unmet
+        if _cc_report is not None:
+            for _chk in _cc_report.checks:
+                if not _chk.satisfied and _chk.mandatory:
+                    _u_msg = f"CLIENT-CONSTRAINT-UNMET [{_chk.constraint_id}]: {_chk.label} (expected {_chk.expected}, got {_chk.measured})."
+                    if _u_msg not in self.warnings:
+                        self.warnings.append(_u_msg)
 
         # Step 5c: UNIVERSAL VALIDATION GATE (L1-L15).
         # Every generation, every typology, every floor count is judged by the
@@ -9649,8 +10008,22 @@ class SoleGeometryEngine:
         self.gate_report = gate
         self.gate_layers = gate_layers
 
-        # Step 5d: Render per-floor sheets AFTER the gate so every sheet carries
-        # the layer table + honest validated-layers stamp + engineering layers.
+        # Apply deterministic site-aware passive design adaptations & frontage entry
+        # alignment + opening clash resolution BEFORE rendering SVGs so drawn
+        # sheets match final JSON opening coordinates 100%.
+        self._apply_site_design_adaptations(floors, envelope)
+        from app.services.floorplan.geometry_integrity import resolve_opening_wall_clashes as _resolve_openings
+        _moved_wins = _resolve_openings(floors)
+        if _moved_wins > 0:
+            _deconf_msg = (
+                f"OPENING-DECONFLICT: repositioned {_moved_wins} window(s) into free host-wall spans "
+                "to eliminate door/window overlap."
+            )
+            if _deconf_msg not in self.warnings:
+                self.warnings.append(_deconf_msg)
+
+        # Step 5d: Render per-floor sheets AFTER the gate and opening adjustments
+        # so every sheet carries the layer table + honest validated-layers stamp + engineering layers.
         _svc_on = bool(getattr(self.req, "include_service_layer", True))
         _struct_on = bool(getattr(self.req, "include_structural_sheet", True))
         for _fl in floors:
@@ -9700,13 +10073,15 @@ class SoleGeometryEngine:
                 include_structural_sheet=_struct_on,
             )
 
-        # Statutory FAR check vs canonical plot polygon area
+        # Statutory FAR check vs canonical plot polygon area using RegulatoryProfile (AI-012)
         plot_area = self.site_plan.plot_polygon.area_sqm if self.site_plan else (self.plot_w * self.plot_d)
         far_actual = round(total_built_up / max(plot_area, 0.1), 2)
-        far_limit = 2.5
+        far_limit = float(getattr(self.regulatory_profile, "far_limit", 2.5) or 2.5)
+        _reg_prov = getattr(self.regulatory_profile, "provenance", "ASSUMED_NBC_BASELINE")
         if far_actual > far_limit:
             self.warnings.append(
-                f"Statutory FAR Advisory: Achieved FAR ({far_actual}) exceeds nominal code limit ({far_limit})."
+                f"Statutory FAR Advisory [{_reg_prov}]: Achieved FAR ({far_actual}) exceeds limit ({far_limit}) "
+                f"under '{self.regulatory_profile.jurisdiction}'."
             )
 
         if self.site_plan:
@@ -9733,12 +10108,13 @@ class SoleGeometryEngine:
         # The building model was created before the land pass (which mutates the
         # plate). Only now - after land absorption, the certificate and the gate -
         # does it carry final verdicts.
+        _dm = getattr(self, "derived_metrics", {}) or {}
         building.global_metrics.update({
             "status": "optimal" if deg_level == 0 else "compromise",
             "total_carpet_area_sqm": total_carpet,
             "building_efficiency_pct": round((total_carpet / total_built_up * 100.0) if total_built_up > 0 else 0.0, 1),
-            "plumbing_stack_alignment_avg_pct": 100.0,
-            "vastu_compliance_score": 90.0 if self.strictness == "high" else 82.0,
+            "plumbing_stack_alignment_avg_pct": _dm.get("plumbing_adjacency_score"),
+            "vastu_compliance_score": _dm.get("vastu_compliance_pct"),
             "stacking_invariant_verified": cert.vertical_stack_valid,
             "mathematical_validity_certified": cert.is_valid,
             "validation_gate_status": gate_overall,
@@ -9836,6 +10212,11 @@ class SoleGeometryEngine:
         building.global_metrics["circulation_ratio_pct"] = land_report.circulation_ratio_pct
         building.global_metrics["anonymous_outdoor_area_sqm"] = land_report.anonymous_outdoor_area_sqm
         building.global_metrics["dead_corner_area_sqm"] = land_report.dead_corner_area_sqm
+        if getattr(self, "derived_metrics", None):
+            building.global_metrics["plumbing_stack_alignment_avg_pct"] = self.derived_metrics.get("plumbing_adjacency_score")
+            building.global_metrics["vastu_compliance_score"] = self.derived_metrics.get("vastu_compliance_pct")
+            building.global_metrics["circulation_efficiency_pct"] = self.derived_metrics.get("circulation_efficiency_pct")
+            building.global_metrics["space_utilization_pct"] = self.derived_metrics.get("space_utilization_pct")
         building.qa_report["land_economics_status"] = land_report.certificate.status
         building.qa_report["land_economics_checks"] = dict(land_report.certificate.checks)
         building.qa_report["waste_pct"] = land_report.waste_pct
@@ -9863,6 +10244,176 @@ class SoleGeometryEngine:
     # =========================================================================
     # 11. FLOORPLAN RESPONSE FACADE
     # =========================================================================
+
+    def _apply_site_design_adaptations(
+        self,
+        floors: List[SingleFloorPlanModel],
+        envelope: Dict[str, float],
+    ) -> None:
+        """Apply deterministic site, frontage, solar, wind & hazard adaptations (AI-004).
+
+        Modifies ONLY real exterior openings (main_entry edge & windward/leeward
+        window widths within wall bounds) and records transparent advisory notes.
+        Never invents unmeasured site conditions.
+        """
+        sdc = getattr(self, "site_design_context", None)
+        if sdc is None or not floors:
+            return
+        env = sdc.environment
+        notes: List[str] = []
+        env_w = float(envelope.get("width", self.plot_w) or self.plot_w)
+        env_d = float(envelope.get("depth", self.plot_d) or self.plot_d)
+
+        # 1. Frontage-aligned main_entry relocation (only when explicitly confirmed or road-detected)
+        if sdc.frontage_source in ("user_confirmed", "road_detected") or sdc.frontage_side in ("N", "E", "S", "W"):
+            front_side = sdc.resolved_frontage_side()
+            f0 = floors[0]
+            edge_map = {"N": "north", "S": "south", "E": "east", "W": "west"}
+            target_edge = edge_map[front_side]
+            tol = 0.25
+
+            def _touches_side(r: MultiFloorRoomRectangle) -> bool:
+                if front_side == "N":
+                    return abs(r.y - 0.0) <= tol
+                if front_side == "S":
+                    return abs((r.y + r.depth_m) - env_d) <= tol
+                if front_side == "W":
+                    return abs(r.x - 0.0) <= tol
+                return abs((r.x + r.width_m) - env_w) <= tol
+
+            # Prefer public/living/lobby/foyer rooms touching the confirmed frontage
+            candidates = [
+                r for r in f0.rooms
+                if _touches_side(r)
+                and not getattr(r, "is_vertical_core", False)
+                and r.zone_category in ("public", "circulation")
+            ]
+            if not candidates:
+                candidates = [
+                    r for r in f0.rooms
+                    if _touches_side(r)
+                    and r.zone_category not in ("service", "terrace")
+                ]
+            if candidates:
+                chosen = max(
+                    candidates,
+                    key=lambda r: (
+                        2 if "living" in r.room_id.lower() or "foyer" in r.room_id.lower() or "lobby" in r.room_id.lower() else 1,
+                        r.width_m if front_side in ("N", "S") else r.depth_m,
+                    ),
+                )
+                entry_door = next(
+                    (d for d in f0.doors if d.door_id in ("main_entry", "main_entry_F0") or d.from_room == "exterior"),
+                    None,
+                )
+                if entry_door is not None:
+                    dw = min(float(entry_door.width_m or 1.0), 1.2)
+                    if front_side in ("N", "S"):
+                        span = chosen.width_m
+                        dw = min(dw, max(0.9, span - 0.2))
+                        x1 = round(chosen.x + max(0.1, (span - dw) / 2.0), 2)
+                        x2 = round(x1 + dw, 2)
+                        y = round(0.0 if front_side == "N" else env_d, 2)
+                        entry_door.wall_edge = target_edge  # type: ignore[assignment]
+                        entry_door.x1, entry_door.y1 = x1, y
+                        entry_door.x2, entry_door.y2 = x2, y
+                        entry_door.hinge_x, entry_door.hinge_y = x1, y
+                    else:
+                        span = chosen.depth_m
+                        dw = min(dw, max(0.9, span - 0.2))
+                        y1 = round(chosen.y + max(0.1, (span - dw) / 2.0), 2)
+                        y2 = round(y1 + dw, 2)
+                        x = round(0.0 if front_side == "W" else env_w, 2)
+                        entry_door.wall_edge = target_edge  # type: ignore[assignment]
+                        entry_door.x1, entry_door.y1 = x, y1
+                        entry_door.x2, entry_door.y2 = x, y2
+                        entry_door.hinge_x, entry_door.hinge_y = x, y1
+                    entry_door.to_room = chosen.room_id
+                    notes.append(
+                        f"FRONTAGE-ENTRY: Main entrance aligned to {target_edge.upper()} facade "
+                        f"via '{chosen.room_name}' (source: {sdc.frontage_source})."
+                    )
+
+        # 2. Prevailing-wind cross-ventilation window modulation
+        if env.prevailing_wind_deg is not None:
+            from app.services.floorplan.coordinates import bearing_to_cardinal_side, OPPOSITE_SIDE
+            windward = bearing_to_cardinal_side(env.prevailing_wind_deg)
+            leeward = OPPOSITE_SIDE[windward]
+            edge_map = {"N": "north", "S": "south", "E": "east", "W": "west"}
+            w_edges = {edge_map[windward], edge_map[leeward]}
+            adjusted = 0
+            for fl in floors:
+                rm_by_id = {r.room_id: r for r in fl.rooms}
+                for win in fl.windows:
+                    if win.wall_edge not in w_edges:
+                        continue
+                    rm = rm_by_id.get(win.room_id)
+                    if rm is None:
+                        continue
+                    wall_len = rm.width_m if win.wall_edge in ("north", "south") else rm.depth_m
+                    max_allowed = round(max(win.width_m, min(wall_len - 0.60, win.width_m * 1.25)), 2)
+                    if max_allowed > win.width_m + 0.05:
+                        cx = (win.x1 + win.x2) / 2.0
+                        cy = (win.y1 + win.y2) / 2.0
+                        margin = 0.20
+                        if win.wall_edge in ("north", "south"):
+                            lo, hi = float(rm.x) + margin, float(rm.x) + float(rm.width_m) - margin
+                            span_avail = hi - lo
+                            if span_avail <= win.width_m + 0.05:
+                                continue
+                            new_w = round(min(max_allowed, span_avail), 2)
+                            x1 = max(lo, min(hi - new_w, cx - new_w / 2.0))
+                            win.x1 = round(x1, 2)
+                            win.x2 = round(x1 + new_w, 2)
+                            win.width_m = new_w
+                        else:
+                            lo, hi = float(rm.y) + margin, float(rm.y) + float(rm.depth_m) - margin
+                            span_avail = hi - lo
+                            if span_avail <= win.width_m + 0.05:
+                                continue
+                            new_w = round(min(max_allowed, span_avail), 2)
+                            y1 = max(lo, min(hi - new_w, cy - new_w / 2.0))
+                            win.y1 = round(y1, 2)
+                            win.y2 = round(y1 + new_w, 2)
+                            win.width_m = new_w
+                        adjusted += 1
+            if adjusted:
+                notes.append(
+                    f"WIND-VENT: Widened {adjusted} opening(s) on {windward}/{leeward} facades "
+                    f"to capture prevailing {env.prevailing_wind_deg:.0f}° cross-ventilation."
+                )
+
+        # 3. Climate, Solar, Flood & Seismic engineering advisories (grounded strictly in supplied data)
+        if env.climate_zone == "hot_dry":
+            notes.append(
+                f"CLIMATE-HOT-DRY: Peak {env.temperature_max_c}°C / {env.annual_precipitation_mm or 'n/a'} mm rain — "
+                "prioritize recessed W/S glazing, high thermal-mass walls, and deep shading projections."
+            )
+        elif env.climate_zone == "warm_humid":
+            notes.append(
+                f"CLIMATE-WARM-HUMID: {env.annual_precipitation_mm or 'n/a'} mm/yr rain — "
+                "maximize cross-ventilation openings, steep rain overhangs (>= 0.9 m), and dehumidification exhaust."
+            )
+        if env.solar_axis_deg is not None:
+            notes.append(
+                f"SOLAR-AXIS: Optimal passive longitudinal axis {env.solar_axis_deg:.1f}° "
+                "(favor North/South daylighting and shade East/West low-angle sun)."
+            )
+        if env.flood_pressure == "high":
+            notes.append(
+                "FLOOD-PLINTH: High flood pressure flagged — elevate finished floor plinth >= +0.90 m "
+                "above road crown and provide perimeter interceptor drains."
+            )
+        if env.seismic_zone and any(z in str(env.seismic_zone).upper() for z in ("IV", "V", "4", "5")):
+            notes.append(
+                f"SEISMIC-IS1893: Site lies in Zone {env.seismic_zone} — enforce ductile detailing "
+                "(IS 13920) and continuous vertical shear walls/tie beams."
+            )
+
+        self.environmental_design_notes = notes
+        for _n in notes:
+            if _n not in self.warnings:
+                self.warnings.append(_n)
 
     def solve_floorplan_response(self) -> FloorPlanResponse:
         """
@@ -10148,6 +10699,154 @@ class SoleGeometryEngine:
         else:
             response_status = "optimal"
 
+        # Centralized area reconciliation comparing requested target vs generated floorplates
+        from app.services.floorplan.area_reconciliation import reconcile_areas
+        from app.services.floorplan.constraint_compiler import ConstraintCompiler, evaluate_constraint_compliance
+        from app.services.plan_verdict import compute_plan_verdict, plan_verdict_reasons
+        import hashlib as _hashlib, json as _json, datetime as _dt
+
+        _plot_area = self._plot_plan_area()
+        _buildable_a = float(getattr(self.site_plan, "buildable_area_sqm", 0.0) or 0.0) if self.site_plan else 0.0
+        _fp_area = (
+            float(self.site_plan.footprint.area_sqm)
+            if self.site_plan and self.site_plan.footprint
+            else float(env.get("area_sqm", 0.0) or 0.0)
+        )
+        _far_lim = float(getattr(self.regulatory_profile, "far_limit", 2.5) or 2.5) if getattr(self, "regulatory_profile", None) else 2.5
+        _prog_need = float(getattr(self, "program_needed_area_m2", 0.0) or 0.0)
+        _area_rec = reconcile_areas(
+            plot_area_sqm=_plot_area,
+            ground_coverage_ratio=self.coverage,
+            floors=building.floors,
+            requested_total_area_sqft=self.req.built_up_area_sqft,
+            buildable_area_sqm=_buildable_a,
+            ground_footprint_sqm=_fp_area,
+            program_needed_per_floor_sqm=_prog_need,
+            far_limit=_far_lim,
+            typology=self.typology,
+            units_per_floor=getattr(self.req, "units_per_floor", None),
+        )
+        if _area_rec.status in ("OVER_TARGET", "UNDER_TARGET", "INFEASIBLE_TARGET") and _area_rec.discrepancy_cause:
+            _am_msg = f"AREA-MISMATCH ({_area_rec.status}): {_area_rec.discrepancy_cause}"
+            for _sink in (building.warnings, self.warnings):
+                if _am_msg not in _sink:
+                    _sink.append(_am_msg)
+
+        # Re-evaluate constraint compliance including explicit form inputs + area reconciliation
+        _compiled_cc = getattr(self, "compiled_constraints", None) or ConstraintCompiler.compile(
+            self.client_constraints,
+            room_program=getattr(self.req, "room_program", None),
+            built_up_area_sqft=self.req.built_up_area_sqft,
+            floors=self.total_storeys,
+            typology=self.typology,
+            vastu_strictness=self.strictness,
+            raw_notes=getattr(self.req, "client_notes", "") or "",
+        )
+        _cc_report, _cc_unmet = evaluate_constraint_compliance(
+            _compiled_cc,
+            building.floors,
+            typology=self.typology,
+            request=self.req,
+            area_reconciliation=_area_rec,
+        )
+        self.constraint_compliance = _cc_report.model_dump(mode="json")
+        self._constraint_unmet = _cc_unmet
+
+        # Run geometry integrity audit BEFORE computing verdict & binding hashes
+        # so WALL-OVERLAP / STAIR-DIM / STAIR-ALIGN errors cannot sit beside CERTIFIED.
+        from app.services.floorplan.geometry_integrity import audit_canonical_geometry
+        from app.services.floorplan.quality_scoring import score_blueprint_quality
+
+        _stair_dict = None
+        if getattr(self, "stair_geometry", None) is not None:
+            _sg = self.stair_geometry
+            _stair_dict = _sg if isinstance(_sg, dict) else (vars(_sg) if hasattr(_sg, "__dict__") else None)
+        _geom_report = audit_canonical_geometry(
+            building.floors,
+            typology=self.typology,
+            stair_geometry=_stair_dict,
+        )
+        for _gf in _geom_report.findings:
+            if _gf.severity == "error":
+                _g_line = f"{_gf.code} (F{_gf.floor_index} {_gf.element_id}): {_gf.message}"
+                if _g_line not in building.warnings:
+                    building.warnings.append(_g_line)
+
+        # Authoritative single verdict computed server-side & bound to geometry/input hashes
+        _qa_dump = qa_data.model_dump() if hasattr(qa_data, "model_dump") else (dict(qa_data) if isinstance(qa_data, dict) else {})
+        _verdict_payload = {
+            "warnings": list(building.warnings or []),
+            "mathematical_certificate": building.mathematical_certificate.model_dump()
+            if hasattr(building.mathematical_certificate, "model_dump")
+            else building.mathematical_certificate,
+            "qa": _qa_dump,
+            "multi_storey": building.model_dump(),
+            "placements": [r.model_dump() for r in rect_rooms],
+            "constraint_compliance": _cc_report.model_dump(),
+            "area_reconciliation": _area_rec.model_dump(),
+        }
+        _plan_verdict = compute_plan_verdict(_verdict_payload)
+        _verdict_reasons = plan_verdict_reasons(_verdict_payload)
+        if not _geom_report.is_valid and _plan_verdict == "CERTIFIED":
+            _plan_verdict = "NOT-CERTIFIED-FAIL-STAMP"
+            _verdict_reasons = list(_verdict_reasons) + ["canonical geometry integrity errors detected"]
+        if not _cc_report.all_mandatory_satisfied and _plan_verdict == "CERTIFIED":
+            _plan_verdict = "NOT-CERTIFIED-FAIL-STAMP"
+            _verdict_reasons = list(_verdict_reasons) + [
+                f"{_cc_report.unmet_mandatory_count} mandatory client constraint(s) unmet"
+            ]
+        if isinstance(qa_data, dict):
+            qa_data["plan_verdict"] = _plan_verdict
+            qa_data["plan_verdict_reasons"] = _verdict_reasons
+        elif hasattr(qa_data, "plan_verdict"):
+            qa_data.plan_verdict = _plan_verdict
+
+        _geom_sig = [
+            (
+                fl.floor_index,
+                [(r.room_id, round(r.x, 3), round(r.y, 3), round(r.width_m, 3), round(r.depth_m, 3)) for r in fl.rooms],
+            )
+            for fl in building.floors
+        ]
+        _geometry_hash = _hashlib.sha256(
+            _json.dumps(_geom_sig, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()[:20]
+        _input_hash = _hashlib.sha256(
+            _json.dumps(self.req.model_dump(mode="json", exclude={"bypass_cache"}), sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()[:20]
+        _cert_binding = {
+            "geometry_hash": _geometry_hash,
+            "input_hash": _input_hash,
+            "rule_set_version": "buildwise-gate-L1-L16-v2",
+            "validated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+            "verdict_source": "plan_verdict.compute_plan_verdict",
+            "plan_verdict": _plan_verdict,
+        }
+
+        _geom_dump = _geom_report.model_dump(mode="json")
+        _zoning_dump = self.zoning_plan.model_dump(mode="json") if getattr(self, "zoning_plan", None) else None
+        _graph_dump = self.spatial_graph.model_dump(mode="json") if getattr(self, "spatial_graph", None) else None
+        if _graph_dump is not None:
+            from app.services.floorplan.spatial_graph import evaluate_graph_satisfaction
+            _graph_dump["trace"] = evaluate_graph_satisfaction(
+                self.spatial_graph,
+                building.floors,
+                zoning_plan=getattr(self, "zoning_plan", None),
+                solver_consumed_edges=int(getattr(self, "_graph_edges_consumed", 0) or 0),
+            )
+        _feas_dump = self.feasibility_report.model_dump(mode="json") if getattr(self, "feasibility_report", None) else None
+        _quality_card = score_blueprint_quality(
+            floors=building.floors,
+            constraint_compliance=_cc_report.model_dump(mode="json"),
+            area_reconciliation=_area_rec.model_dump(mode="json"),
+            geometry_integrity=_geom_dump,
+            derived_metrics=getattr(self, "derived_metrics", {}) or {},
+            site_plan=self.site_plan,
+            zoning_plan=_zoning_dump,
+            gate_status=gate_overall_str,
+            plan_verdict=_plan_verdict,
+        )
+
         _derived = getattr(self, "derived_metrics", {}) or {}
         metrics = FloorPlanMetrics(
             vastu_compliance_pct=_derived.get("vastu_compliance_pct"),
@@ -10175,11 +10874,43 @@ class SoleGeometryEngine:
                 r.room_id: f"Zone={r.zone}, rules={','.join(r.applied_rules or ['ONTOLOGY-RULE'])}"
                 for r in rect_rooms
             },
-            unmet_requirements=[
-                (u.model_dump() if hasattr(u, "model_dump") else dict(u))
-                for u in (building.unmet_requirements or [])
-            ],
+            unmet_requirements=(
+                [
+                    (u.model_dump() if hasattr(u, "model_dump") else dict(u))
+                    for u in (building.unmet_requirements or [])
+                ]
+                + [
+                    ccu for ccu in (getattr(self, "_constraint_unmet", None) or [])
+                    if not any(
+                        str((u.get("room_id") if isinstance(u, dict) else getattr(u, "room_id", ""))) == ccu["room_id"]
+                        for u in (building.unmet_requirements or [])
+                    )
+                ]
+            ),
             design_intent=getattr(self.req, "design_intent", None) or "maximize_enclosed",
+            design_brief=(
+                self.req.room_program.design_intent
+                if getattr(self.req, "room_program", None) is not None and getattr(self.req.room_program, "design_intent", None)
+                else None
+            ),
+            program_source=getattr(self.req, "program_source", None) or "fallback",
+            room_program=getattr(self.req, "room_program", None),
+            ai_metadata=dict(getattr(self.req, "ai_metadata", None) or {}),
+            constraint_compliance=getattr(self, "constraint_compliance", None),
+            constraint_conflicts=getattr(self, "constraint_conflicts", None),
+            area_reconciliation=_area_rec.model_dump(mode="json"),
+            certification_binding=_cert_binding,
+            feasibility_report=_feas_dump,
+            spatial_graph=_graph_dump,
+            zoning_plan=_zoning_dump,
+            geometry_integrity=_geom_dump,
+            quality_scorecard=_quality_card.model_dump(mode="json"),
+            plan_verdict=_plan_verdict,
+            plan_verdict_reasons=_verdict_reasons,
+            coordinate_frame="model_y_down_ir_enu_y_up",
+            site_design_context=getattr(self, "site_design_context", None),
+            regulatory_profile=getattr(self, "regulatory_profile", None),
+            environmental_design_notes=list(getattr(self, "environmental_design_notes", []) or []),
             qa=qa_data,
             multi_storey=building,
             client_constraints=self.client_constraints,
@@ -10208,6 +10939,15 @@ class SoleGeometryEngine:
                 "built_up_area_sqft": self.req.built_up_area_sqft,
                 "client_notes": self.req.client_notes,
                 "ai_provider": self.ai_provider,
+                "program_source": getattr(self.req, "program_source", None) or "fallback",
+                "programme_mode": getattr(self.req, "programme_mode", None) or "manual_rooms",
+                "top_vastu_entrances": list(getattr(self.req, "top_vastu_entrances", None) or []) or None,
+                "extracted_constraints": (
+                    self.client_constraints.model_dump()
+                    if self.client_constraints is not None and hasattr(self.client_constraints, "model_dump")
+                    else None
+                ),
+                "confirm_dwelling_deficit": bool(getattr(self.req, "confirm_dwelling_deficit", False)),
                 "design_intent": getattr(self.req, "design_intent", None) or "maximize_enclosed",
                 "shape_type": self.site_plan.plot_polygon.shape_type if self.site_plan else "rectangle",
                 "plot_polygon": self.site_plan.plot_polygon.model_dump() if self.site_plan else None,

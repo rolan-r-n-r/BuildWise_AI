@@ -54,13 +54,13 @@ CERTIFIED_DEFINITION = (
 # Exactly the rows page 1 of the report prints for a plan.  Mirrors
 # frontend/src/services/planWarnings.ts (kept in sync by the parity pin).
 PAGE1_PLAN_WARNING_PATTERN = re.compile(
-    r"^(PROP-|PROGRAMME-|PLINTH:|ROOM-MIN|ROOM-MAX|ROOM-OVERLAP|SELECTION-FALLBACK|GATE-FAIL|PLATE-SHORT)"
+    r"^(PROP-|PROGRAMME-|PLINTH:|ROOM-MIN|ROOM-MAX|ROOM-OVERLAP|SELECTION-FALLBACK|GATE-FAIL|PLATE-SHORT|LAND-09|LAND-10|AREA-MISMATCH)"
 )
 
 # A listed relaxation (PROP-ASPECT / PROP-SPLIT / PROP-CEILING) is disclosed,
 # not refused.  These are the rows that make a plan NOT certified.
 CRITICAL_PLAN_WARNING_PATTERN = re.compile(
-    r"^(GATE-FAIL|PROGRAMME-DEFICIT|PROGRAMME-SQUEEZE|PLATE-SHORT|PROP-HARD|"
+    r"^(GATE-FAIL|LAND-09|LAND-10(?!\s+Footprint\s+trimmed\b)|PROGRAMME-DEFICIT|PROGRAMME-SQUEEZE|PLATE-SHORT|PROP-HARD|"
     r"PROP-PLATE-CAP|PROPORTION-FAIL|ROOM-MIN|ROOM-MAX|ROOM-OVERLAP|SELECTION-FALLBACK)\b"
 )
 
@@ -387,6 +387,12 @@ def plan_verdict_reasons(plan: Optional[Dict[str, Any]]) -> List[str]:
     for f in cert.get("failures") or []:
         if str(f) not in reasons:
             reasons.append(str(f))
+    cc = plan.get("constraint_compliance")
+    if isinstance(cc, dict) and cc.get("all_mandatory_satisfied") is False:
+        unmet_m = cc.get("unmet_mandatory_count") or 0
+        msg = f"{unmet_m} mandatory client constraint(s) unmet"
+        if msg not in reasons:
+            reasons.append(msg)
     return reasons
 
 
@@ -404,6 +410,12 @@ def compute_plan_verdict(plan: Optional[Dict[str, Any]]) -> str:
     rows = page1_plan_warnings(plan.get("warnings"))
     listed_rooms = _listed_room_ids(plan)
     if any(_unresolved_critical(plan, w, listed_rooms) for w in rows):
+        return FAIL_STAMP
+    # Never certify a plan whose compiled mandatory client constraints failed
+    # (e.g., INFEASIBLE_TARGET 2,000 vs 5,580 sq ft); matches engine.py so
+    # main.py cannot silently flip NOT-CERTIFIED-FAIL-STAMP back to CERTIFIED.
+    cc = plan.get("constraint_compliance")
+    if isinstance(cc, dict) and cc.get("all_mandatory_satisfied") is False:
         return FAIL_STAMP
     # Every remaining row is a listed, within-cap deviation (or an advisory such
     # as the plinth reconciliation).  It stays on page 1; it does not block the
