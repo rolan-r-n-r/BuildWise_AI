@@ -114,7 +114,23 @@ class DeterministicWarningAnalyzer:
         element = cls.extract_affected_element(warning)
 
         # 1. Category Detection
-        if any(k in w_lower for k in ("fail-", "fatal", "critical", "rejected", "collision", "overlap", "not-certified", "infeasible")):
+        if any(
+            k in w_lower
+            for k in (
+                "gen-fail",
+                "fail-",
+                "fatal",
+                "critical",
+                "rejected",
+                "collision",
+                "overlap",
+                "not-certified",
+                "infeasible",
+                "programme-deficit",
+                "hard constraint violation",
+                "land-09",
+            )
+        ):
             category = "Critical Issues"
             severity = "critical"
             priority = "critical"
@@ -207,10 +223,85 @@ class DeterministicWarningAnalyzer:
         elif "timeout" in w_lower or "iteration" in w_lower:
             explanation = "The layout solver reached its optimization cap while attempting to reconcile competing constraints."
             action = "Reduce total room count slightly or allow minor flexibility in room area targets."
+        elif "feasibility-infeasible" in w_lower:
+            explanation = "Pre-solve feasibility found that the requested programme cannot legally fit inside the available site/coverage envelope."
+            action = "Increase target built-up area, add permitted storeys, reduce optional rooms, or select a larger plot."
+        elif "area-mismatch" in w_lower:
+            explanation = "Generated total built-up area materially diverges from the client's requested target area."
+            action = "Reconcile target area against typology minimum plate size before approving cost or construction drawings."
+        elif "opening-deconflict" in w_lower:
+            explanation = "One or more door/window openings were adjusted or flagged to prevent wall-end or overlapping-opening clashes."
+            action = "Inspect affected host wall openings in CAD view and verify clear door swing widths and window sill spacing."
+        elif "strategy-chain" in w_lower:
+            explanation = "Summary record of the deterministic strategy escalation ladder attempted before issuing the plan verdict."
+            action = "Review failed strategies in the Engine Search card to see why the active strategy was selected."
+        elif "duplex-plate" in w_lower:
+            explanation = "The fallback duplex plate configuration does not meet ideal room depths and exterior-wall daylight requirements."
+            action = "Switch to the service-row two-unit variant when available, or provide a deeper/wider buildable plate."
+
+        # Extract structured diagnostic metadata (floor, exact room_id, rule_code, measured vs required)
+        # Skip door_*, win_*, opening_* IDs so opening references are never misclassified as rooms.
+        room_matches = [
+            m for m in re.finditer(r"\b([A-Za-z][A-Za-z0-9_]*_F(\d+))\b", warning)
+            if not m.group(1).lower().startswith(("door_", "win_", "opening_"))
+        ]
+        room_match = room_matches[0] if room_matches else None
+        room_id_exact = room_match.group(1) if room_match else None
+        floor_idx_exact = int(room_match.group(2)) if room_match else None
+        rule_match = re.match(r"^\s*([A-Z]+-\d+|[A-Z]+-[A-Z]+(?:-[A-Z]+)?)", warning)
+        rule_code = rule_match.group(1) if rule_match else w_id
+        measured_val = None
+        required_val = None
+        aspect_m = re.search(r"aspect\s+(1:[\d.]+)\s+(?:exceeds|above|is\s+outside)\s+(?:the\s+)?(1:[\d.]+)", warning, re.I)
+        ceil_m = re.search(r"is\s+([\d.]+\s*m²)\s+against\s+its\s+([\d.]+\s*m²)", warning, re.I)
+        min_m = re.search(r"is\s+([\d.]+\s*m²?)[, ]+(?:below|under)\s+(?:the\s+)?([\d.]+\s*m²?)", warning, re.I)
+        if aspect_m:
+            measured_val, required_val = aspect_m.group(1), f"<= {aspect_m.group(2)}"
+            explanation = (
+                f"{room_id_exact or element or 'Room'} on Level {floor_idx_exact if floor_idx_exact is not None else '?'} "
+                f"has aspect ratio {measured_val} (target {required_val})."
+            )
+            action = (
+                f"Rebalance width/depth of {room_id_exact or element or 'this space'} "
+                f"so its proportion stays within {required_val} (shift adjacent partition or adjust band depth)."
+            )
+        elif ceil_m:
+            measured_val, required_val = ceil_m.group(1), f"<= {ceil_m.group(2)}"
+            explanation = (
+                f"{room_id_exact or element or 'Room'} exceeds its planning ceiling ({measured_val} vs {required_val})."
+            )
+            action = (
+                f"Audit fixture layout or reallocate surplus area from {room_id_exact or element or 'this room'} "
+                "to an adjacent constrained space."
+            )
+        elif min_m:
+            measured_val, required_val = min_m.group(1), f">= {min_m.group(2)}"
+            explanation = (
+                f"{room_id_exact or element or 'Room'} is below its minimum threshold ({measured_val} vs {required_val})."
+            )
+            action = (
+                f"Expand {room_id_exact or element or 'this space'} by trading width with an adjacent buffer "
+                f"or adding a storey so it meets {required_val}."
+            )
+
+        diag_hash = hashlib.sha256(f"{rule_code or ''}|{room_id_exact or ''}|{warning}".encode("utf-8")).hexdigest()[:10]
+        root_cause = (
+            f"{rule_code}: {element or 'layout geometry'}"
+            if rule_code
+            else (element or category)
+        )
 
         return AIWarningDetail(
+            diagnostic_id=f"diag_{diag_hash}",
             original_warning=warning,
             warning_id=w_id,
+            rule_code=rule_code,
+            floor_index=floor_idx_exact,
+            room_id=room_id_exact,
+            measured_value=measured_val,
+            required_value=required_val,
+            root_cause=root_cause,
+            auto_executable=False,
             category=category,
             severity=severity,
             ai_priority=priority,
@@ -273,26 +364,74 @@ class DeterministicWarningAnalyzer:
                 )
             )
 
-        # Synthesize Prioritized Actions
+        # Synthesize Deduplicated & Root-Cause-Grouped Prioritized Actions
+        # Prevents repeating identical "Resolve Toilet / Washroom Issue" rows across F0..F3!
         prioritized_actions: List[BlueprintPrioritizedAction] = []
         priority_order = ["critical", "high", "medium", "low", "optimization"]
-        action_counter = 1
+        grouped_buckets: Dict[Tuple[str, str], List[AIWarningDetail]] = {}
+        bucket_order: List[Tuple[str, str]] = []
 
         for prio in priority_order:
             matching = [d for d in details if d.ai_priority.lower() == prio]
             for item in matching:
-                prioritized_actions.append(
-                    BlueprintPrioritizedAction(
-                        priority=prio.capitalize(),
-                        action_title=f"Resolve {item.affected_element or item.category} Issue",
-                        description=item.suggested_correction,
-                        target_elements=[item.affected_element] if item.affected_element else [item.category],
-                        original_severity=item.severity,
+                target_label = item.affected_element or item.category
+                norm_rule = (item.rule_code or item.category).upper()
+                # Collapse identical rule + element across storeys/units into one root-cause action
+                key = (norm_rule, target_label)
+                if key not in grouped_buckets:
+                    grouped_buckets[key] = []
+                    bucket_order.append(key)
+                grouped_buckets[key].append(item)
+
+        for key in bucket_order:
+            items = grouped_buckets[key]
+            lead = items[0]
+            target_label = lead.affected_element or lead.category
+            norm_rule = lead.rule_code or lead.category
+            room_ids = list(
+                dict.fromkeys(
+                    rid
+                    for it in items
+                    for rid in (
+                        [it.room_id]
+                        if it.room_id
+                        else [
+                            cand
+                            for cand in re.findall(r"\b[A-Za-z][A-Za-z0-9_]*_F\d+\b", it.original_warning)
+                            if not cand.lower().startswith(("door_", "win_", "opening_"))
+                        ]
                     )
                 )
-                action_counter += 1
-                if len(prioritized_actions) >= 8:
-                    break
+            )
+            floors_seen = sorted({it.floor_index for it in items if it.floor_index is not None})
+            floor_suffix = (
+                f" (Levels {', '.join(f'F{f}' for f in floors_seen)})"
+                if len(floors_seen) > 1
+                else (f" (Level F{floors_seen[0]})" if len(floors_seen) == 1 else "")
+            )
+            count_note = f" [{len(items)} occurrence(s) grouped]" if len(items) > 1 else ""
+            rec_digest = hashlib.sha256(
+                f"{norm_rule}|{target_label}|{','.join(room_ids)}".encode("utf-8")
+            ).hexdigest()[:10]
+            desc = lead.suggested_correction
+            if len(items) > 1:
+                desc = (
+                    f"Shared root cause ({norm_rule}) affects {len(items)} condition(s){floor_suffix}"
+                    + (f" — rooms: {', '.join(room_ids[:6])}" if room_ids else "")
+                    + f". {lead.suggested_correction}"
+                )
+            prioritized_actions.append(
+                BlueprintPrioritizedAction(
+                    rec_id=f"adv_{rec_digest}",
+                    execution_mode="manual_review",
+                    priority=lead.ai_priority.capitalize(),
+                    action_title=f"{norm_rule}: {target_label}{floor_suffix}{count_note}",
+                    description=desc,
+                    target_elements=[target_label],
+                    target_room_ids=room_ids[:8],
+                    original_severity=lead.severity,
+                )
+            )
             if len(prioritized_actions) >= 8:
                 break
 
@@ -300,10 +439,13 @@ class DeterministicWarningAnalyzer:
         if not prioritized_actions:
             prioritized_actions.append(
                 BlueprintPrioritizedAction(
+                    rec_id="adv_clean_layout",
+                    execution_mode="manual_review",
                     priority="Optimization",
                     action_title="Maintain Clean Layout Geometry",
                     description="Floor plan adheres to basic constraints. Continue with interior electrical and plumbing MEP detailing.",
                     target_elements=["Entire Blueprint"],
+                    target_room_ids=[],
                     original_severity="advisory",
                 )
             )

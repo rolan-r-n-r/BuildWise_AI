@@ -177,6 +177,64 @@ def strip_all_numbers(text: str) -> Tuple[str, List[str]]:
     return NUMBER_RE.sub(_swap, text), removed
 
 
+def build_allowed_numbers(payload: AdvisoryIn) -> set[str]:
+    """Extract canonical numeric strings derived solely from engine-supplied facts."""
+    allowed: set[str] = set()
+
+    def _collect(value: object) -> None:
+        if isinstance(value, bool) or value is None:
+            return
+        if isinstance(value, (int, float)):
+            allowed.add(str(value))
+            if isinstance(value, float) and value.is_integer():
+                allowed.add(str(int(value)))
+            else:
+                allowed.add(f"{float(value):.1f}")
+                allowed.add(f"{float(value):.2f}")
+        elif isinstance(value, str):
+            for m in NUMBER_RE.findall(value):
+                allowed.add(m)
+        elif isinstance(value, dict):
+            for v in value.values():
+                _collect(v)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                _collect(item)
+
+    _collect(_facts(payload))
+    _collect(payload.allowed_numbers)
+    return allowed
+
+
+def strip_unlisted_numbers(text: str, payload: AdvisoryIn) -> Tuple[str, List[str]]:
+    """AI-017: allow exact engine-derived numbers; strip fabricated or unlisted digits."""
+    allowed = build_allowed_numbers(payload)
+    allowed_floats: List[float] = []
+    for tok in allowed:
+        try:
+            allowed_floats.append(float(tok))
+        except ValueError:
+            pass
+    removed: List[str] = []
+
+    def _swap(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if token in allowed:
+            return token
+        try:
+            fval = float(token)
+            # Compare exact numeric equality (not rounded string formatting) so
+            # hallucinated values like 144.04 cannot slip past an allowed 144.0.
+            if any(abs(fval - af) <= 1e-9 for af in allowed_floats):
+                return token
+        except ValueError:
+            pass
+        removed.append(token)
+        return "[unverified number removed]"
+
+    return NUMBER_RE.sub(_swap, text), removed
+
+
 def _cache_get(key: str) -> Optional[Tuple[Optional[str], Dict[str, str], AdvisoryMeta]]:
     hit = CACHE.get(key)
     if hit is None:
