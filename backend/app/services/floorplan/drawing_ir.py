@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import math
 import html
+import re
 from dataclasses import dataclass, field
 from typing import List, Dict, Tuple, Optional, Any, Literal
 
@@ -454,7 +455,7 @@ def _ellipsize_str(s: str, max_len: int) -> str:
 
 
 def _fit_banner_line(text: str, max_chars: int, base_fs: float = 7.5,
-                     min_fs: float = 4.8) -> tuple:
+                     min_fs: float = 3.6) -> tuple:
     """Fit a banner line onto the sheet without dropping the truth tail.
 
     Sheet truth: the freshness token carries the confirmed frontage
@@ -1272,7 +1273,8 @@ def build_drawing_ir(
             elif "B" in u_id or "South" in comb or "suite_south" in r_id.lower() or "unit 2" in r_name.lower() or ("T3" in bldg_typ and ("conference" in r_id.lower() or "lounge" in r_id.lower() or "conference" in to_rm_id.lower() or "visitor_lounge" in to_rm_id.lower())):
                 tag = "UNIT B"
             elif u_id:
-                tag = u_id.replace("_", " ").upper()
+                norm_u = u_id.replace("_", " ").upper()
+                tag = f"UNIT {norm_u}" if re.fullmatch(r"D\d+", norm_u) else norm_u
             if tag:
                 unit_badge = {
                     "tag": tag,
@@ -1824,6 +1826,11 @@ def build_drawing_ir(
 
         opts: List[Dict[str, Any]] = []
 
+        # Check conservative monospace-like width alongside Helvetica-Bold metrics so
+        # dims strings never spill past narrow room walls into neighbouring labels in SVG.
+        def _fit_w(s: str, fsz: float) -> float:
+            return max(_approx_text_width(s, fsz), 0.60 * fsz * len(s))
+
         # Level 1: Full name + dims inside room, word-wrapped, adaptive font 8-11pt
         for fs in [11.0, 10.0, 9.5, 9.0, 8.5, 8.0]:
             lines = _wrap_text(full_name, avail_w, fs)
@@ -1833,15 +1840,15 @@ def build_drawing_ir(
             dims_fs = min(7.0, fs - 1.0)
             dims_to_use = None
             if name_h + 3.0 + dims_fs * 1.2 <= avail_h:
-                if _approx_text_width(dims_full, dims_fs) <= avail_w:
+                if _fit_w(dims_full, dims_fs) <= avail_w:
                     dims_to_use = dims_full
                 else:
                     for _dfs in [dims_fs, 6.5, 6.0, 5.5, 5.0]:
-                        if _approx_text_width(dims_mid, _dfs) <= avail_w and name_h + 3.0 + _dfs * 1.2 <= avail_h:
+                        if _fit_w(dims_mid, _dfs) <= avail_w and name_h + 3.0 + _dfs * 1.2 <= avail_h:
                             dims_to_use = dims_mid
                             dims_fs = _dfs
                             break
-                    if dims_to_use is None and _approx_text_width(dims_short, dims_fs) <= avail_w:
+                    if dims_to_use is None and _fit_w(dims_short, dims_fs) <= avail_w:
                         dims_to_use = dims_short
 
             total_h = name_h + (3.0 + dims_fs * 1.2 if dims_to_use else 0.0)
@@ -1870,11 +1877,11 @@ def build_drawing_ir(
             dims_str2 = None
             if _total_name_ok:
                 for _dfs in [dims_fs2, 6.5, 6.0, 5.5, 5.0]:
-                    if _approx_text_width(_dims2, _dfs) <= avail_w and _name_h + 3.0 + _dfs * 1.2 <= avail_h:
+                    if _fit_w(_dims2, _dfs) <= avail_w and _name_h + 3.0 + _dfs * 1.2 <= avail_h:
                         dims_str2 = _dims2
                         dims_fs2 = _dfs
                         break
-                if dims_str2 is None and _approx_text_width(dims_short, dims_fs2) <= avail_w:
+                if dims_str2 is None and _fit_w(dims_short, dims_fs2) <= avail_w:
                     dims_str2 = dims_short
             total_h = _name_h + (3.0 + dims_fs2 * 1.2 if dims_str2 else 0.0)
             if total_h <= avail_h:
@@ -2129,6 +2136,8 @@ def build_drawing_ir(
         for off_x, off_y in (
             (0.0, 0.0), (0.0, -13.0), (0.0, 13.0), (16.0, 0.0), (-16.0, 0.0),
             (13.0, -12.0), (-13.0, -12.0), (13.0, 12.0), (-13.0, 12.0),
+            (22.0, 0.0), (-22.0, 0.0), (0.0, -20.0), (0.0, 20.0),
+            (22.0, 14.0), (22.0, -14.0), (-22.0, 14.0), (-22.0, -14.0),
         ):
             cand_x, cand_y = base_x + off_x, base_y + off_y
             cand_box = BBox(cand_x - 8.0, cand_y - 6.0, cand_x + 8.0, cand_y + 6.0)
@@ -2136,7 +2145,10 @@ def build_drawing_ir(
                 continue
             if any(cand_box.intersects(b) for b in label_boxes):
                 continue
-            if any(cand_box.intersects(b) for _name, b in fixed_obstacles):
+            if any(
+                _name != f"door_tag_{prim.tag}" and cand_box.intersects(b)
+                for _name, b in fixed_obstacles
+            ):
                 continue
             chosen = (cand_x, cand_y)
             break
@@ -3085,7 +3097,7 @@ def render_svg_from_ir(ir: FloorDrawingIR, theme: str = "cad") -> str:
                 svg.append(f'  <text x="{ptag_x:.1f}" y="{ptag_y + 2.5:.1f}" font-size="6.0" font-weight="700" fill="{door_stroke}" text-anchor="middle">{op.tag}</text>')
                 if op.unit_badge:
                     ub = op.unit_badge
-                    ub_w = 38.0
+                    ub_w = max(38.0, _approx_text_width(str(ub.get("tag", "")), 7.0) + 8.0)
                     ub_h = 13.0
                     ub_x, ub_y = _place_unit_badge(hx_s, hy_s, ub)
                     unit_badge_bg = "#FEF3C7" if not is_cad else "rgba(245, 158, 11, 0.15)"
@@ -3137,12 +3149,28 @@ def render_svg_from_ir(ir: FloorDrawingIR, theme: str = "cad") -> str:
                 line_step = fs * 1.25
 
                 if t.halo:
-                    lines_to_measure = lines.copy()
-                    if t.subtext:
-                        lines_to_measure.append(t.subtext)
-                    max_text_w_px = max((_approx_text_width(l, fs) for l in lines_to_measure), default=0.0)
-                    hw = max(t.halo_w_m * scale, max_text_w_px + 14.0)
-                    hh = max(t.halo_h_m * scale, (len(lines_to_measure) * fs * 1.3) + 8.0)
+                    # Include letter-spacing="0.5" on bold uppercase room titles so glyphs stay inside the pill.
+                    title_w_px = max(
+                        (_approx_text_width(l, fs) + max(0, len(l) - 1) * 0.5 for l in lines),
+                        default=0.0,
+                    )
+                    sub_w_px = _approx_text_width(t.subtext, t.subtext_pt) if t.subtext else 0.0
+                    max_text_w_px = max(title_w_px, sub_w_px)
+                    text_block_h = len(lines) * line_step + (3.0 + t.subtext_pt * 1.15 if t.subtext else 0.0)
+                    # Size halo pill tightly to actual rendered text (avoid col_scale=36.0 inflation)
+                    hw = max_text_w_px + 12.0
+                    hh = text_block_h + 6.0
+                    # Clamp room label pill cleanly inside the floorplate envelope so annotations
+                    # such as "EAST ACCESS CORRIDOR" never protrude outside exterior walls.
+                    env_x0 = px(0.0) + 2.0
+                    env_x1 = px(ir.envelope_w) - 2.0
+                    env_y0 = py(ir.envelope_d) + 2.0
+                    env_y1 = py(0.0) - 2.0
+                    if env_x1 - env_x0 > hw:
+                        tx_s = max(env_x0 + hw / 2.0, min(env_x1 - hw / 2.0, tx_s))
+                    if env_y1 - env_y0 > hh:
+                        ty_s = max(env_y0 + hh / 2.0, min(env_y1 - hh / 2.0, ty_s))
+                        top_y = ty_s - total_h / 2.0
                     halo_fill = "rgba(11,19,43,0.85)" if is_cad else "rgba(255,255,255,0.92)"
                     svg.append(f'  <rect x="{tx_s - hw/2.0:.1f}" y="{ty_s - hh/2.0:.1f}" width="{hw:.1f}" height="{hh:.1f}" rx="3" fill="{halo_fill}" stroke="rgba(0,0,0,0.08)" stroke-width="0.5" />')
 
