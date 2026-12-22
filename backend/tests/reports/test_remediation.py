@@ -56,6 +56,10 @@ def test_every_option_carries_a_measured_effect(result):
     assert result.options, "a NOT-CERTIFIED plan must offer a next step"
     for option in result.options:
         assert option.error is None, (option.id, option.error)
+        if not option.available:
+            assert option.patch == {}, option.id
+            assert option.effect is None, option.id
+            continue
         assert option.effect is not None, option.id
         assert option.effect.verdict in {"CERTIFIED", "ADVISORY", "NOT-CERTIFIED-FAIL-STAMP"}
         assert option.effect.plate_area_m2 and option.effect.plate_area_m2 > 0
@@ -63,21 +67,58 @@ def test_every_option_carries_a_measured_effect(result):
 
 
 def test_add_storey_is_one_more_storey(result, payload):
-    option = next(o for o in result.options if o.id == "add_storey")
-    assert option.patch == {"floors": (payload.request.floors or 1) + 1}
-    assert option.effect.floors == (payload.request.floors or 1) + 1
+    # Fixture is already at the T1 3-storey cap (AI-008): verify honest refusal.
+    capped = next(o for o in result.options if o.id == "add_storey")
+    assert capped.available is False
+    assert capped.patch == {}
+    assert capped.effect is None
+
+    # Single-storey T1 must offer actionable floors=2 with measured effect.
+    req_1f = payload.request.model_copy(update={"floors": 1})
+    out_1f = build_options(
+        RemediationIn(
+            request=req_1f,
+            warnings=payload.warnings,
+            plan_verdict=payload.plan_verdict,
+            placed_rooms=payload.placed_rooms,
+            baseline=payload.baseline,
+        )
+    )
+    option = next(o for o in out_1f.options if o.id == "add_storey")
+    assert option.available is True
+    assert option.patch == {"floors": 2}
+    assert option.effect is not None
+    assert option.effect.floors == 2
 
 
 def test_reduce_programme_only_drops_rooms_the_engine_named(fixture, payload, result):
-    option = next(o for o in result.options if o.id == "reduce_programme")
+    # 3-storey T1 fixture marks reduce_programme unavailable (AI-009).
+    multi_opt = next(o for o in result.options if o.id == "reduce_programme")
+    assert multi_opt.available is False
+    assert multi_opt.patch == {}
+
+    # Single-storey T1 with >=3 remaining rooms drops only engine-named rooms.
+    req_1f = FloorPlanRequest(
+        plot_width_m=10.0,
+        plot_depth_m=12.0,
+        building_typology="T1_SINGLE_FAMILY",
+        floors=1,
+        required_rooms=["living", "kitchen", "master_bed", "study", "bath_1"],
+    )
+    out_1f = build_options(
+        RemediationIn(
+            request=req_1f,
+            warnings=["ROOM-MIN: study_F0 is below minimum"],
+            plan_verdict="NOT-CERTIFIED-FAIL-STAMP",
+            placed_rooms=["living", "kitchen", "master_bed", "study", "bath_1"],
+            baseline=BaselineFacts(warning_count=1, failure_count=1, relaxation_count=0),
+        )
+    )
+    option = next(o for o in out_1f.options if o.id == "reduce_programme")
+    assert option.available is True
     dropped = option.details["dropped_rooms"]
-    assert dropped, "the fixture names squeezed rooms"
-    for room in dropped:
-        base = room.rsplit("_F", 1)[0]
-        assert any(
-            w.startswith("ROOM-MIN") and f"{base}_F" in w for w in fixture["warnings"]
-        ), room
-        assert room not in option.patch["required_rooms"]
+    assert dropped == ["study"]
+    assert "study" not in option.patch["required_rooms"]
 
 
 def test_enlarge_plate_title_uses_the_measured_plate(result):
@@ -90,6 +131,8 @@ def test_enlarge_plate_title_uses_the_measured_plate(result):
 def test_dry_run_equals_the_post_apply_certificate(payload, result):
     """The predicted effect IS the plan you get when you apply the option."""
     for option in result.options:
+        if not option.available or not option.patch:
+            continue  # constraint cards have no patch to apply
         if option.id == "switch_scheme":
             continue  # portfolio selection needs its own parity pass
         # Apply runs the same ladder as the live API, so the dry-run comparison

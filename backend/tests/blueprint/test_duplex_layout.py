@@ -137,6 +137,7 @@ def _isolation_s2(req):
 _VOLATILE = {
     "generated_at", "solver_timing_ms", "engine_ms", "timing_ms", "timings_ms",
     "elapsed_ms", "total_ms", "latency_ms", "duration_ms", "evaluated_at",
+    "validated_at",
 }
 
 

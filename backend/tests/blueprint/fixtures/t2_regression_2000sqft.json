@@ -1,0 +1,35 @@
+{
+  "fixture_id": "t2_regression_2000sqft",
+  "description": "Primary T2 Family Apartment regression fixture: 12m x 18m plot, 60% coverage, 4 floors, 2,000 sq ft requested target, 2 units/floor, Vastu High.",
+  "request": {
+    "plot_width_m": 12.0,
+    "plot_depth_m": 18.0,
+    "building_typology": "T2_FAMILY_APARTMENT",
+    "floors": 4,
+    "built_up_area_sqft": 2000.0,
+    "ground_coverage_ratio": 0.60,
+    "vastu_strictness": "high",
+    "units_per_floor": 2,
+    "required_rooms": [
+      "living",
+      "dining",
+      "kitchen",
+      "master_bed",
+      "bed_2",
+      "bath_1",
+      "bath_2",
+      "balcony",
+      "utility"
+    ]
+  },
+  "observed_before_fix": {
+    "floor_area_sqm": 129.6,
+    "total_built_up_sqm": 518.4,
+    "total_built_up_sqft": 5580.0,
+    "client_constraints_checked": 0,
+    "client_constraints_satisfied": 0,
+    "land_09_reproduced_on_frontage_edges": [0, 1, 2, 3],
+    "plan_verdict_on_response": null,
+    "repeated_toilet_washroom_actions": 4
+  }
+}
