@@ -1,214 +1,96 @@
 # AI Pipeline & Adapter Architecture
-> `Groq` • `Gemini` • `Ollama` • `JSON-Mode` • `Placement Reasoner` • `Layout Critic`
 
-Deep-dive into the BuildWise AI engine architecture (`app/ai/`). Details the adapter pattern, strict JSON-mode enforcement, prompt engineering, multi-layer fallback chains, spatial placement reasoning, and the architectural layout critic.
-
----
+Architecture of the BuildWise AI reasoning layer (`backend/app/ai/`, `backend/app/services/ai_crypto.py`, `backend/app/services/ai_narrative.py`, and `backend/app/services/blueprint_ai_advisor.py`).
 
 ## Table of Contents
-- [Architecture Overview](#architecture-overview)
-- [Adapter Pattern & Base Interface](#adapter-pattern--base-interface)
-- [Provider Implementations](#provider-implementations)
-  - [1. Groq Adapter (`GroqExplanationAdapter`)](#1-groq-adapter-groqexplanationadapter)
-  - [2. Google Gemini Adapter (`GeminiExplanationAdapter`)](#2-google-gemini-adapter-geminiexplanationadapter)
-  - [3. Local Ollama Adapter (`OllamaExplanationAdapter`)](#3-local-ollama-adapter-ollamaexplanationadapter)
-  - [4. Deterministic Mock Adapter (`MockExplanationAdapter`)](#4-deterministic-mock-adapter-mockexplanationadapter)
-- [Prompts & JSON Schema Enforcement](#prompts--json-schema-enforcement)
-- [Architect Placement Reasoner](#architect-placement-reasoner)
-- [Architectural Layout Critic & Caching](#architectural-layout-critic--caching)
-- [Resilience & Fallback Matrix](#resilience--fallback-matrix)
-- [Navigation](#navigation)
+
+- [Design Principle: Deterministic Core, Advisory AI](#design-principle-deterministic-core-advisory-ai)
+- [Hybrid Execution Resolver (`execution_resolver.py`)](#hybrid-execution-resolver-execution_resolverpy)
+- [Provider Adapters](#provider-adapters)
+- [BYOK Security & SSRF Protection](#byok-security--ssrf-protection)
+- [Prompts & Narrative Boundary](#prompts--narrative-boundary)
+- [Spatial & Planning AI Modules](#spatial--planning-ai-modules)
+- [Fallback Matrix](#fallback-matrix)
+- [Next Steps](#next-steps)
 
 ---
 
-## Architecture Overview
+## Design Principle: Deterministic Core, Advisory AI
 
-BuildWise AI separates **civil calculations** from **natural language synthesis and spatial reasoning**:
-1. **Deterministic Core:** Topography, MCDA scoring, CPWD DSR cost rates, IS 1893 seismic factors, and Vastu orientation are computed mathematically first.
-2. **AI Reasoning Layer:** An LLM adapter interprets the deterministic metrics, generates technical commentary, synthesizes room programs, and reviews layouts.
-3. **Pydantic Validation & Fallback:** If an LLM times out, hallucinates invalid JSON, or violates schema bounds, the pipeline transparently falls back to the deterministic local mock adapter with detailed telemetry annotations.
+BuildWise AI strictly separates **verified engineering numbers** from **AI language generation**:
 
-```mermaid
-flowchart TD
-    Data[Deterministic Analysis Payload] --> Factory[get_ai_adapter(provider)]
-    Factory --> Adapter{Provider Choice}
-    Adapter -->|Groq| GroqAd[GroqExplanationAdapter]
-    Adapter -->|Gemini| GemAd[GeminiExplanationAdapter]
-    Adapter -->|Ollama| OllAd[OllamaExplanationAdapter]
-    Adapter -->|Mock| MockAd[MockExplanationAdapter]
-
-    GroqAd --> CallGroq[httpx POST api.groq.com]
-    GemAd --> CallGem[httpx POST generativelanguage.googleapis.com]
-    OllamaAd --> CallOll[httpx POST localhost:11434]
-
-    CallGroq -- Error / Timeout --> Fallback[Mock Fallback]
-    CallGem -- Error / Timeout --> Fallback
-    CallOll -- Error / Timeout --> Fallback
-
-    CallGroq -- 200 OK --> Parse[Regex JSON Extractor]
-    CallGem -- 200 OK --> Parse
-
-    Parse --> Validate{Pydantic Schema Validation}
-    Validate -- Valid --> Out[Return Commentary & Recs]
-    Validate -- ValidationError --> Fallback
-    Fallback --> Out
-```
+1. **Deterministic Core:** MCDA scoring, slope bands, IS 1893 seismic zones, GloFAS flood discharge, CPWD cost estimates, Vastu scoring, and all floorplan geometry are computed deterministically without LLMs.
+2. **AI Reasoning Layer:** Interprets deterministic data to write engineering summaries, parse client briefs into room constraints, review layouts, explain blocking warnings, and word remediation explanations.
+3. **Hard Boundary & Fallback:** Any numeric/score/cost/seismic claim injected into narrative text is stripped by `services/ai_narrative.py`, and geometry fields are stripped from parsed LLM constraints by `validation_gate.sanitize_llm_constraints()`. Failures fall back transparently to deterministic logic.
 
 ---
 
-## Adapter Pattern & Base Interface
+## Hybrid Execution Resolver (`execution_resolver.py`)
 
-All adapters implement the abstract base interface defined in `app/ai/base_adapter.py`:
+`ExecutionResolver.resolve_plan(user, requested_provider, requested_model)` determines whether each request runs on the built-in deterministic engine or a user's BYOK provider:
 
-```python
-class BaseExplanationAdapter(ABC):
-    @abstractmethod
-    async def generate_explanation(
-        self,
-        analysis_data: Dict[str, Any]
-    ) -> Tuple[str, List[str], Dict[str, str]]:
-        """
-        Returns:
-            - summary: Executive civil engineering summary string.
-            - recommendations: List of structural/architectural action items.
-            - metadata: Telemetry dictionary (provider_used, latency_seconds, model_name, etc.).
-        """
-        pass
-```
+1. **Anonymous requests:** Always resolve to `deterministic` (except in non-production dev environments when `GROQ_API_KEY` or `GEMINI_API_KEY` is explicitly configured).
+2. **Authenticated requests:** Reads the user's `user_ai_preferences` and `user_ai_credentials`. If a connected BYOK credential exists, it is decrypted in memory with AES-256-GCM (bound to `user_id` and `provider`) and passed to `get_ai_adapter()`.
+3. **Automatic Degradation:** Missing keys, `invalid_key` status, decryption errors, timeouts, rate limits (`429`), or malformed outputs fall back to `MockExplanationAdapter` and mark `fallback_used = true` with an explicit `fallback_reason`. Credential failures update the stored credential status to `invalid_key`; rate limits mark `rate_limited`.
 
-Factory instantiation via `app.ai.get_ai_adapter(provider_name)` returns the appropriate instance.
+Every AI-backed workflow (`feasibility_analysis`, `room_program_synthesis`, `requirements_parsing`, `floorplan_advisory`, `floorplan_remediation`, `layout_critic`, `placement_reasoner`) has full deterministic support.
 
 ---
 
-## Provider Implementations
+## Provider Adapters
 
-### 1. Groq Adapter (`GroqExplanationAdapter`)
-Located in `app/ai/groq_adapter.py`.
-- **Default Model:** `openai/gpt-oss-120b`
-- **Fallback Candidate List:**
-  1. User-configured `GROQ_MODEL`
-  2. `openai/gpt-oss-120b`
-  3. `openai/gpt-oss-20b`
-  4. `qwen/qwen3.8-27b`
-  5. `llama-3.3-70b-versatile`
-  6. `llama-3.1-8b-instant`
-- **JSON Enforcement:** Sends `"response_format": {"type": "json_object"}`.
-- **Payload Extraction:** Extracts text bounded by the first `{` and last `}` using `re.search(r'\{.*\}', raw_content, re.DOTALL)`.
-- **Latency:** ~0.6s to 1.5s for 70B parameter models.
+All adapters extend `BaseExplanationAdapter` (`backend/app/ai/base_adapter.py`) and are instantiated via `app.ai.get_ai_adapter(provider, api_key, model, base_url)`:
 
-### 2. Google Gemini Adapter (`GeminiExplanationAdapter`)
-Located in `app/ai/gemini_adapter.py`.
-- **Default Model:** `gemini-2.5-flash-lite`
-- **Candidate Models:**
-  1. `gemini-2.5-flash-lite`
-  2. `gemini-3.5-flash-lite`
-  3. `gemini-3.6-flash`
-  4. `gemini-1.5-flash`
-- **Schema Transformation:** Google Gemini REST API rejects standard JSON Schema keywords such as `additionalProperties`, `title`, and `default`. The `to_gemini_schema()` helper translates Pydantic's JSON schema into Gemini's `responseSchema` proto format.
-- **REST Endpoint:** `https://generativelanguage.googleapis.com/v1beta/models/{target_model}:generateContent?key={api_key}`.
-
-### 3. Local Ollama Adapter (`OllamaExplanationAdapter`)
-Located in `app/ai/ollama_adapter.py`.
-- **Default Endpoint:** `http://localhost:11434/api/generate` (configurable via `OLLAMA_BASE_URL`).
-- **Default Model:** `llama3.2` (or `mistral`).
-- Enables 100% offline, air-gapped engineering analysis with zero external network connectivity.
-
-### 4. Deterministic Mock Adapter (`MockExplanationAdapter`)
-Located in `app/ai/mock_adapter.py`.
-- **Zero External Dependencies:** Requires no API keys and no internet connection.
-- **Deterministic Math:** Evaluates inputs using CPWD DSR schedules, IS 1893 seismic tables, and Indian NBC rules.
-- **Speed:** Sub-millisecond execution (< 1ms).
+| Provider Key | Class & File | Default Model | Supported / Fallback Models |
+| :--- | :--- | :--- | :--- |
+| `mock` / `deterministic` | `MockExplanationAdapter` (`mock_adapter.py`) | `built-in-rules` | Local deterministic rules, zero API keys, zero network. |
+| `groq` | `GroqExplanationAdapter` (`groq_adapter.py`) | `settings.GROQ_MODEL` (`openai/gpt-oss-120b` in `config.py`; `llama-3.3-70b-versatile` in `.env.example` / adapter default) | `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, `llama-3.1-70b-versatile`, `mixtral-8x7b-32768` (also prioritizes live discovered models). |
+| `gemini` | `GeminiExplanationAdapter` (`gemini_adapter.py`) | `gemini-2.5-flash` | `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.0-flash`, `gemini-2.5-pro`, `gemini-flash-latest`. Converts Pydantic schema to Gemini `responseSchema`. |
+| `openai` | `OpenAIExplanationAdapter` (`openai_adapter.py`) | `gpt-4o-mini` | `gpt-4o-mini`, `gpt-4o`, `gpt-4-turbo`, `gpt-3.5-turbo` (plus live `gpt-4*`/`gpt-3.5*`/`o1*`/`o3*`). |
+| `anthropic` | `AnthropicExplanationAdapter` (`anthropic_adapter.py`) | `claude-3-5-haiku-20241022` | `claude-3-5-haiku-20241022`, `claude-3-5-sonnet-20241022`, `claude-3-haiku-20240307`. |
+| `ollama` | `OllamaExplanationAdapter` (`ollama_adapter.py`) | Configured / discovered | `llama3:latest`, `mistral:latest`, `qwen2.5:latest`, `phi3:latest` (calls `{base_url}/api/tags` and generation endpoint). |
 
 ---
 
-## Prompts & JSON Schema Enforcement
+## BYOK Security & SSRF Protection
 
-### System Prompt (`app/ai/prompts.py`)
-```text
-You are an elite Indian Civil and Structural Engineer AI, specializing in
-CPWD (Central Public Works Department) benchmarks, IS 456 (Concrete),
-IS 1893 (Seismic), and NBC 2016 (National Building Code).
-
-Your task is to analyze a construction site based on the provided user parameters
-and generate a strict, mathematically sound feasibility report.
-
-RULES:
-1. MATHEMATICAL ACCURACY: If the user provides a Plinth Area of 2,000 sq ft and a
-   'Premium' grade (approx ₹3,500/sqft), the total base cost MUST be close to ₹70,00,000.
-   Do not hallucinate random numbers. Calculate them.
-2. PARAMETER REFLECTION: Your analysis must explicitly reflect the inputs.
-   If 'Storeys' is G+3, you must recommend deeper foundations (e.g., pile or raft)
-   compared to G+1 (isolated footings).
-3. SEISMIC ZONE: Use the provided Latitude/Longitude to infer the likely Seismic Zone
-   (II, III, IV, or V) per IS 1893 and adjust structural recommendations accordingly.
-4. NO FLUFF: Output ONLY valid JSON matching the provided schema. No markdown,
-   no introductory text.
-```
-
-### Standardized User Prompt
-```text
-Analyze this site: Lat={lat}, Lon={lon}, Area={area} sqft, Grade={grade}, Typology={typology}, Storeys={storeys}, Ground Coverage={coverage}%.
-```
+- **Encryption at Rest (`backend/app/services/ai_crypto.py`):** Keys are sanitized (stripping whitespace, quotes, invisible Unicode chars, and leading `Bearer ` prefixes) and encrypted with **AES-256-GCM** using a 256-bit key derived from `AI_CREDENTIAL_ENCRYPTION_KEY` via domain-separated SHA-256 (`buildwise-byok-encryption-v1`), bound to the user ID and provider name as associated context. Only masked `key_hint` values are returned to clients.
+- **SSRF Validation (`backend/app/ai/ssrf.py`):** Custom `ollama` base URLs are validated with `validate_outbound_url()` before making outbound validation or inference calls, blocking cloud metadata endpoints and unauthorized private networks.
+- **Error Classification (`backend/app/ai/errors.py`):** Maps provider HTTP/network exceptions into typed `ProviderErrorCode` values (`invalid_key`, `rate_limited`, etc.) without leaking credentials.
 
 ---
 
-## Architect Placement Reasoner
+## Prompts & Narrative Boundary
 
-Located in `app/ai/placement_reasoner.py`.
-
-Before the spatial dissection engine places rooms on a grid, the LLM placement reasoner is invoked at `temperature=0` to determine room bands and functional adjacencies:
-- **Input:** Required room types, plot dimensions, frontage orientation, Vastu entrance preferences, and solar axis.
-- **Output:** JSON mapping of room types to depth bands (`front`, `middle`, `rear`, `flank`), target zones, and door connection rules.
-- **Safety Gate:** The raw LLM response is **never** passed directly to the solver. It is piped through `validate_and_repair_placement()` in `app/placement/validator.py`, which deterministically enforces the Knowledge Base rules (e.g. forcing Pooja away from Bathrooms and clamping Living to the front band).
+- **System Prompt (`backend/app/ai/prompts.py`):** `CIVIL_ENGINEER_SYSTEM_PROMPT` instructs the model to respect the already-certified deterministic dossier (suitability score, CPWD cost schedule, IS 1893 seismic zone, measured slope, orientation), reflect project storeys/typology/client brief, and return strict JSON only.
+- **User Prompt Builder:** `build_rich_site_analysis_prompt()` passes the complete certified site metrics and top 8 severity-ranked recommendations.
+- **Narrative Sanitizer (`backend/app/services/ai_narrative.py`):** `sanitize_narrative()`, `sanitize_narrative_list()`, and `sanitize_structured_narrative()` remove any currency/score/rate/seismic-zone claims from LLM text before returning it. Redactions are recorded in `ai_metadata.narrative_redactions`, and `ai_metadata.narrative_class` is set to `"advisory_non_certified"`.
 
 ---
 
-## Architectural Layout Critic & Caching
+## Spatial & Planning AI Modules
 
-Located in `app/ai/layout_critic.py`.
-
-Once the Dissection Engine solves the floor plan geometry, the **Layout Critic** performs an independent architectural audit.
-
-```mermaid
-flowchart LR
-    Geom[Floor Plan RectanglesModel] --> Hash[SHA-256 Layout Hash]
-    Hash --> Cache{In-Memory Cache TTL 1hr}
-    Cache -- Hit --> CachedVerdict[Return Cached Verdict]
-    Cache -- Miss --> Prompt[Build Review Payload]
-    Prompt --> LLM[Evaluate via LLM temperature=0]
-    LLM --> Decision{Pass or Fail?}
-    Decision -- Fail --> Violations[Flag Invariants & Force Fallback Template]
-    Decision -- Pass --> Accept[Accept Layout]
-```
-
-### In-Memory Cache
-- Caches results by `SHA-256` digest of rounded room coordinates and door connections.
-- **TTL:** 1 hour (`3600.0` seconds).
-- Identical floor plan layouts bypass external API calls entirely.
-
-### Critic Checks:
-1. No bathrooms or kitchens positioned centrally or acting as through-passages.
-2. No narrow strip rooms (width $< 2.4\text{ m}$).
-3. Direct exterior ventilation for all wet rooms.
-4. No primary circulation traversing private bedrooms.
+| Module | Role | Caching / Guard |
+| :--- | :--- | :--- |
+| `ai/blueprint_program.py` | Synthesizes a `RoomProgram` from project parameters and client notes before the solver runs. | Deterministic fallback programs (`FALLBACK_PROGRAMS`). |
+| `ai/requirements_parser.py` | Parses free-text client notes into `ExtractedClientConstraints` (`POST /api/parse-requirements`). | Strips geometry fields; deterministic regex fallback (`parse_client_requirements_fallback`). |
+| `ai/placement_reasoner.py` | Optional pre-solver placement reasoning (`temperature=0`) mapping room types to depth bands and zones. | Never trusted raw — validated and repaired by `app/placement/validator.py`. |
+| `ai/layout_critic.py` | Post-solve architectural sanity review checking central wet rooms, strip rooms (< 2.4 m), exterior walls, and private through-traffic. | Thread-safe LRU cache (`max=256`, TTL `3600s`) keyed on SHA-256 of rounded layout geometry. |
+| `ai/floorplan_advisor.py` | Writes plain-language `advisory_non_certified` text explaining why a plan failed and what measured remediation options change (`POST /api/floorplan/advisory`). | Thread-safe LRU cache (`max=64`), `7.0s` timeout; strips digits, storey labels, and outcome promises. |
+| `services/blueprint_ai_advisor.py` | Categorizes blueprint warnings into 7 categories (`Critical Issues`, `Structural & Engineering`, `Building Code & Compliance`, `Architectural & Layout`, `Space & Dimension`, `Circulation & Accessibility`, `Optimization Opportunities`), groups root causes, and outputs prioritized actions (`POST /api/floorplan/ai-analysis`). | Thread-safe LRU cache (`max=128`, TTL `3600s`); instant `DeterministicWarningAnalyzer` fallback. |
 
 ---
 
-## Resilience & Fallback Matrix
+## Fallback Matrix
 
-| Failure Mode | Trigger | System Behavior | User Impact |
-|:---|:---|:---|:---|
-| **Missing API Key** | Empty `GROQ_API_KEY` / `GEMINI_API_KEY` | Routes to `MockExplanationAdapter` | Instant result; `provider_used="mock_fallback"` |
-| **API Timeout / 5xx** | Groq/Gemini API down or latency > 12s | Catches exception, falls back to Mock | Request completes; warning appended to response |
-| **Malformed JSON** | Model emits markdown or incomplete JSON | Regex extractor attempts extraction; falls back to Mock on syntax error | Zero UI crash; fallback explanation rendered |
-| **Pydantic ValidationError** | Model output deviates from schema types | Discards invalid output, falls back to Mock with sanitized types | Validated response returned; warning logged |
-| **Critic Rejection** | Critic detects architectural rule violation | Re-solves geometry using forced canonical reference template | Flawless floor plan geometry guaranteed |
-
----
-
-## Navigation
-- **Previous:** [← Backend API Reference](backend-api.md)
-- **Next:** [Generative Blueprint Engine →](blueprint-engine.md)
+| Failure Mode | System Behavior | Response Signal |
+| :--- | :--- | :--- |
+| Missing key / anonymous user | Runs built-in deterministic engine | `execution_mode="deterministic"`, `provider_used="deterministic_engine"` (or `"mock"`) |
+| Invalid key / `401` / `403` | Marks credential `invalid_key` and falls back | `fallback_used=true`, `fallback_reason` set |
+| Rate limited (`429`) / timeout / `5xx` | Marks `rate_limited` (on `429`) and falls back | `fallback_used=true`, warning appended |
+| Malformed JSON or Pydantic `ValidationError` | Discards LLM output and returns deterministic fallback | `provider_used="mock_fallback_validation_error"` |
+| Advisor timeout or missing key | Leaves deterministic remediation summary authoritative | `narrative=null`, disclosed `meta.fallback_reason` |
 
 ---
-*BuildWise AI • [MIT License](../LICENSE) • Copyright (c) 2026 Rolan Lobo*
+
+[← Previous: Backend API Reference](backend-api.md) | [Next: Blueprint Engine →](blueprint-engine.md)

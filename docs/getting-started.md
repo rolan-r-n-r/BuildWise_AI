@@ -1,178 +1,174 @@
 # Getting Started with BuildWise AI
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](../LICENSE)
-[![Frontend: Vite + React](https://img.shields.io/badge/Frontend-Vite%20%7C%20React%2019-61DAFB.svg)](../frontend)
-[![Backend: FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg)](../backend)
-[![APIs: Zero Paid](https://img.shields.io/badge/APIs-Zero%20Paid%20Dependencies-brightgreen.svg)](#zero-paid-api-guarantee)
-
-Comprehensive onboarding guide covering prerequisites, environment configuration, first analysis execution, and troubleshooting.
-
----
+Onboarding guide covering prerequisites, local installation, environment configuration, first analysis walkthrough, and troubleshooting.
 
 ## Table of Contents
 
 - [Prerequisites](#prerequisites)
 - [Installation & Quick Start](#installation--quick-start)
-  - [Backend Setup](#backend-setup)
-  - [Frontend Setup](#frontend-setup)
-  - [One-Click Windows Launcher](#one-click-windows-launcher)
 - [Environment Configuration](#environment-configuration)
-  - [Backend Configuration (`backend/.env`)](#backend-configuration-backendenv)
-  - [Frontend Configuration (`frontend/.env`)](#frontend-configuration-frontendenv)
 - [First Analysis Walkthrough](#first-analysis-walkthrough)
-- [Troubleshooting & FAQ](#troubleshooting--faq)
+- [Troubleshooting](#troubleshooting)
 - [Next Steps](#next-steps)
 
 ---
 
 ## Prerequisites
 
-Ensure the following tools are installed on your host system:
-
 | Tool | Minimum Version | Recommended Version | Verification Command |
 | :--- | :--- | :--- | :--- |
-| **Python** | 3.11+ | 3.12 or 3.13 | `python --version` |
-| **Node.js** | 18.0+ | 20.x or 22.x LTS | `node --version` |
+| **Python** | 3.10+ | 3.12 (matches CI) | `python --version` |
+| **Node.js** | 18.0+ | 22.x LTS (matches CI) | `node --version` |
 | **npm** | 9.0+ | 10.x+ | `npm --version` |
 | **Git** | 2.30+ | Latest | `git --version` |
 
 > [!NOTE]
-> No database engine (PostgreSQL, Redis, MongoDB) is required. BuildWise AI computes civil engineering algorithms, spatial CSP dissections, and PDF dossiers in-memory with deterministic caching.
+> No external database server is required for local development. BuildWise initializes a local SQLite database at `backend/data/buildwise.db` automatically on startup. Production deployments use PostgreSQL (e.g., Supabase) via `DATABASE_URL`.
 
 ---
 
 ## Installation & Quick Start
 
-### Backend Setup
-
-```bash
-# 1. Navigate to the backend directory
-cd backend
-
-# 2. Create and activate a Python virtual environment
-python -m venv .venv
-# On Windows (PowerShell):
-.venv\Scripts\Activate.ps1
-# On Linux/macOS:
-source .venv/bin/activate
-
-# 3. Install backend dependencies
-pip install -r requirements.txt
-
-# 4. Create your local environment file
-cp .env.example .env
-
-# 5. Start the FastAPI development server
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Verify backend health at:
-- Swagger Interactive Docs: `http://localhost:8000/docs`
-- Health Endpoint: `http://localhost:8000/api/health`
-
-### Frontend Setup
-
-In a new terminal window:
-
-```bash
-# 1. Navigate to the frontend directory
-cd frontend
-
-# 2. Install Node dependencies
-npm install
-
-# 3. Create your local environment file
-cp .env.example .env
-
-# 4. Start Vite development server
-npm run dev
-```
-
-Open your browser at **`http://localhost:5173`**.
-
 ### One-Click Windows Launcher
-
-On Windows systems, you can start both services simultaneously using the root launcher:
 
 ```bat
 .\run_project.bat
 ```
 
-This batch script automatically performs first-time bootstrapping (creates Python venv in `backend/`, installs `requirements.txt`, installs `node_modules` in `frontend/`), frees stale ports 8000 and 5173, and launches both the FastAPI backend and Vite frontend services. On subsequent runs, it skips installation and launches immediately. You can force reinstallation at any time by running `.\run_project.bat --install`.
+On first run, `run_project.bat`:
+1. Creates a Python virtual environment at `backend\venv` and installs `backend/requirements.txt`.
+2. Creates `backend\.env` from `backend/.env.example` with fresh random local values for `BETTER_AUTH_SECRET` and `AI_CREDENTIAL_ENCRYPTION_KEY`.
+3. Installs npm dependencies in `frontend/node_modules` and copies `frontend/.env.example` to `frontend/.env`.
+4. Frees stale processes listening on ports `8000` and `5173`.
+5. Starts the backend via `python run_backend.py` and the frontend via `npm run dev`.
+
+Subsequent runs skip installation. Pass `--install`, `--setup`, or `-s` to force reinstallation.
+
+### Manual Backend Setup
+
+```bash
+cd backend
+
+# Create and activate virtual environment (matches run_project.bat & .gitignore)
+python -m venv venv
+# Windows (PowerShell):
+.\venv\Scripts\Activate.ps1
+# Linux / macOS:
+source venv/bin/activate
+
+pip install -r requirements.txt
+cp .env.example .env
+
+# Option A: run via launcher script (reads HOST, PORT, and reload setting from .env)
+python run_backend.py
+
+# Option B: run via uvicorn directly
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Verify the backend:
+- Interactive OpenAPI docs: `http://localhost:8000/docs`
+- Liveness probe: `http://localhost:8000/api/health`
+- Readiness probe (checks DB connectivity): `http://localhost:8000/api/ready`
+
+> [!TIP]
+> `backend/requirements.txt` includes optional satellite-vision packages (`torch`, `transformers`, `scipy`, `rasterio`). If you do not need SegFormer CPU segmentation, keep `ENABLE_SEGFORMER=false` (the default) so `/api/site-vision` runs in spectral-index mode with lower memory usage.
+
+### Manual Frontend Setup
+
+In a second terminal:
+
+```bash
+cd frontend
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Open `http://localhost:5173`.
 
 ---
 
 ## Environment Configuration
 
-### Backend Configuration (`backend/.env`)
+### Backend (`backend/.env`)
 
-| Variable | Default Value | Description |
-| :--- | :--- | :--- |
-| `ENVIRONMENT` | `development` | Application environment (`development` or `production`). |
-| `HOST` | `127.0.0.1` | Network interface IP binding. Use `0.0.0.0` for containerized/cloud deployments. |
-| `PORT` | `8000` | HTTP port on which the FastAPI application listens. |
-| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated list of origins allowed for cross-origin browser requests. |
-| `COOKIE_SAMESITE` | `lax` | Local HTTP cookie policy (`lax` + `COOKIE_SECURE=false`). Use `none` + `COOKIE_SECURE=true` in cross-site HTTPS production. |
-| `AI_CREDENTIAL_ENCRYPTION_KEY` | *(unique random secret)* | Required for encrypting signed-in users' BYOK API keys (AES-256-GCM) at rest. Auto-generated on first run by `run_project.bat`. |
-| `DEFAULT_AI_PROVIDER` | `mock` | Server default AI engine (`mock`, `groq`, `gemini`, `openai`, `anthropic`, `ollama`). Keeping `mock` runs locally with deterministic rule-based insights and zero API keys. |
-| `ENABLE_DEV_OTP_BYPASS` | `false` | Explicit opt-in local OTP bypass (`123456`) when Brevo is unconfigured. Automatically ignored when `ENVIRONMENT=production`. |
-| `GROQ_API_KEY` | *(empty)* | Optional server-side key for Groq Cloud (default model `llama-3.3-70b-versatile`; override with `GROQ_MODEL`). |
-| `GEMINI_API_KEY` | *(empty)* | Optional server-side key for Google Gemini (`gemini-2.5-flash`). |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Local self-hosted Ollama endpoint when `ollama` is selected. |
-| `ENABLE_SEGFORMER` | `false` | Optional CPU semantic segmentation (`true` requires PyTorch/Transformers; keep `false` on 512 MB free-tier hosts). |
+Reference values from `backend/.env.example` and `backend/app/config.py`:
+
+| Variable | Required | Default (`config.py`) | Description |
+| :--- | :---: | :--- | :--- |
+| `ENVIRONMENT` | No | `development` | `development` or `production` (also checks `ENV`). |
+| `HOST` | No | `127.0.0.1` (`0.0.0.0` in prod/Render) | Bind interface for `run_backend.py`. |
+| `PORT` | No | `8000` | HTTP port. |
+| `CORS_ORIGINS` | Prod | `http://localhost:5173,http://127.0.0.1:5173,...` | Allowed browser origins. Accepts comma-separated values or a JSON array. |
+| `CORS_ORIGIN_REGEX` | No | `^https://(buildwise-studio[a-zA-Z0-9-]*\|buildwise[a-zA-Z0-9-]*)\.vercel\.app$` | Optional regex for preview deployments. |
+| `COOKIE_SAMESITE` | Prod | `lax` (`none` in prod) | Session cookie `SameSite` policy. Use `none` for cross-site HTTPS (Vercel → Render). |
+| `COOKIE_SECURE` | Prod | `false` (`true` in prod) | Set `true` in production HTTPS environments. |
+| `TRUSTED_PROXIES` | No | `127.0.0.1,::1,testclient,localhost` | Direct peers trusted to supply `X-Forwarded-For` for rate limiting. |
+| `DATABASE_URL` | Prod | *(empty)* | PostgreSQL connection URL (`postgres://` or `postgresql://`). Empty uses SQLite. |
+| `DATABASE_PATH` | No | `data/buildwise.db` (relative to `backend/`) | SQLite file path when `DATABASE_URL` is unset. |
+| `BETTER_AUTH_SECRET` | **Prod** | dev placeholder | 32+ character signing secret. Must be replaced in production. |
+| `BETTER_AUTH_URL` | Prod | `http://localhost:5173` | Frontend origin used in CSRF trusted-origin checks. |
+| `AI_CREDENTIAL_ENCRYPTION_KEY` | **Prod** | dev placeholder | 32+ character secret used to derive the AES-256-GCM key for stored BYOK credentials. |
+| `DEFAULT_AI_PROVIDER` | No | `mock` | Server default: `mock`, `groq`, `gemini`, `openai`, `anthropic`, or `ollama`. |
+| `BREVO_API_KEY` | Prod | *(empty)* | Brevo v3 API key for email verification and password reset OTP delivery. |
+| `BREVO_SENDER_EMAIL` | Prod | `security@buildwise.ai` | Verified sender email address in Brevo. |
+| `BREVO_SENDER_NAME` | No | `BuildWise AI` | Sender display name for OTP emails. |
+| `ENABLE_DEV_OTP_BYPASS` | No | `false` | Local-only opt-in allowing OTP `123456` when `ENVIRONMENT != production` and `BREVO_API_KEY` is unset. Ignored in production. |
+| `GROQ_API_KEY` | No | *(empty)* | Optional dev/server-side key for Groq Cloud. |
+| `GROQ_MODEL` | No | `openai/gpt-oss-120b` (`llama-3.3-70b-versatile` in `.env.example`) | Default Groq model override. |
+| `GEMINI_API_KEY` | No | *(empty)* | Optional dev/server-side key for Google Gemini. |
+| `OLLAMA_BASE_URL` | No | `http://localhost:11434` | Default Ollama host URL when `ollama` is selected. |
+| `ENABLE_SEGFORMER` | No | `false` | Enables CPU SegFormer-B0 segmentation in `/api/site-vision`. Keep `false` on 512 MB hosts. |
 
 > [!TIP]
-> **BYOK & Zero-Key Deterministic Mode:** Leaving `GROQ_API_KEY` and `GEMINI_API_KEY` empty is completely valid. BuildWise runs out of the box with `DEFAULT_AI_PROVIDER=mock` (deterministic civil engineering insights with explicit fallback/deterministic provenance). Signed-in users can connect personal Bring Your Own Key (BYOK) credentials for **Google Gemini**, **Groq**, **OpenAI**, **Anthropic**, or **Ollama** anytime under **Settings → AI Provider**, or switch explicitly to **Deterministic (No Key)**. Never commit real `.env` keys to Git.
+> **Zero-Key Mode & BYOK:** Leaving `GROQ_API_KEY` and `GEMINI_API_KEY` empty runs BuildWise with the built-in deterministic engine (`DEFAULT_AI_PROVIDER=mock`). Signed-in users can configure personal API keys for **Groq**, **Google Gemini**, **OpenAI**, **Anthropic**, or **Ollama** under **Settings → AI Provider**; keys are encrypted at rest with AES-256-GCM. Never commit `.env` files or secrets to Git.
 
-### Frontend Configuration (`frontend/.env`)
+### Frontend (`frontend/.env`)
 
-| Variable | Default Value | Description |
-| :--- | :--- | :--- |
-| `VITE_API_URL` | `http://localhost:8000` | Base URL of the backend API service accessed by Axios/fetch calls. |
+| Variable | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `VITE_API_URL` | No | `http://localhost:8000` | Backend API base URL (no trailing slash). |
+| `VITE_WAKEUP_URL` | No | *(empty)* | Optional custom wake-up probe URL; defaults to `${VITE_API_URL}/api/wake-up`. |
+| `VITE_PREVIEW_PROTOTYPES` | No | *(unset)* | Set to `1` to enable the `/preview` trace prototype route outside `vite dev`. |
 
 ---
 
 ## First Analysis Walkthrough
 
-1. **Launch the Web App:** Navigate to `http://localhost:5173`.
-2. **Select a Construction Site:**
-   - **Click on the Map:** Click anywhere on the map canvas to place the pin (e.g. Bangalore, Mumbai, or Delhi).
-   - **Or Enter Coordinates:** Use the input drawer to type latitude/longitude directly (e.g., `12.9716, 77.5946`).
-3. **Configure Project Scope:**
-   - **Built-up Area:** Set desired square footage (e.g. 2,400 sq ft).
-   - **Building Typology:** Select `residential_single`, `residential_multi`, `commercial`, or `industrial`.
-   - **Storeys & Quality Grade:** Choose storeys (1–4) and specification grade (`standard`, `premium`, `luxury`).
-4. **Trigger Analysis:** Click **Analyze Site Feasibility**.
-   - Within 1.5–2.5 seconds, the multi-factor MCDA suitability radar, IS 1893 seismic risk, GloFAS river discharge, CPWD cost breakdown, and Vastu orientation compass render in the HUD.
-5. **Generate Architectural Blueprint:**
-   - Click **Generate Architectural Blueprint** in the Report Sheet.
-   - The spatial dissection engine constructs an architecturally sane floor plan with verified circulation, leaf bathrooms, and zero voids.
-6. **Export Dossier:** Click **Export PDF Report** to download the vector engineering dossier.
+1. **Open BuildWise:** Visit `http://localhost:5173`. The marketing landing page loads at `/`.
+2. **Create an Account & Verify Email:** Navigate to `/sign-up`, register, and verify your email with the 6-digit OTP at `/verify-email`.
+   - For local testing without Brevo, set `ENABLE_DEV_OTP_BYPASS=true` in `backend/.env` (with `ENVIRONMENT=development` and empty `BREVO_API_KEY`) and enter `123456`.
+3. **Enter the Workspace (`/app`):** After verification, `/app` opens the MapLibre workspace.
+4. **Select or Trace a Site:** Click the map, search an address, enter WGS84 coordinates, or trace a plot boundary polygon.
+5. **Configure Project Parameters:** Set built-up area (500–50,000 sq ft), building typology (`residential_single`, `residential_multi`, `commercial`, `industrial`), storeys (1–4), quality grade (`basic`, `standard`, `premium`), ground coverage ratio (0.40–0.75), and optional client notes.
+6. **Run Analysis:** Submit to execute `POST /api/analyze`. Suitability scoring, IS 1893 seismic zoning, flood discharge, CPWD costs, orientation, land value, Vastu advisory, and engineering recommendations appear in the HUD and ReportSheet drawer (`Overview`, `Hazards`, `Ecology`, `Cost & Plan`).
+7. **Generate Blueprint & Remediate:** Open **Cost & Plan → Blueprint** to generate a deterministic multi-floor layout with its L1–L16 validation gate, certificate, ranked scheme alternatives, and measured remediation options.
+8. **Save & Export:** Save the study to your account (with immutable blueprint version history) and export the ReportLab vector PDF dossier.
 
 ---
 
-## Troubleshooting & FAQ
+## Troubleshooting
 
-| Symptom / Error | Root Cause | Solution |
+| Symptom | Likely Cause | Fix |
 | :--- | :--- | :--- |
-| `net::ERR_CONNECTION_REFUSED` at `http://localhost:8000` | Backend server is not running or failed during boot. | Check backend terminal logs. Confirm virtual environment is activated and run `uvicorn app.main:app --reload`. |
-| `429 Rate limit exceeded` | Client exceeded 30 requests per 60 seconds per IP limit. | The sliding window limiter resets automatically within 60 seconds. |
-| Map tiles render blank | Network block or corporate firewall on open tile CDN. | Toggle map style in the top right to `Satellite` (ESRI) or `Terrain` (OpenTopoMap) via `MapStyleSelector`. |
-| PDF download returns `500 Server Error` | Missing `reportlab` font or corrupted SVG XML payload. | Run `pytest tests/reports/test_pdf_report_v9.py` in `backend/` to isolate ReportLab canvas failures. |
-| TypeScript build error in frontend | Outdated dependencies or modified interfaces. | Run `npm run build` in `frontend/` to view exact compiler diagnostic errors. |
+| `ERR_CONNECTION_REFUSED` on `:8000` | Backend not running or failed to boot. | Activate `backend\venv` and run `uvicorn app.main:app --reload`; inspect startup logs. |
+| `429 Rate limit exceeded` | Request budget hit (`30/min` core analysis, `60/min` map proxies, `45/min` wake-up, `20/min` AI config, or auth endpoint limiters). | Wait up to 60 seconds for the sliding window to reset. |
+| `403 CSRF validation failed` | Mutating request with a session cookie came from an unlisted `Origin` or `Referer`. | Confirm `CORS_ORIGINS` and `BETTER_AUTH_URL` match your frontend URL exactly. |
+| OTP emails do not arrive locally | `BREVO_API_KEY` is unset in local development. | Configure Brevo credentials, or set `ENABLE_DEV_OTP_BYPASS=true` locally (never in production) and use OTP `123456`. |
+| Map tiles render blank | Firewall or CDN issue on OpenFreeMap. | Wait for the automatic OSM/Carto raster fallback, or switch to **Satellite** / **Terrain** in `MapStyleSelector`. |
+| `503` on `/api/ready` | Database file path unwritable or PostgreSQL `DATABASE_URL` unreachable. | Check `DATABASE_PATH` permissions locally or `DATABASE_URL` / SSL settings in production. |
+| PDF generation fails | ReportLab or font loading error (`backend/app/assets/fonts/`). | Run `python -m pytest tests/reports/test_pdf_report_v9.py` from `backend/`. |
+| Frontend TypeScript build errors | Type mismatch or stale `node_modules`. | Run `npm run build` in `frontend/` to inspect exact `tsc -b` diagnostics. |
 
 ---
 
 ## Next Steps
 
-- Explore the complete [Architecture Overview](architecture.md)
-- Learn about the [Frontend Design Language](frontend.md)
-- Inspect the [Backend API Reference](backend-api.md)
+- [System Architecture](architecture.md)
+- [Frontend Architecture & Design System](frontend.md)
+- [Backend API Reference](backend-api.md)
 
 ---
 
-[Next: Architecture Overview →](architecture.md)
-
-### License
-
-Distributed under the MIT License. See [LICENSE](../LICENSE) for details.
+[Next: System Architecture →](architecture.md)

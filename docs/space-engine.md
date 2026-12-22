@@ -1,5 +1,5 @@
 # Space Engine
-> `Deterministic Solver` • `Ontology as Data` • `L1–L15 Gate` • `Invariant Sweep` • `Certificates`
+> `Deterministic Solver` • `Ontology as Data` • `L1–L16 Gate` • `Invariant Sweep` • `Certificates`
 
 How BuildWise turns a plot, a typology and a programme into a certified floor plan —
 and how you can verify the claim yourself instead of trusting the sheet.
@@ -40,7 +40,7 @@ FloorPlanRequest
           ├─ _lock_vertical_anchors()    stair/duct cores, identical on every storey
           ├─ _resolve_floor_plate_masks() wing bands as present / terrace / void
           ├─ _partition_floor_plate()    per-typology partitioners (T1–T4)
-          └─ evaluate_validation_gate() L1–L15 stack + certificate
+          └─ evaluate_validation_gate() L1–L16 stack + certificate
               └─ drawing_ir.py           SVG / ReportLab PDF sheets from the same model
 ```
 
@@ -48,12 +48,12 @@ FloorPlanRequest
 |:--|:--|:--|
 | Service | `floorplan/floorplan_service.py` | public entry point, cache bypass, response assembly |
 | Engine | `floorplan/engine.py` | envelope, cores, bands, partitioners, warnings |
-| Ontology | `floorplan/ontology.py` | 57 space types: zone, hygiene class, minima, relations, furniture sets |
+| Ontology | `floorplan/ontology.py` | 60 space types: zone, hygiene class, minima, relations, furniture sets |
 | Solver | `floorplan/constrained_solver.py` | constrained rectangular-plate placement for the scheme portfolio |
 | Schemes | `floorplan/scheme_solver.py` | ranked alternatives behind `include_scheme_alternatives` |
 | Land economics | `floorplan/land_economics.py` | programme demand vs buildable, residual absorption |
 | Identity | `floorplan/identity.py` | one resolved name per space, shared by model, schedule, SVG, PDF |
-| Gate | `floorplan/validation_gate.py` | L1–L15 evaluation and the certificate |
+| Gate | `floorplan/validation_gate.py` | L1–L16 evaluation and the certificate |
 | Drawing | `floorplan/drawing_ir.py` | vector sheets that read only the model |
 
 ## Engine subsystems and contracts
@@ -62,7 +62,7 @@ Each subsystem is verified by its own regression suite:
 
 | Subsystem | What it makes true | Where |
 |:--|:--|:--|
-| Ontology as data | Every space carries a zone, hygiene class, furniture set, clear-area basis and orientation preferences; 57 catalogue entries; relations algebra for forbidden / facing / above pairs | `ontology.py`, `tests/blueprint/test_coverage_truth.py`, `tests/blueprint/test_ontology_contracts.py` |
+| Ontology as data | Every space carries a zone, hygiene class, furniture set, clear-area basis and orientation preferences; 60 catalogue entries; relations algebra for forbidden / facing / above pairs | `ontology.py`, `tests/blueprint/test_coverage_truth.py`, `tests/blueprint/test_ontology_contracts.py` |
 | Constrained solver & schemes | Deterministic plate solver plus three ranked profiles (`max_area`, `max_light_vent`, `max_vastu`) that can actually be selected and re-solved | `constrained_solver.py`, `scheme_solver.py`, `tests/blueprint/test_scheme_selection.py`, `tests/blueprint/test_scheme_solver.py` |
 | Land economics | Programme area demanded from the ontology, programme-aware footprint (opt-in), residual absorption, and a land report on every response | `land_economics.py`, `tests/blueprint/test_land_economics.py` |
 | Identity as naming source | Model label, wall-graph schedule, SVG text, PDF legend and service classification all read one `SpaceIdentity` | `identity.py`, `tests/blueprint/test_scheme_picker_wiring.py`, `tests/blueprint/test_space_identity.py` |
@@ -72,13 +72,13 @@ Each subsystem is verified by its own regression suite:
 
 ## Two independent judges: gate layers and sweep invariants
 
-**The gate (L1–L15)** runs inside generation and is what the certificate reports.
+**The gate (L1–L16)** runs inside generation and is what the certificate reports.
 Overall status is the worst layer (FAIL > WARN > N/A > PASS). A layer that genuinely
 does not apply is N/A with an explicit reason and never counts as a pass; a layer whose
 evaluator did not run is a FAIL, because an absent evaluator is not evidence of compliance.
 
 ```text
-L1  Geometry & statutory        L6  Stair as computed object   L11 Terrace drainage
+L1  Geometry & statutory        L6  Stair as computed object   L11 Terrace drainage     L16 Proportion & surplus
 L2  Door swings                 L7  Vastu (advisory)           L12 Structural
 L3  Bathroom clearances         L8  Program intent             L13 Accessibility
 L4  Furniture clearances        L9  Ventilation                L14 Fire & egress
@@ -227,12 +227,8 @@ register, which is why they are counted individually rather than collapsed into 
 
 Stated plainly, because a certificate nobody audits is decoration:
 
-- The backend suite is green (**1,352 passed, 1 skipped**), including the standing
-  sweep tests and the cross-process determinism matrix.
-- The 56-case market-mix matrix (rect and near-rect plates, 12 × 15 to 40 × 60 m,
-  typology-default programmes, 1–3 storeys) certifies **30 of 49 plausible cases
-  (61.2%)**: T1 14/14, T2 10/14, T3 2/13, T4 4/8. All 7 implausible briefs are
-  declined with named reasons, and no implausible brief is certified.
+- The backend suite currently collects **1,621 tests across 86 test modules** (`python -m pytest tests/ --collect-only -q`), including the standing sweep tests, cross-process determinism matrix, auth/DB isolation suites, and BYOK AI contract suites.
+- Historical baseline figures recorded from the engine's 56-case market-mix matrix (rect and near-rect plates, 12 × 15 to 40 × 60 m, typology-default programmes, 1–3 storeys): **30 of 49 plausible cases (61.2%)** certified (T1 14/14, T2 10/14, T3 2/13, T4 4/8), with all 7 implausible briefs declined with named reasons. (Re-run `python scripts/qa_invariant_sweep.py` to refresh against any solver changes.)
 - The invariant sweep reports **0 true failures**; its 2,000 disclosed entries are
   occurrence-level relaxations carried in the payload, not gate failures.
 - On the canonical 12 × 15 T2 plate the compact pocket plan puts every unit room at

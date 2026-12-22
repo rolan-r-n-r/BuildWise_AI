@@ -10,7 +10,7 @@ BuildWise AI's frontend is an engineered, responsive spatial workspace built wit
 Components rendered inside fixed-width or constrained surfaces (the 380px left rail, 460px right rail, slide-over results drawer, and modals) **must not use viewport breakpoints** (`sm:`, `md:`, `lg:`, `xl:`) for internal layout or styling decisions.
 - **Rule**: Internal layout decisions must be governed by container queries (via `@tailwindcss/container-queries`, e.g. `@container`, `@sm:`, `@md:`, `@lg:`) or intrinsic CSS layouts (such as `flex-wrap`, `min-w-0`, and natural vertical stacking).
 - **Rationale**: In desktop layouts with fixed sidebars (e.g. 460px rail on a 2560px screen), viewport queries like `sm:` or `md:` evaluate true based on the 2560px window width, causing components to attempt horizontal multi-column layouts inside a narrow 460px container, resulting in clipping and off-canvas projection.
-- **Enforcement**: Rail components (`ScoreSummaryCard`, `FactorBreakdown`, `OrientationCompass`, `CostBreakdownTable`, `RiskMatrix`, `RecommendationPanel`, `CoordinatesInput`, `AnalysisForm`, and `EmptyState`) utilize `@container` root classes and container variants exclusively.
+- **Enforcement**: Rail components (`OrientationCompass`, `CostBreakdownTable`, `RiskMatrix`, `RecommendationPanel`, `CoordinatesInput`, `AnalysisForm`, and `EmptyState`) utilize `@container` root classes and container variants exclusively.
 
 ### Intentional Truncation Whitelist
 - **Rule**: `truncate` and `line-clamp` are forbidden on analytical cards, factor names, risk matrices, plinth rates, coordinates, and methodology descriptions.
@@ -31,7 +31,7 @@ Components rendered inside fixed-width or constrained surfaces (the 380px left r
 
 ## 2. Verification & Automated UI Audit Suite
 
-The repository includes a permanent, headless Chromium UI integrity audit suite in `scripts/audit.cjs` that programmatically evaluates 10 viewport/drawer/state combinations:
+The repository includes a permanent, headless Chromium UI integrity audit suite in `scripts/audit.cjs` that programmatically evaluates 9 responsive viewports across empty, loaded, and drawer states:
 
 ```bash
 # Run the automated UI integrity audit suite
@@ -75,6 +75,11 @@ npm run lint
 # TypeScript verification & Production build
 npm run build
 
+# Run full build + 13 Node unit/contract gates
+npm run gates
+
 # Run automated UI integrity audit
 npm run audit:ui
 ```
+
+For full component, token, routing, and testing documentation, see [`docs/frontend.md`](../docs/frontend.md) and [`docs/testing.md`](../docs/testing.md).

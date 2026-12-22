@@ -1,128 +1,96 @@
 # Backend API Reference
-> `FastAPI` • `REST` • `JSON Mode` • `Pydantic v2` • `Rate Limiting`
 
-Comprehensive reference for the BuildWise AI backend service (`app.main:app`). Covers REST endpoints, request/response contracts, rate limiting, CORS configuration, and the fallback/degraded mode specification.
-
----
+REST API reference for the BuildWise AI FastAPI backend (`backend/app/main.py`, `backend/app/auth/routes.py`, `backend/app/ai/routes.py`).
 
 ## Table of Contents
-- [Overview](#overview)
-- [Base URL & Middleware](#base-url--middleware)
-  - [CORS Policy](#cors-policy)
-  - [Rate Limiting](#rate-limiting)
-- [Endpoints](#endpoints)
-  - [1. GET /api/status](#1-get-apistatus)
-  - [2. GET /api/health](#2-get-apihealth)
-  - [3. POST /api/analyze](#3-post-apianalyze)
-  - [4. POST /api/site-vision](#4-post-apisite-vision)
-  - [5. POST /api/generate-floorplan](#5-post-apigenerate-floorplan)
-  - [6. POST /api/report](#6-post-apireport)
+
+- [Middleware & Security Controls](#middleware--security-controls)
+- [Health, Readiness & Status Endpoints](#health-readiness--status-endpoints)
+- [Geocoding & Site Intelligence Endpoints](#geocoding--site-intelligence-endpoints)
+- [Core Analysis, Vision & PDF Report Endpoints](#core-analysis-vision--pdf-report-endpoints)
+- [Blueprint, Remediation & AI Advisor Endpoints](#blueprint-remediation--ai-advisor-endpoints)
+- [Authentication Endpoints (`/api/auth/*`)](#authentication-endpoints-apiauth)
+- [BYOK AI Provider Endpoints (`/api/ai/*`)](#byok-ai-provider-endpoints-apiai)
+- [Projects, Versions & Execution Audit Endpoints (`/api/projects/*`)](#projects-versions--execution-audit-endpoints-apiprojects)
 - [Error & Fallback Contract](#error--fallback-contract)
-- [Navigation](#navigation)
 
 ---
 
-## Overview
+## Middleware & Security Controls
 
-The backend is built with **FastAPI** and uses **Pydantic v2** models for bidirectional serialization and schema validation. All civil calculation services, spatial constraint solvers, and AI adapters communicate synchronously or asynchronously through strict schemas.
+### CORS
+Configured in `backend/app/main.py` using `settings.CORS_ORIGINS` (accepts comma-separated list or JSON array) and optional `settings.CORS_ORIGIN_REGEX`.
+- In **development**, `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, and `http://127.0.0.1:4173` are always included.
+- In **production**, only explicit origins from `CORS_ORIGINS` (excluding `*`) and matches of `CORS_ORIGIN_REGEX` are permitted.
+- Exposes header `X-Buildwise-Report-Cache` (`hit` or `miss`).
 
-```
-Frontend (Vite / React)
-   │
-   ├── GET  /api/status               -> Engine status & active API key flags
-   ├── GET  /api/health               -> Health check & AI adapter inventory
-   ├── POST /api/analyze              -> Multi-criteria site feasibility & engineering analysis
-   ├── POST /api/site-vision          -> Sentinel-2 multispectral ecological analysis
-   ├── POST /api/generate-floorplan   -> CSP & Dissection architectural layout engine
-   └── POST /api/report               -> High-res ReportLab vector PDF generator
-```
+### CSRF Origin Protection
+For mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) carrying a session cookie (`better-auth.session_token` or `__Secure-better-auth.session_token`), `csrf_origin_protection` validates `Origin` or `Referer` against trusted origins (`ALLOWED_ORIGINS`, `BETTER_AUTH_URL`, request base URL, and `CORS_ORIGIN_REGEX`). Explicit `Sec-Fetch-Site: cross-site` is rejected in all environments; missing `Origin`/`Referer` on cookie mutations is rejected in production (except public credential/OTP auth endpoints). Failures return `403`.
 
----
-
-## Base URL & Middleware
-
-By default, the backend listens at `http://127.0.0.1:8000` (or `http://localhost:8000`).
-
-### CORS Policy
-The backend enforces explicit origin matching in `app/main.py`:
-- `http://localhost:5173`
-- `http://127.0.0.1:5173`
-- Any additional origins defined in the `CORS_ORIGINS` environment variable (e.g. `https://your-domain.com`).
-
-```python
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-```
+### HTTP Security Headers & Body Size Limit
+- Every response sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`, plus `Strict-Transport-Security` in production.
+- Request bodies are capped at **10 MB** (`413 Payload Too Large`), enforced for both `Content-Length` and chunked/streaming transfers.
+- Non-finite floats (`NaN`/`Infinity`) in JSON validation errors are sanitized to return structured `422` responses instead of `500`.
 
 ### Rate Limiting
-To prevent denial of service and API abuse, a sliding-window rate limiter guards heavy endpoints:
-- **Limit:** 30 requests per 60 seconds per IP address (`RATE_LIMIT_MAX_REQUESTS = 30`, `RATE_LIMIT_WINDOW_SEC = 60.0`).
-- **Response:** `HTTP 429 Too Many Requests`
-- **Error Payload:**
-  ```json
-  {
-    "detail": "Rate limit exceeded (maximum 30 requests per minute). Please wait before running another analysis."
-  }
-  ```
+Sliding-window in-memory limiters key off client IP resolved via `TRUSTED_PROXIES` (`X-Forwarded-For` is trusted only from configured proxy peers). Exceeding a budget returns `429 Too Many Requests`.
+
+| Scope | Limit | Window |
+| :--- | :---: | :---: |
+| Core analysis & recommendation execution (`/api/analyze`, `/api/floorplan/recommendations/execute`) | 30 req / IP | 60s |
+| Map proxy endpoints (`/api/nearest-road`, `/api/geocode/reverse`) | 60 req / IP | 60s |
+| Wake-up probe (`/api/wake-up`) | 45 req / IP | 60s |
+| BYOK validation & connection (`/api/ai/validate`, `POST /api/ai/providers`) | 20 req / user | 60s |
+| Auth `sign-in`, `sign-up`, `reset-password` | 5 req / IP (dual IP+email on sign-in) | 60s |
+| Auth `send-verification-otp` | 3 req / IP+email | 60s |
+| Auth `verify-email` | 10 req / IP & email | 60s |
+
+*(Auth limiters are bypassed during `pytest` / `ENVIRONMENT=test` runs.)*
 
 ---
 
-## Endpoints
+## Health, Readiness & Status Endpoints
 
-### 1. GET /api/status
+| Method | Path | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` / `HEAD` | `/`, `/health`, `/api/health` | Public | Lightweight liveness probe (no DB or external I/O). Returns `HealthResponse`. |
+| `GET` | `/ready`, `/api/ready` | Public | Readiness probe; executes `SELECT 1` with a 2-second timeout. Returns `200` or `503`. |
+| `GET` / `POST` / `HEAD` | `/api/wake-up` | Public | Cold-start wake probe for sleeping instances (rate-limited at `45/min`). |
+| `GET` | `/api/status` | Optional | Server AI key flags, BYOK capability, and (when authenticated) user's connected providers, preferred provider/model, and model map. |
 
-Lightweight health status endpoint indicating configured LLM keys and system availability.
+Example `GET /api/health` response:
 
-#### Request
-```http
-GET /api/status HTTP/1.1
-Host: localhost:8000
-```
-
-#### Response (`HTTP 200 OK`)
-```json
-{
-  "status": "online",
-  "groq": true,
-  "gemini": true,
-  "default_provider": "groq"
-}
-```
-
----
-
-### 2. GET /api/health
-
-System diagnostics endpoint returning detailed runtime versioning and active AI adapters.
-
-#### Request
-```http
-GET /api/health HTTP/1.1
-Host: localhost:8000
-```
-
-#### Response (`HTTP 200 OK`)
 ```json
 {
   "status": "healthy",
   "version": "1.1.0",
-  "ai_adapters_available": ["mock", "groq", "gemini", "ollama"],
-  "active_default_ai": "groq"
+  "message": "BuildWise backend is operational",
+  "ai_adapters_available": ["mock", "groq", "gemini", "openai", "anthropic", "ollama"],
+  "active_default_ai": "mock"
 }
 ```
 
 ---
 
-### 3. POST /api/analyze
+## Geocoding & Site Intelligence Endpoints
 
-The primary site engineering analysis endpoint. Executes reverse geocoding, digital elevation sampling, microclimate querying, MCDA suitability scoring, orientation calculation, CPWD cost estimation, seismic & flood hazard profiling, indicative land valuation, Vastu advisory, and AI engineering commentary.
+| Method | Path | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/geocode?q=...` | Public | Forward-geocoding proxy: Nominatim (1 req/s throttle) with Photon fallback, 24h LRU cache. |
+| `GET` | `/api/geocode/reverse?lat=...&lon=...` | Public | Reverse-geocode probe (warns on open-water coordinates; `60/min` proxy limit). |
+| `GET` | `/api/nearest-road?lat=...&lon=...` | Public | Overpass nearest-road proxy (500 m radius, 24h cache, `60/min` proxy limit). Never fabricates a bearing; returns `found: false` and `degraded: true` when unavailable. |
+| `POST` | `/api/site/preview` | Public | Hash-cached deterministic setback/buildable/footprint preview (`SitePreviewRequest` → `SitePreviewResponse`). No LLM, no network, no floor solve. Returns `422` on statutory boundary violations. |
 
-#### Request Payload (`AnalysisRequest`)
+---
+
+## Core Analysis, Vision & PDF Report Endpoints
+
+### `POST /api/analyze`
+
+Runs the full site feasibility analysis (8 concurrent upstream telemetry fetches, MCDA scoring, orientation, CPWD cost, risks, hazard profile, land value, Vastu, traceable recommendations, and `ExecutionResolver` commentary with numeric redaction). Rate-limited at `30/min`. Auth optional (required to use saved BYOK keys in production).
+
+Request body (`AnalysisRequest`, `backend/app/schemas/request.py`):
+
 ```json
 {
   "latitude": 12.9716,
@@ -132,282 +100,129 @@ The primary site engineering analysis endpoint. Executes reverse geocoding, digi
   "building_typology": "residential_single",
   "floors": 2,
   "ground_coverage_ratio": 0.60,
+  "plot_area_sqft": 3000.0,
   "override_land_rate_per_sqft": null,
-  "plot_area_sqft": 3000.0,
-  "ai_provider": "groq"
+  "ai_provider": "deterministic",
+  "ai_model": null,
+  "client_requirements": null,
+  "boundary": null
 }
 ```
 
-#### Key Fields:
-- `latitude` / `longitude` *(float, required)*: WGS84 decimal coordinates.
-- `built_up_area_sqft` *(float, default: 2000.0)*: Planned gross floor area across all storeys.
-- `quality_grade` *(string, default: "standard")*: `"economy"`, `"standard"`, `"premium"`, or `"luxury"`.
-  It drives the **finish schedule and cost rates** only (door/window finishes, wall
-  and floor specification, CPWD rate band). It does **not** change room geometry,
-  clear dimensions or the plate; a premium grade is not a larger plan.
-- `building_typology` *(string, default: "residential_single")*: Typology identifier.
-- `floors` *(int, default: 1)*: Total number of storeys (e.g. 1 = G, 2 = G+1).
-- `ground_coverage_ratio` *(float, optional)*: Maximum building footprint ratio (0.1 to 1.0).
-- `override_land_rate_per_sqft` *(float, optional)*: User-defined circle rate override in INR/sqft.
-- `ai_provider` *(string, optional)*: `"groq"`, `"gemini"`, `"ollama"`, or `"mock"`.
+Key constraints:
+- `latitude`: `-90.0` to `90.0` (required, finite)
+- `longitude`: `-180.0` to `180.0` (required, finite)
+- `built_up_area_sqft`: `500.0` to `50000.0` (required, finite)
+- `quality_grade`: `"basic" | "standard" | "premium"` (default `"standard"`) — drives finish schedule and CPWD cost rate band only, not room geometry
+- `building_typology`: `"residential_single" | "residential_multi" | "commercial" | "industrial"` (also accepts canonical `T1_SINGLE_FAMILY`–`T4_WAREHOUSE` and legacy aliases; see `backend/app/schemas/typology.py`)
+- `floors`: integer `1` to `4` (default `1`)
+- `ground_coverage_ratio`: `0.40` to `0.75` (default `0.60`)
+- `plot_area_sqft`: optional, `200.0` to `100000.0`
+- `override_land_rate_per_sqft`: optional, `10.0` to `500000.0` (INR/sq ft)
+- `ai_provider`: `"mock" | "deterministic" | "groq" | "gemini" | "openai" | "anthropic" | "ollama"` (default `"deterministic"`)
+- `client_requirements`: optional string, max `240` chars
+- `boundary`: optional `BoundarySummary` (`vertices` 3–64 local ENU points, `origin_lat`, `origin_lon`, `shape_type`, `area_sqm`, `perimeter_m`, `source`, optional `frontage_edge_index`)
 
-#### Response Payload (`AnalysisResponse`)
-```json
-{
-  "request_id": "BW-A1B2C3D4",
-  "timestamp": "2026-09-24T17:15:00.000000+00:00",
-  "coordinates": {
-    "latitude": 12.9716,
-    "longitude": 77.5946
-  },
-  "formatted_address": "Bengaluru, Karnataka, India",
-  "overall_suitability_score": 82.4,
-  "suitability_verdict": "Highly Feasible",
-  "feasibility_score": 82,
-  "parameter_reflection": "Site analysis reflects 2,000 sq ft built-up area with Standard specification grade and G+1 storeys.",
-  "degraded_mode": false,
-  "warnings": [],
-  "factors": [
-    {
-      "factor_id": "topography",
-      "name": "Topographic Slope & Elevation",
-      "score": 88.0,
-      "weight": 0.25,
-      "details": "Elevation: 920.0m, Slope: 2.1%"
-    }
-  ],
-  "orientation": {
-    "optimal_orientation_deg": 105.0,
-    "solar_score": 84.0,
-    "wind_score": 78.0,
-    "comfort_index": 81.5,
-    "passive_strategies": ["Shading on south-west facade", "Cross-ventilation along 240° axis"]
-  },
-  "cost_estimate": {
-    "total_estimated_cost_inr": 4800000.0,
-    "base_cost_inr": 4200000.0,
-    "contingency_inr": 210000.0,
-    "plumbing_sanitary_inr": 390000.0,
-    "rate_per_sqft_inr": 2400.0,
-    "quality_grade": "standard"
-  },
-  "risks": [
-    {
-      "risk_id": "seismic",
-      "title": "IS 1893 Seismic Zone II",
-      "severity": "low",
-      "description": "Low seismic vulnerability zone."
-    }
-  ],
-  "hazard_profile": {
-    "seismic": {
-      "is_1893_zone": "Zone II",
-      "zone_factor": 0.10,
-      "historical_events_count": 4,
-      "max_recorded_magnitude": 5.2
-    },
-    "flood": {
-      "flood_risk_level": "Low",
-      "drainage_recommendation": "Maintain minimum 450mm plinth above crown of fronting road."
-    }
-  },
-  "land_value": {
-    "indicative_rate_per_sqft": 4500.0,
-    "estimated_land_value_inr": 13500000.0,
-    "confidence": "moderate",
-    "valuation_source": "District Guidance Value Benchmark"
-  },
-  "vastu_advisory": {
-    "favorable_entrance_directions": ["North", "East"],
-    "road_approach": {
-      "detected_direction": "North",
-      "is_fallback": false
-    }
-  },
-  "recommendation_items": [
-    {
-      "rule_id": "GEO-PLINTH-01",
-      "severity": "CRITICAL",
-      "trigger_condition": "Urban flood & surface runoff mitigation",
-      "source_data_ref": "NBC 2016 Part 4 / CPWD DSR",
-      "recommendation_text": "Elevate ground finished floor plinth level to minimum 600mm above road crown."
-    }
-  ],
-  "detailed_recommendations": [
-    "Elevate ground finished floor plinth level to minimum 600mm above road crown."
-  ],
-  "engineering_summary": "Preliminary civil assessment confirms strong foundation feasibility with moderate soil bearing capacity...",
-  "ai_metadata": {
-    "provider_requested": "groq",
-    "provider_used": "groq",
-    "model_name": "openai/gpt-oss-120b",
-    "latency_seconds": 1.42,
-    "fallback_reason": null
-  }
-}
-```
+Response (`AnalysisResponse`) includes:
+- `request_id`, `timestamp`, `coordinates`, `formatted_address`, `storeys`, `building_typology`
+- `overall_suitability_score`, `suitability_verdict`, `feasibility_score` (deterministic rounded int)
+- `factors` (5 `FactorScore` items: `slope` 0.25, `flood_risk` 0.20, `road_access` 0.25, `environmental_comfort` 0.20, `facility_proximity` 0.10)
+- `orientation`, `cost_estimate` (plus `cost_breakdown`), `risks`, `hazard_profile`, `land_value`, `vastu_advisory` (plus `vastu_compliance`)
+- `recommendation_items`, `detailed_recommendations`, `structural_recommendations`, `engineering_summary`, `structured_narrative`
+- `parameter_reflection`, `methodology` (single-source slope formula), `data_sources` (per-upstream fetch timestamps & fallback flags)
+- `boundary_summary`, `degraded_mode`, `warnings`, `ai_metadata` (including `narrative_class: "advisory_non_certified"` and `narrative_redactions`)
+
+### `POST /api/site-vision`
+
+Sentinel-2 L2A ecological analysis (240 m × 240 m windowed COG fetch, NDVI/NDWI/NDBI indices, optional SegFormer-B0 when `ENABLE_SEGFORMER=true`, tree/water polygon vectorization, and footprint preservation plan). Cached 7 days on a `0.002°` spatial grid + `scene_id`.
+
+Request (`SiteVisionRequest`): `latitude`, `longitude`, optional `plot_area_sqft`, `mode_override` (`"index-only"` / `"segformer"`), `orientation_deg`.
+
+Response (`SiteVisionResponse`): `mode` (`"index-only" | "segformer" | "unavailable"`), `scene_metadata`, `green_cover_pct`, `water_cover_pct`, `built_up_pct`, `tree_clusters`, `water_bodies`, `preservation_plan`, `warnings`, `timing_ms`.
+
+### `POST /api/report`
+
+Compiles and streams a ReportLab vector PDF feasibility dossier (`application/pdf`, `X-Buildwise-Report-Cache: hit|miss`). Runs PDF synthesis in a worker thread (`asyncio.to_thread`).
+
+Request (`ReportRequest`): `analysis_data` (required JSON object), optional `site_vision`, optional `floor_plan`. Returns `422` for malformed coordinates or non-numeric `overall_suitability_score`.
 
 ---
 
-### 4. POST /api/site-vision
+## Blueprint, Remediation & AI Advisor Endpoints
 
-Performs ecological satellite analysis using Copernicus Sentinel-2 L2A 10m surface reflectance data.
-
-#### Request Payload (`SiteVisionRequest`)
-```json
-{
-  "latitude": 12.9716,
-  "longitude": 77.5946,
-  "plot_area_sqft": 3000.0,
-  "mode_override": null,
-  "orientation_deg": 105.0
-}
-```
-
-#### Response Payload (`SiteVisionResponse`)
-```json
-{
-  "green_cover_pct": 28.4,
-  "water_cover_pct": 0.0,
-  "built_up_pct": 42.1,
-  "bare_soil_pct": 29.5,
-  "ndvi_mean": 0.42,
-  "tree_clusters": {
-    "type": "FeatureCollection",
-    "features": []
-  },
-  "preservation_plan": [
-    "Preserve mature native canopy clusters on north-west boundary to provide afternoon summer shading."
-  ],
-  "scene_metadata": {
-    "datetime": "2026-09-18T05:32:00Z",
-    "cloud_cover_pct": 3.2,
-    "satellite": "Sentinel-2B"
-  },
-  "mode": "multispectral"
-}
-```
+| Method | Path | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `POST` | `/api/generate-floorplan` (`?format=json\|pdf`) | Optional | Runs `SoleGeometryEngine` via `solve_with_escalation()` under a concurrency semaphore (`35s` solver timeout, `45s` total; `504` on timeout). JSON responses use a 5-minute LRU cache (`max=32`) and in-flight request coalescing unless `bypass_cache=true`. Setting `format=pdf` streams a dossier PDF (and can export a pre-generated `exported_plan` or `multi_storey` without re-solving). Returns `422` on `DesignInfeasibleError` or hard constraint violation. |
+| `POST` | `/api/floorplan/remediation` | Public | Deterministic dry-run remediation options (`RemediationIn`), each re-solved with only its validated input patch changed (`30s` budget, `35s` timeout). |
+| `POST` | `/api/floorplan/recommendations/execute` | Optional* | Transactionally executes an engine-verified recommendation (`RecommendationExecuteIn`) and returns an `ExecutionReceipt`. Rate-limited at `30/min`. *Authentication and project ownership are required (`401`/`404`) when `project_id` is supplied.* |
+| `POST` | `/api/floorplan/advisory` | Optional | Generates `advisory_non_certified` narrative wording over the engine's blocking reasons and measured remediation options (`AdvisoryIn` → `AdvisoryOut`). Never blocks the plan; falls back to `narrative: null`. |
+| `POST` | `/api/floorplan/ai-analysis` | Optional | Categorizes blueprint warnings into 7 architectural categories with root-cause grouping and prioritized actions (`BlueprintAIAnalysisRequest` → `BlueprintAIAnalysisResponse`). |
+| `POST` | `/api/parse-requirements` | Optional | Extracts `ExtractedClientConstraints` from free-text `requirements_text` using BYOK provider or deterministic fallback parser. |
 
 ---
 
-### 5. POST /api/generate-floorplan
+## Authentication Endpoints (`/api/auth/*`)
 
-Generates an architecturally validated 2D floor plan using the Dissection Engine and spatial CSP solver.
+Implemented in `backend/app/auth/routes.py` for compatibility with the Better Auth React client (`emailOTPClient` plugin). Session cookies are HTTP-only (`better-auth.session_token` locally; `__Secure-better-auth.session_token` in HTTPS/production). `Bearer <token>` headers are also accepted on session lookups.
 
-#### Request Payload (`FloorPlanRequest`)
-```json
-{
-  "plot_width_m": 12.0,
-  "plot_depth_m": 15.0,
-  "building_typology": "residential_single",
-  "quality_grade": "standard",
-  "floors": 1,
-  "ground_coverage_ratio": 0.60,
-  "built_up_area_sqft": 1800.0,
-  "vastu_strictness": "high",
-  "solar_axis_degrees": 105.0,
-  "prevailing_wind_direction_degrees": 240.0,
-  "top_vastu_entrances": ["N", "E"],
-  "required_rooms": ["living", "puja", "master_bed", "bed_2", "bath_1", "kitchen"],
-  "ai_provider": "groq"
-}
-```
-
-#### Response Payload (`FloorPlanResponse`)
-```json
-{
-  "plot_width_m": 12.0,
-  "plot_depth_m": 15.0,
-  "grid_matrix": [["living", "living", "puja"], ["bed_2", "bath_1", "kitchen"]],
-  "placements": [
-    {
-      "room_id": "living",
-      "room_name": "Living Room",
-      "x": 0.0,
-      "y": 0.0,
-      "width": 5.4,
-      "height": 4.5,
-      "area_m2": 24.3,
-      "vastu_zone": "N",
-      "compliance_score": 96.0
-    }
-  ],
-  "rectangles": {
-    "envelope": { "x": 0.0, "y": 0.0, "width": 10.8, "height": 13.5 },
-    "rooms": [],
-    "doors": [],
-    "windows": []
-  },
-  "metrics": {
-    "circulation_efficiency_pct": 86.4,
-    "vastu_score": 92.0,
-    "plumbing_wall_shared_length_m": 6.8
-  },
-  "svg_blueprint": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 800 600\">...</svg>",
-  "qa": {
-    "passed": true,
-    "violations": [],
-    "leaf_rule_verified": true,
-    "peripheral_service_verified": true
-  }
-}
-```
+| Method | Path | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/auth/ok` | Public | Returns `{"ok": true}`. |
+| `POST` | `/api/auth/sign-up/email` | Public | Registers account (`password` ≥ 8 chars), creates unverified user + scrypt hash, dispatches 6-digit OTP via Brevo. Does **not** set a session cookie until verified. |
+| `POST` | `/api/auth/sign-in/email` | Public | Verifies credentials (constant-time dummy scrypt check on missing users). Returns `403 EMAIL_NOT_VERIFIED` and sends a fresh OTP if unverified. Sets session cookie on success (`rememberMe` toggles 7-day vs 1-day TTL). |
+| `POST` | `/api/auth/sign-out` | Session/Cookie | Deletes session record, invalidates session cache, clears cookies. |
+| `GET` | `/api/auth/get-session` | Session/Cookie | Returns `{ session, user }` for valid, unexpired, verified sessions; otherwise `null`. |
+| `GET` | `/api/auth/me` | Required | Returns authenticated user profile (`id`, `name`, `email`, `email_verified`, `image`). |
+| `POST` | `/api/auth/email-otp/send-verification-otp` | Public | Issues a hashed single-use 6-digit OTP (5 min TTL, max 5 attempts) for `email-verification` or `forget-password`. Always returns `{"success": true}` to prevent user enumeration. |
+| `POST` | `/api/auth/email-otp/verify-email` | Public | Verifies OTP, marks `emailVerified = 1`, invalidates OTP, and establishes a session cookie. |
+| `POST` | `/api/auth/email-otp/reset-password` | Public | Verifies OTP, updates password hash, invalidates OTP, and revokes all active sessions for the user. |
 
 ---
 
-### 6. POST /api/report
+## BYOK AI Provider Endpoints (`/api/ai/*`)
 
-Compiles and streams a high-resolution, vector PDF engineering feasibility report.
+Implemented in `backend/app/ai/routes.py`. All endpoints except `/providers` require an authenticated, verified user. Plaintext API keys are never returned.
 
-#### Request Payload (`ReportRequest`)
-```json
-{
-  "analysis_data": { ... },
-  "site_vision": { ... },
-  "floor_plan": { ... }
-}
-```
+| Method | Path | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/ai/providers` | Public | Catalog of supported providers (`deterministic`, `groq`, `gemini`, `openai`, `anthropic`, `ollama`) and metadata. |
+| `GET` | `/api/ai/config` | Required | Authenticated user's saved provider summaries (`key_hint`, `status`, `selected_model`, `base_url`) and active preference. |
+| `POST` | `/api/ai/validate` | Required | Validates a submitted or saved API key / Ollama URL against the upstream provider (`20/min` limit). Updates saved status when testing a stored key. |
+| `POST` | `/api/ai/providers` | Required | Encrypts (AES-256-GCM bound to user+provider) and saves a BYOK credential (`201 Created`, `20/min` limit). Validates SSRF rules for Ollama custom URLs. Automatically sets it as active preference. |
+| `DELETE` | `/api/ai/providers/{provider}` | Required | Deletes a saved BYOK credential and reverts preference to `deterministic` if it was active. |
+| `PUT` | `/api/ai/preference` | Required | Updates `preferred_provider`, `preferred_model`, and `fallback_to_deterministic`. |
 
-#### Response (`HTTP 200 OK`)
-- **Content-Type:** `application/pdf`
-- **Content-Disposition:** `attachment; filename="BuildWise_Report_12.97_77.59.pdf"`
-- **Body:** Binary PDF byte stream (ReportLab vector document).
+---
+
+## Projects, Versions & Execution Audit Endpoints (`/api/projects/*`)
+
+All endpoints require authentication and enforce strict per-user ownership (IDOR-protected; unowned IDs return `404`).
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/projects` (`?overwrite=false`) | Creates a saved project study (`201`). Returns `409 PROJECT_NAME_EXISTS` on per-user name collision unless `overwrite=true`. |
+| `PUT` | `/api/projects/{project_id}` | Overwrites an existing owned project study with updated parameters and results. |
+| `GET` | `/api/projects` (`?bookmarked=false&search=&limit=50&offset=0`) | Lists owned project summaries (`limit` 1–100). |
+| `GET` | `/api/projects/{project_id}` | Fetches full project detail including boundary, analysis, floorplan, and site vision payloads. |
+| `PATCH` | `/api/projects/{project_id}` | Updates `name`, `description`, or `is_bookmarked`. |
+| `DELETE` | `/api/projects/{project_id}` | Deletes an owned project (cascades to versions and executions). |
+| `GET` | `/api/projects/{project_id}/report` | Compiles and streams the project's ReportLab PDF dossier. |
+| `GET` | `/api/projects/{project_id}/versions` (`?limit=50`) | Lists immutable blueprint versions for the project (`limit` 1–200). |
+| `GET` | `/api/projects/{project_id}/versions/{version_id}` | Fetches one immutable blueprint version snapshot. |
+| `POST` | `/api/projects/{project_id}/versions/{version_id}/restore` | Restores an older version by **appending** a new immutable version and updating active state. |
+| `GET` | `/api/projects/{project_id}/executions` (`?limit=50`) | Lists recommendation execution audit entries for the project (`limit` 1–200). |
 
 ---
 
 ## Error & Fallback Contract
 
-BuildWise AI implements a zero-crash resilience policy. External network outages or LLM failures never crash an analysis request:
+External telemetry failures and LLM errors never crash `/api/analyze`:
 
-```mermaid
-flowchart TD
-    Req[POST /api/analyze] --> Ext[Fetch External APIs]
-    Ext -- Timeout / Error --> Synth[Apply Synthetic Gradient & Fallbacks]
-    Synth --> Warn1[Append Warning & Set degraded_mode = true]
-    Ext -- Success --> Core[Deterministic Civil Core]
-    Synth --> Core
-    Core --> AI[Call AI Adapter]
-    AI -- Timeout / Rate Limit / Parse Err --> Mock[Fallback to Mock Adapter]
-    Mock --> Meta[ai_metadata.provider_used = mock_fallback]
-    AI -- Success --> Resp[Return AnalysisResponse]
-    Meta --> Resp
-```
-
-### Response Flags
-- **`degraded_mode`** *(boolean)*: `true` if any external telemetry service (elevation, microclimate, reverse geocoding, or satellite vision) failed and synthetic models were used.
-- **`warnings`** *(array of strings)*: Explicit, human-readable notices explaining which fallback values were applied.
-- **`ai_metadata.provider_used`** *(string)*: Indicates the real provider that generated the engineering commentary:
-  - `"groq"`: Llama-3.3 on Groq
-  - `"gemini"`: Gemini Flash on Google AI
-  - `"mock"`: Deterministic local rule engine (zero API keys)
-  - `"mock_fallback"`: Requested provider failed; deterministic fallback executed.
-  - `"mock_fallback_validation_error"`: Provider returned schema violating JSON; sanitized deterministic fallback returned.
+- `degraded_mode`: `true` if any external telemetry source (geocode, elevation, climate, hazard telemetry, or road approach) fell back to a modelled/synthetic response.
+- `warnings`: human-readable notices naming every fallback or boundary discrepancy.
+- `data_sources`: per-source `{ source, fetched_at, is_fallback }` map so disclosures show real fetch timestamps.
+- `ai_metadata.provider_used`: identifies the real execution source (`deterministic_engine`, `mock`, `groq`, `gemini`, `openai`, `anthropic`, `ollama`, `mock_fallback`, `deterministic_fallback`, or `mock_fallback_validation_error`).
 
 ---
 
-## Navigation
-- **Previous:** [← Frontend Architecture](frontend.md)
-- **Next:** [AI Pipeline & Adapters →](ai-pipeline.md)
-
----
-*BuildWise AI • [MIT License](../LICENSE) • Copyright (c) 2026 Rolan Lobo*
+[← Previous: Frontend Architecture](frontend.md) | [Next: AI Pipeline & Adapters →](ai-pipeline.md)

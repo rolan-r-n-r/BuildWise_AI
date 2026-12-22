@@ -9,7 +9,7 @@ Technical breakdown of map layers, geospatial data providers, microclimate telem
 - [Geospatial Philosophy: Zero Paid APIs](#geospatial-philosophy-zero-paid-apis)
 - [Frontend MapLibre GL Integration](#frontend-maplibre-gl-integration)
 - [Hybrid Map Layer Switcher](#hybrid-map-layer-switcher)
-  - [1. Vector Street Map (OpenFreeMap Positron)](#1-vector-street-map-openfreemap-positron)
+  - [1. Vector Street Map (OpenFreeMap Liberty / Dark)](#1-vector-street-map-openfreemap-liberty--dark)
   - [2. High-Resolution Satellite Hybrid (Esri + OpenFreeMap Overlay)](#2-high-resolution-satellite-hybrid-esri--openfreemap-overlay)
   - [3. Topographic Contours (OpenTopoMap)](#3-topographic-contours-opentopomap)
 - [Backend Geospatial Telemetry Pipelines](#backend-geospatial-telemetry-pipelines)
@@ -53,7 +53,7 @@ OpenFreeMap    Esri World   OpenTopoMap           Open-Meteo      USGS FDSN     
 
 ## Frontend MapLibre GL Integration
 
-The map interface is powered by **MapLibre GL JS** (`frontend/src/components/Map.tsx`), an open-source WebGL mapping library.
+The map interface is powered by **MapLibre GL JS** (`frontend/src/components/MapCanvas.tsx`), an open-source WebGL mapping library.
 - **Dynamic Viewport Centering:** Pans smoothly with inertial physics when a user selects a location.
 - **Pin Placement:** Supports one-click map placement, draggable markers, and direct WGS84 coordinate queries.
 - **Vastu Compass Ring:** An interactive cardinal alignment overlay rendered over the selected plot.
@@ -65,8 +65,9 @@ The map interface is powered by **MapLibre GL JS** (`frontend/src/components/Map
 Managed via `MapStyleSelector.tsx`. Users can switch between 3 basemap modes:
 
 ### 1. Vector Street Map (OpenFreeMap Liberty / Dark)
-- **Style URL:** `https://tiles.openfreemap.org/styles/liberty` (light) / `.../styles/dark` (dark)
+- **Style URL:** `https://tiles.openfreemap.org/styles/liberty` (light) / `https://tiles.openfreemap.org/styles/dark` (dark)
 - **Features:** Clean cartography tailored for engineering overlays, road labels, and 3D extruded buildings (`fill-extrusion`).
+- **Fallback:** If OpenFreeMap fails to load, `MapCanvas.tsx` falls back to OpenStreetMap raster tiles (light) or CartoDB Dark Matter raster tiles (dark).
 - **Provider:** OpenFreeMap / OpenStreetMap contributors.
 
 ### 2. High-Resolution Satellite Hybrid (Esri Imagery Base)
@@ -110,9 +111,10 @@ Located in `app/services/hazard_service.py` (`fetch_open_meteo_flood_data`).
 - Calculates peak-to-mean flow ratios to identify seasonal surge anomalies. Guarded by a dry channel threshold ($\ge 0.1\text{ m}^3/\text{s}$) to avoid division-by-zero artifacts.
 
 ### Multispectral Satellite Vision (Sentinel-2 L2A)
-Located in `app/services/vision/`.
-- Accesses European Space Agency (ESA) Copernicus Sentinel-2 L2A multi-band surface reflectance telemetry.
-- Evaluates Normalized Difference Vegetation Index (NDVI), Normalized Difference Water Index (NDWI), and built-up index for tree preservation planning.
+Located in `backend/app/services/vision/`.
+- Accesses European Space Agency (ESA) Copernicus Sentinel-2 L2A surface reflectance via STAC search (`stac_client.py`) and windowed 240 m × 240 m COG reads (`imagery_fetch.py`).
+- Computes NDVI (`B08`, `B04`), NDWI (`B03`, `B08`), and NDBI (`B11`, `B08`) in `indices.py`, vectorizes tree clusters and water bodies (`vectorize.py`), and ranks canopy retention against the proposed footprint.
+- Defaults to `index-only` mode (`ENABLE_SEGFORMER=false`) to stay within low-memory hosting limits. Enabling `ENABLE_SEGFORMER=true` activates optional CPU SegFormer-B0 segmentation (`segmentation.py`).
 
 ---
 
@@ -122,12 +124,15 @@ When deploying or distributing BuildWise AI, all upstream data attributions must
 
 | Data Provider | Service / Dataset | Upstream License | Mandatory Citation & Attribution Notice |
 |:---|:---|:---|:---|
-| **OpenStreetMap** | Geocoding & Road Network | Open Database License (ODbL) | `"© OpenStreetMap contributors"` |
+| **OpenStreetMap** | Nominatim / Overpass (geocoding, nearest road, amenities) | Open Database License (ODbL) | `"© OpenStreetMap contributors"` |
+| **Photon (Komoot)** | Forward-geocoding fallback | Open Data / ODbL | `"Geocoding fallback by Photon (Komoot), © OpenStreetMap contributors"` |
 | **OpenFreeMap** | Vector Basemap & Tiles | Open Data / ODbL | `"Map data © OpenStreetMap, tiles by OpenFreeMap"` |
+| **CartoDB** | Dark raster basemap fallback | CC BY 3.0 / ODbL | `"© OpenStreetMap contributors, © CARTO"` |
 | **Esri / Maxar** | World Imagery Satellite Tiles | Esri Master License Agreement | `"Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"` |
 | **OpenTopoMap** | Topographic Contours & Relief | CC-BY-SA 3.0 | `"Kartendaten: © OpenStreetMap-Mitwirkende, SRTM | Kartendarstellung: © OpenTopoMap (CC-BY-SA)"` |
+| **AWS / Mapzen** | Terrarium DEM Elevation Tiles | Open Data (public S3) | `"Terrain: AWS Open Data / Mapzen"` |
 | **USGS** | Earthquake Hazards Program FDSN | U.S. Public Domain | `"Data courtesy of U.S. Geological Survey (USGS)"` |
-| **Open-Meteo** | Weather & River Discharge (GloFAS) | CC-BY 4.0 / Copernicus | `"Weather and hydrological data by Open-Meteo under CC-BY 4.0"` |
+| **Open-Meteo** | Elevation, Weather, ERA5 & River Discharge (GloFAS) | CC-BY 4.0 / Copernicus | `"Weather and hydrological data by Open-Meteo under CC-BY 4.0"` |
 | **Copernicus / ESA** | Sentinel-2 Multispectral Imagery | Copernicus Open Access Policy | `"Contains modified Copernicus Sentinel data [year], processed by ESA"` |
 
 ---

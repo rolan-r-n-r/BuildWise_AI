@@ -1,105 +1,103 @@
 # Production Deployment & Security Model
-> `Production Setup` • `CORS Configuration` • `Server-Side Security` • `Uvicorn` • `Nginx / Caddy`
 
-Deployment guide, security architecture, and operational practices for hosting BuildWise AI in production environments.
-
----
+Deployment architecture, environment configuration, probes, CI gates, and security controls for hosting BuildWise AI in production.
 
 ## Table of Contents
-- [System Requirements](#system-requirements)
-- [Security Architecture: Server-Side API Keys](#security-architecture-server-side-api-keys)
-- [CORS Configuration for Production](#cors-configuration-for-production)
-- [Production Build & Serving Strategies](#production-build--serving-strategies)
-  - [Strategy A: Split Frontend (Nginx / Caddy) + Backend (Uvicorn)](#strategy-a-split-frontend-nginx--caddy--backend-uvicorn)
-  - [Strategy B: Single-Container Unified Serving via FastAPI](#strategy-b-single-container-unified-serving-via-fastapi)
-- [Headless PDF Generation Notes](#headless-pdf-generation-notes)
-- [Monitoring & Health Probes](#monitoring--health-probes)
-- [Environment Checklist](#environment-checklist)
-- [Navigation](#navigation)
+
+- [Production Topology (Vercel + Render + Supabase + Brevo)](#production-topology-vercel--render--supabase--brevo)
+- [Environment Configuration](#environment-configuration)
+- [Database Setup (Supabase PostgreSQL)](#database-setup-supabase-postgresql)
+- [Security Architecture](#security-architecture)
+- [Alternative: Self-Hosted Nginx / Caddy + Uvicorn](#alternative-self-hosted-nginx--caddy--uvicorn)
+- [PDF Fonts & Memory Sizing](#pdf-fonts--memory-sizing)
+- [Health, Readiness & Wake-Up Probes](#health-readiness--wake-up-probes)
+- [CI Pipeline](#ci-pipeline)
+- [Production Readiness Checklist](#production-readiness-checklist)
 
 ---
 
-## System Requirements
+## Production Topology (Vercel + Render + Supabase + Brevo)
 
-| Component | Minimum | Recommended |
-|:---|:---|:---|
-| **Operating System** | Linux (Ubuntu 22.04 LTS / Debian 12), macOS, Windows Server | Linux (x86_64 / arm64) |
-| **CPU** | 2 vCPUs | 4+ vCPUs |
-| **RAM** | 2 GB | 4 GB+ (accommodates concurrent ReportLab PDF tasks) |
-| **Python** | 3.10+ | 3.11 or 3.12 |
-| **Node.js** | 18.0+ | 20.x LTS |
+The repository ships infrastructure configuration for split managed hosting:
+
+| Component | Platform | Repository Config | Key Details |
+| :--- | :--- | :--- | :--- |
+| **Frontend SPA** | Vercel | [`vercel.json`](../vercel.json) | Rewrites all routes to `/index.html`; sets immutable caching on `/assets/(.*)`, SEO headers on `/sitemap.xml` and `/robots.txt`, and HTTP security headers (`HSTS`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`). |
+| **Backend API** | Render (Python Web Service) | [`render.yaml`](../render.yaml) | `rootDir: backend`, `buildCommand: pip install -r requirements.txt`, `startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT`, `healthCheckPath: /health`, `autoDeploy: true`, `plan: free` (512 MB RAM). |
+| **Database** | Supabase PostgreSQL | `backend/app/db/supabase_migration.sql`, `supabase_byok_migration.sql` | Pooler connection URL via `DATABASE_URL`; `psycopg` 3 pool (`max_size=5`, SSL required for remote hosts). |
+| **Transactional Email** | Brevo v3 API | `backend/app/auth/brevo.py` | Delivers 6-digit email verification and password reset OTPs server-side. |
 
 ---
 
-## Security Architecture: Server-Side API Keys
+## Environment Configuration
+
+### Backend (Render / Production Host)
+
+| Variable | Value / Source | Notes |
+| :--- | :--- | :--- |
+| `ENVIRONMENT` | `production` | Enables strict CORS, secure cookie defaults, HSTS, and hides internal tracebacks on `500`. |
+| `HOST` | `0.0.0.0` | Required for container/PaaS ingress (`PORT` injected by Render). |
+| `PYTHONUNBUFFERED` | `1` | Flushes logs immediately (`render.yaml`). |
+| `CORS_ORIGINS` | `https://your-app.vercel.app` | Exact frontend origin(s), no trailing slash. Accepts comma-separated values or a JSON array. |
+| `CORS_ORIGIN_REGEX` | `^https://(buildwise-studio[a-zA-Z0-9-]*\|buildwise[a-zA-Z0-9-]*)\.vercel\.app$` | Allows matching Vercel preview deployments. |
+| `COOKIE_SAMESITE` | `none` | Required for cross-site cookies (Vercel → Render). |
+| `COOKIE_SECURE` | `true` | Required when `COOKIE_SAMESITE=none`. |
+| `DATABASE_URL` | Supabase pooler URL | `postgresql://...?sslmode=require`. Do **not** leave empty in production (SQLite on ephemeral free-tier disks is non-persistent). |
+| `BETTER_AUTH_SECRET` | `generateValue: true` / 32+ char random | Must not be the default dev placeholder. |
+| `BETTER_AUTH_URL` | `https://your-app.vercel.app` | Frontend origin used in CSRF validation. |
+| `AI_CREDENTIAL_ENCRYPTION_KEY` | `generateValue: true` / 32+ char random | Derives the AES-256-GCM key for BYOK credentials. Rotating it invalidates previously stored encrypted keys. |
+| `DEFAULT_AI_PROVIDER` | `mock` | Keeps baseline usage free and deterministic; users add personal BYOK keys in Settings. |
+| `ENABLE_SEGFORMER` | `false` | Required on 512 MB free-tier instances to avoid OOM crashes during `/api/site-vision`. |
+| `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | Brevo account values | Required for account verification and password reset OTP delivery. |
+| `GROQ_API_KEY`, `GEMINI_API_KEY` | *(optional)* | Server-side fallback keys; leave empty for pure BYOK + deterministic operation. |
+| `TRUSTED_PROXIES` | *(adjust to proxy peer)* | Comma-separated peers allowed to supply `X-Forwarded-For`. |
 
 > [!CAUTION]
-> Never bundle LLM API keys (`GROQ_API_KEY`, `GEMINI_API_KEY`) into the frontend build.
+> Never set `ENABLE_DEV_OTP_BYPASS=true` in production (runtime guard ignores it and logs a `SECURITY CRITICAL` warning). Never place backend secrets or LLM keys in frontend `VITE_*` variables.
 
-BuildWise AI strictly isolates all credentials on the backend server:
+### Frontend (Vercel)
 
-```
-[Browser / Client]
-       │
-       │ HTTP REST Calls (No API Keys)
-       ▼
-[Nginx / Reverse Proxy]
-       │
-       ▼
-[FastAPI Backend (Uvicorn)]  <─── Reads .env Server-Side (GROQ_API_KEY, GEMINI_API_KEY)
-       │
-       ├──► Groq API (HTTPS with Bearer Token)
-       └──► Google AI API (HTTPS with Key Parameter)
-```
-
-1. **Frontend Isolation:** The frontend only needs `VITE_API_URL` pointing to the backend. It has zero knowledge of LLM keys.
-2. **Backend Protection:** The backend reads keys from environment variables or a local `.env` file that is excluded from Git (`.gitignore`).
-3. **No Paid Mapping Keys:** MapLibre GL connects directly to OpenFreeMap and public tile servers with zero billable client keys.
+| Variable | Value |
+| :--- | :--- |
+| `VITE_API_URL` | Deployed backend URL without a trailing slash (e.g., `https://buildwise-api.onrender.com`). |
+| `VITE_WAKEUP_URL` | Optional; defaults to `${VITE_API_URL}/api/wake-up`. |
 
 ---
 
-## CORS Configuration for Production
+## Database Setup (Supabase PostgreSQL)
 
-In production, update `CORS_ORIGINS` in `backend/.env` to allow your public domain:
-
-```env
-CORS_ORIGINS=["https://buildwise.yourdomain.com", "https://app.yourdomain.com"]
-```
-
-The backend parses this JSON array in `app/main.py` and registers the origins with FastAPI's `CORSMiddleware`. Localhost origins (`http://localhost:5173`) remain enabled by default for developer convenience.
+1. Provision a Supabase project and copy the PostgreSQL Transaction/Session Pooler URL into `DATABASE_URL`.
+2. Either apply the checked-in SQL scripts (`backend/app/db/supabase_migration.sql` and `backend/app/db/supabase_byok_migration.sql`) or let `init_db()` create all tables idempotently on backend startup (including `blueprint_versions` and `recommendation_executions`).
+3. Verify connectivity with `GET /api/ready` (`{"status": "ready", "database": "connected"}`).
 
 ---
 
-## Production Build & Serving Strategies
+## Security Architecture
 
-### Strategy A: Split Frontend (Nginx / Caddy) + Backend (Uvicorn)
+- **Server-Side Key Isolation:** Hosted LLM keys and Brevo credentials stay exclusively on the backend. Frontend code reads only `VITE_API_URL` and `VITE_WAKEUP_URL`.
+- **Encrypted BYOK Storage:** User-supplied provider keys are encrypted with AES-256-GCM bound to `(user_id, provider)` before storage and are never returned in plaintext.
+- **CSRF & Cookies:** Production uses `__Secure-better-auth.session_token` (`HttpOnly`, `Secure`, `SameSite=None`) paired with server-side `Origin`/`Referer` and `Sec-Fetch-Site` validation on cookie-authenticated mutations.
+- **Request Limits & Headers:** 10 MB body limit (including streaming transfers), security headers on every response, constant-time dummy scrypt checks on unknown sign-in emails, and SSRF validation on custom Ollama URLs.
+- **Single-Worker Note:** Rate limiters and short-lived LRU caches (`floorplan`, `layout_critic`, `floorplan_advisor`, `blueprint_ai_advisor`) are per-process in memory. Horizontally scaled multi-worker deployments should back rate limiting and shared caches with an external store (e.g., Redis).
 
-This is the recommended production architecture for maximum concurrency and caching.
+---
 
-#### 1. Build Frontend Static Assets
+## Alternative: Self-Hosted Nginx / Caddy + Uvicorn
+
+### 1. Build Frontend
 ```bash
 cd frontend
-npm install
+npm ci
 npm run build
 ```
-The compiled SPA is output to `frontend/dist/`.
+Serve `frontend/dist/` as static files with SPA fallback to `/index.html`.
 
-#### 2. Configure Reverse Proxy (Nginx Example)
+### 2. Reverse Proxy (Nginx Example)
 ```nginx
-server {
-    listen 80;
-    server_name buildwise.yourdomain.com;
-    return 301 https://$host$request_uri;
-}
-
 server {
     listen 443 ssl http2;
     server_name buildwise.yourdomain.com;
 
-    ssl_certificate /etc/letsencrypt/live/buildwise.yourdomain.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/buildwise.yourdomain.com/privkey.pem;
-
-    # Static Frontend SPA
     root /var/www/buildwise/frontend/dist;
     index index.html;
 
@@ -107,7 +105,6 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
-    # API Proxy to FastAPI Uvicorn
     location /api/ {
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
@@ -118,78 +115,59 @@ server {
 }
 ```
 
-#### 3. Run Backend via Systemd / Supervisor
-Run the backend with multiple worker processes behind Uvicorn:
+### 3. Run Backend
 ```bash
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 4
+cd backend
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
+*(Keep `--workers 1` unless replacing in-memory rate limiters and caches, and keep `TRUSTED_PROXIES` matched to your reverse proxy IP.)*
 
 ---
 
-### Strategy B: Single-Container Unified Serving via FastAPI
+## PDF Fonts & Memory Sizing
 
-For lightweight deployments (e.g. Docker, Railway, Render, Fly.io), FastAPI can mount the compiled frontend:
-
-```python
-# In app/main.py (if deploying unified)
-from fastapi.staticfiles import StaticFiles
-
-app.mount("/", StaticFiles(directory="frontend_dist", html=True), name="static")
-```
-
----
-
-## Headless PDF Generation Notes
-
-ReportLab compiles PDF documents in memory using `io.BytesIO`.
-
-### Font Files
-BuildWise AI bundles **Inter TrueType fonts** in `backend/assets/fonts/`:
+ReportLab embeds Inter TrueType fonts from **`backend/app/assets/fonts/`**:
 - `Inter-Regular.ttf`
 - `Inter-Medium.ttf`
 - `Inter-SemiBold.ttf`
 - `Inter-Bold.ttf`
 
-Ensure these files are present in production Docker images or host filesystems. If the fonts are missing, ReportLab automatically falls back to standard Helvetica, but vector font kerning and subsetting will be degraded.
+If any font file is missing in a deployed image, ReportLab falls back to Helvetica with degraded typography.
 
-### Memory Sizing
-Vector PDF compilation of multi-page technical reports consumes ~25MB to 60MB of RAM per concurrent generation. Ensure worker processes have sufficient memory headspace.
-
----
-
-## Monitoring & Health Probes
-
-Use the built-in health endpoint for load balancer health checks and Kubernetes liveness/readiness probes:
-
-- **Endpoint:** `GET /api/health`
-- **Expected Status:** `HTTP 200 OK`
-- **Sample Output:**
-  ```json
-  {
-    "status": "healthy",
-    "version": "1.1.0",
-    "ai_adapters_available": ["mock", "groq", "gemini", "ollama"],
-    "active_default_ai": "groq"
-  }
-  ```
+- Vector PDF compilation uses `io.BytesIO` in a worker thread (`asyncio.to_thread`) and typically consumes ~25–60 MB per concurrent build.
+- Blueprint generation uses an `asyncio.Semaphore(1)` and a `35s` solver timeout to protect memory on constrained hosts.
 
 ---
 
-## Environment Checklist
+## Health, Readiness & Wake-Up Probes
 
-Before declaring production readiness, verify:
-- [x] `GROQ_API_KEY` or `GEMINI_API_KEY` set in server environment.
-- [x] `DEFAULT_AI_PROVIDER` set to preferred LLM (`groq` or `gemini`).
-- [x] `CORS_ORIGINS` configured with the production domain name.
-- [x] `VITE_API_URL` set during frontend build.
-- [x] SSL / TLS certificates configured via Let's Encrypt / Certbot.
-- [x] Inter TrueType font files verified in `backend/assets/fonts/`.
+| Endpoint | Purpose | Checks DB? | Expected Response |
+| :--- | :--- | :---: | :--- |
+| `GET /`, `GET /health`, `GET /api/health` | Liveness probe (`render.yaml` uses `/health`) | No | `200 OK` (`status: "healthy"`, `version: "1.1.0"`, `ai_adapters_available`) |
+| `GET /ready`, `GET /api/ready` | Readiness probe | Yes (`SELECT 1`, 2s timeout) | `200 OK` (`ready`) or `503` (`degraded`) |
+| `GET`/`POST`/`HEAD /api/wake-up` | Render free-tier cold-start wake trigger (`45/min`) | No | `200 OK` (`status: "online"`) |
 
 ---
 
-## Navigation
-- **Previous:** [← Testing & Quality Assurance](testing.md)
-- **First Guide:** [Getting Started →](getting-started.md)
+## CI Pipeline
+
+Defined in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) on pushes to `master`/`main` and pull requests:
+- **`backend-tests` (Python 3.12):** Installs `backend/requirements.txt` and runs `python scripts/qa_gates.py`.
+- **`frontend-build` (Node 22):** Runs `npm ci`, `npm run lint`, `npm run gates`, `npm run lint:tokens`, `npm run lint:emoji`, `npm run lint:css`, `npm run lint:material`, and `npm run check:contrast`.
 
 ---
-*BuildWise AI • [MIT License](../LICENSE) • Copyright (c) 2026 Rolan Lobo*
+
+## Production Readiness Checklist
+
+- [ ] `ENVIRONMENT=production`, `HOST=0.0.0.0`, `COOKIE_SAMESITE=none`, `COOKIE_SECURE=true`.
+- [ ] `BETTER_AUTH_SECRET` and `AI_CREDENTIAL_ENCRYPTION_KEY` set to unique 32+ character random values.
+- [ ] `DATABASE_URL` points to PostgreSQL with SSL enabled; `/api/ready` returns `200`.
+- [ ] `CORS_ORIGINS` and `BETTER_AUTH_URL` match the exact deployed frontend URL.
+- [ ] `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` configured; `ENABLE_DEV_OTP_BYPASS` unset/`false`.
+- [ ] `ENABLE_SEGFORMER=false` on memory-constrained hosts (512 MB RAM).
+- [ ] `VITE_API_URL` configured in Vercel before building the frontend.
+- [ ] `backend/app/assets/fonts/Inter-*.ttf` present in the backend runtime.
+
+---
+
+[← Previous: Testing & Quality Assurance](testing.md) | [First Guide: Getting Started →](getting-started.md)

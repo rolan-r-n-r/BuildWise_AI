@@ -52,7 +52,7 @@ flowchart TD
     T3 --> Prune
     T4 --> Prune
     Prune --> Openings[7. Doors, windows, wall graph, egress BFS]
-    Openings --> Gate[8. Validation gate L1-L15<br/>MathematicalValidityCertificate]
+    Openings --> Gate[8. Validation gate L1-L16<br/>MathematicalValidityCertificate]
     Gate --> Sheets[9. SVG sheets and ReportLab PDF]
 ```
 
@@ -209,12 +209,12 @@ different template. An envelope that cannot hold the programme returns a failed
 | `vertical_program(N)` | per-level `space_ids` and label | `_resolve_floor_program`, unmet-requirements ledger |
 | `layout_strategy()` | zoning bands, T2 50/50 unit split, T3 1.50 m corridor, T4 6 m bays, 3.60 m apron and +3.60 m mezzanine | tests — the partitioners realise those bands as fixed constants today |
 | `sheet_gates()` | optional drawing layers: Vastu diagram (T1, T2), unit schedule (T2, T3), column grid with dock apron and mezzanine section (T4); egress and dimension chains always on | tests |
-| `compose_sheet(level_plan, theme)` | SVG through the shared drawing IR | tests; the engine's sheet loop calls `generate_multi_floor_blueprint_svg` directly so each sheet can carry the L1–L15 gate table |
+| `compose_sheet(level_plan, theme)` | SVG through the shared drawing IR | tests; the engine's sheet loop calls `generate_multi_floor_blueprint_svg` directly so each sheet can carry the L1–L16 gate table |
 
 ### Extending the Dispatch
 
 A new room type is a data change: add a `SpaceTypeSpec` to `UNIVERSAL_SPACE_CATALOG`
-(50 entries today) and list its id in the typology module's `_GROUND_IDS` or
+(60 entries today) and list its id in the typology module's `_GROUND_IDS` or
 `_UPPER_IDS`. Its relations to every other space follow from its attributes through
 `derive_spatial_rules` — hygiene, emissions, security and floor load generate the
 rule ids, so a new cleanroom inherits the foul-vs-sacred wall ban and the
@@ -332,7 +332,7 @@ Hard checks: footprint containment, coverage, programme fit. Advisory checks:
 circulation 12–20 %, footprint utilisation ≥ 90 %, zero anonymous outdoor area,
 all residuals labelled, zero interior dead corners ≥ 1 m², furniture fit ≥ 80 %.
 A hard failure gives `FAIL`; any advisory gives `WARN`. This certificate is
-**separate** from the L1–L15 gate so sheets and PDF consumers keep their contract.
+**separate** from the L1–L16 gate so sheets and PDF consumers keep their contract.
 
 ### Measured effect
 
@@ -470,15 +470,23 @@ suppressed.
 
 Defined in `app/services/floorplan/validation_gate.py`.
 
-Every generation — any typology, any floor count — is judged by the same L1–L15
+Every generation — any typology, any floor count — is judged by the same L1–L16
 layer stack: geometry and statutory invariants, door swings, fixture and furniture
 clearances, naming honesty, stairs, Vastu scoring, program intent, ventilation, wet
-cores and plumbing, terrace drainage, structure, accessibility, fire/egress, and
-programme completeness (every unit/building has its essential rooms). No
+cores and plumbing, terrace drainage, structure, accessibility, fire/egress,
+programme completeness (every unit/building has its essential rooms), and
+proportion & surplus (hard aspect bands, listed relaxations, ceiling overage, void
+ratio, surplus routing). No
 layer is skipped: one that does not apply is recorded as N/A with an explicit
 reason, and N/A never makes a plan invalid on its own. The overall status is the
 worst **evaluated** layer (FAIL > WARN > PASS); N/A is a skipped layer, not a
 quality status.
+
+## Transactional Remediation & Immutable Version History
+
+- **Dry-run remediation (`app/services/floorplan/remediation.py`, `POST /api/floorplan/remediation`):** Derives validated input patches from a plan's warnings and re-solves each option so every reported effect is measured by the engine, not estimated by an LLM.
+- **Transactional execution (`POST /api/floorplan/recommendations/execute`):** Verifies preconditions (including expected `plan_hash` and project ownership when `project_id` is supplied), re-solves via `_apply_patch`, persists a new immutable row in `blueprint_versions` (`BlueprintVersionRepository`), records an audit row in `recommendation_executions`, and returns an `ExecutionReceipt` — preserving the previous blueprint on failure or timeout.
+- **Version restore (`POST /api/projects/{project_id}/versions/{version_id}/restore`):** Restores an older snapshot by appending a new immutable version rather than overwriting history.
 
 
 ---

@@ -8,13 +8,13 @@ This directory contains the canonical master brand identity assets for the **Bui
 
 | File | Resolution | Format | Description / Usage |
 | :--- | :---: | :---: | :--- |
-| **`BuildWise_AI_with_title.png`** | 2172 × 724 | PNG (RGB) | Full horizontal banner with title and brandmark on white background. Used as the primary hero image in `README.md` and documentation. |
+| **`BuildWise_AI_with_title.png`** | 2172 × 724 | PNG (RGB) | Full horizontal banner with title and brandmark on white background. Mirrored at `docs/assets/hero.png` for documentation and presentations. |
 | **`BuildWise_AI_with_title_transparent.png`** | 2172 × 724 | PNG (RGBA) | Horizontal title banner with transparent background for overlays and custom canvas renders. |
 | **`BuildWise_logo_transparent.png`** | 1536 × 1024 | PNG (RGBA) | Master brandmark logo on transparent background. |
 | **`BuildWise_logo_with_white_Background.png`** | 1536 × 1024 | PNG (RGB) | Master brandmark logo on clean white background. |
 | **`BuildWise_logo_square.png`** | 512 × 512 | PNG (RGBA) | Centered 1:1 square crop with padding. Used in `AppHeader.tsx`, app navigation, and PWA icons. |
 | **`BuildWise_logo_square_white.png`** | 512 × 512 | PNG (RGBA) | Inverted white monochrome square mark, optimized for dark-mode UI elements and dark browser tabs. |
-| **`BuildWise_AI_intro_Gif.gif`** | 400 × 225 | GIF (Animated) | Animated brandmark intro animation used as the hero asset in root `README.md`. |
+| **`BuildWise_AI_intro_Gif.gif`** | 400 × 225 | GIF (Animated) | Animated brandmark intro asset used in the root `README.md`. |
 
 ---
 
@@ -38,4 +38,4 @@ These master assets are automatically consumed and mirrored in the following app
   - High-resolution vector/raster logo embedded into the executive summary header of generated ReportLab PDF reports.
 
 - **Documentation (`docs/assets/hero.png`):**
-  - Primary project banner for GitHub README and repository presentations.
+  - Static banner asset for documentation and repository presentations.

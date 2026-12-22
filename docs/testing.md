@@ -34,11 +34,11 @@ BuildWise AI employs a multi-tiered verification hierarchy ensuring that zero in
 │                        Continuous Quality Gates                        │
 ├──────────────────────────────────┬─────────────────────────────────────┤
 │        Backend Verification      │        Frontend Verification        │
-│  • 1,524 Automated Pytest Cases  │  • Oxlint Fast Static Analysis      │
-│    across 77 domain modules      │  • TypeScript Strict Typing (tsc)   │
-│  • 145 Placement Regression Test │  • TypeScript Strict Typing (tsc)   │
-│  • Vastu / Topological Invariant │  • Vite Production Bundling         │
-│  • CPWD Mathematical Accuracy    │  • Puppeteer 9-Viewport Audit       │
+│  • 1,621 Collected Pytest Cases  │  • Oxlint Fast Static Analysis      │
+│    across 86 test modules        │  • TypeScript Strict Typing (tsc)   │
+│  • 145 Placement Regression Test │  • Vite Production Bundling         │
+│  • Vastu / Topological Invariant │  • 13 Node Unit/Contract Gates      │
+│  • Auth, DB & BYOK AI Suites     │  • Puppeteer 9-Viewport Audit       │
 └──────────────────────────────────┴─────────────────────────────────────┘
 ```
 
@@ -114,6 +114,16 @@ TEST_TYPOLOGIES = [
 - **`site/test_site_vision.py`:** Tests Copernicus Sentinel-2 multispectral vegetation index calculation (NDVI) and tree preservation clustering.
 - **`site/test_cost_and_landvalue.py`:** Tests CPWD Plinth Area Rate formulas, floor height adjustments, and circle-rate land valuation.
 - **`site/test_orientation_and_vastu.py`:** Tests solar/wind axis calculations, 8-directional cardinal analysis, and entrance scoring.
+- **`site/test_phase2_site_intelligence.py` / `site/test_site_intelligence.py`:** Tests site intelligence context, frontage provenance, and preview overlays.
+
+### Auth, Database, Versioning & AI Suites (`auth_db/` & `ai/`)
+- **`auth_db/test_auth_and_isolation.py`:** Better Auth-compatible sign-up, OTP verification, session cookies, CSRF guards, password reset session revocation, and per-user data isolation.
+- **`auth_db/test_database_dialect.py`:** SQLite and PostgreSQL parameter translation and row-wrapper compatibility.
+- **`auth_db/test_projects.py` / `auth_db/test_phase4_versioned_persistence.py`:** Saved project CRUD, per-user name uniqueness, immutable blueprint versions, restore-by-append, and execution audit logs.
+- **`ai/test_ai_crypto.py` / `ai/test_ai_byok_api.py`:** AES-256-GCM BYOK encryption/decryption, key masking, SSRF URL guards, and `/api/ai/*` endpoints.
+- **`ai/test_hybrid_execution.py` / `ai/test_ai_narrative_boundary.py`:** `ExecutionResolver` routing, fallback classification, and numeric claim redaction.
+- **`ai/test_blueprint_ai_analysis.py` / `ai/test_floorplan_advisor.py` / `ai/test_site_ai_contracts.py`:** 7-category blueprint warning analyzer, remediation advisor wording guards, and AI schema contracts.
+- **Additional blueprint regression suites:** `blueprint/test_phase1_context_and_coords.py`, `blueprint/test_phase3_originality_and_cache.py`, `blueprint/test_phase5_recommendations.py`, `blueprint/test_t2_remediation_regression.py`, and `blueprint/test_topology_redesign_12_scenarios.py`.
 
 ---
 
@@ -153,7 +163,7 @@ requests to `/sign-in`.
 | Backend gates | `cd backend && python scripts/qa_gates.py` | the suite, the report/PDF/SVG parity contracts, rectangle equivalence, the cross-process matrix and the invariant sweep all pass |
 | — of which matrix | `cd backend && python scripts/qa_circulation_determinism.py --matrix` | all 64 cases are generated in **two separate processes** (`PYTHONHASHSEED=0` and `=1`) and their warning lists, sponsor doors and door sets are byte-identical |
 | — of which sweep | `cd backend && python scripts/qa_invariant_sweep.py` | its verdict names **0 TRUE FAILURES**; a DISCLOSED-only register is tolerated (the runner reads the verdict block, not just the exit code) |
-| Build + unit/contract gates | `cd frontend && npm run gates` | `tsc -b && vite build`, then all 13 Node unit/contract suites pass (reset reducer, L16 report surface, warning report, plan advisor, validation guards, boundary pipeline, blueprint reveal/view mode, plot camera, map controls, interaction primitives, design system, and email verification flow) |
+| Build + unit/contract gates | `cd frontend && npm run gates` | `tsc -b && vite build`, then all 13 Node unit/contract suites pass (reset reducer, report surface, warning report, plan advisor, validation guards, boundary pipeline, blueprint reveal, blueprint view mode, plot camera, map controls, interaction primitives, design system, and email verification flow) |
 | Browser gates | `cd frontend && npm run gates:browser` | reset-contract, selection-policy, full-funnel, UI-closure, blueprint-reveal and blueprint-view-modes pass against live servers (`E2E_URL`, `CHROME_PATH`; `/app`-direct suites require an authenticated session due to `ProtectedApp`) |
 
 `python scripts/qa_gates.py --list` prints the command set it runs, and
