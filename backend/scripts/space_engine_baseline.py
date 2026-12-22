@@ -387,6 +387,7 @@ VOLATILE_KEYS = {
     "duration_ms",
     "generated_at",
     "evaluated_at",
+    "validated_at",
 }
 
 
