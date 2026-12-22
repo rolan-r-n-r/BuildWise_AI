@@ -326,7 +326,11 @@ def sign_up_email(
         if is_verified:
             # Verified account already exists
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                status_code=(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT
+                    if hasattr(status, "HTTP_422_UNPROCESSABLE_CONTENT")
+                    else 422
+                ),
                 detail={"message": "An account with this email already exists", "code": "USER_ALREADY_EXISTS"},
             )
         else:

@@ -121,6 +121,52 @@ CREATE TABLE IF NOT EXISTS user_ai_preferences (
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_ai_credentials_user_id ON user_ai_credentials(user_id);
+
+-- Immutable Blueprint Version History & Recommendation Execution Audit
+CREATE TABLE IF NOT EXISTS blueprint_versions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    user_id TEXT,
+    version_number INTEGER NOT NULL,
+    parent_version_id TEXT,
+    change_trigger TEXT NOT NULL DEFAULT 'generation',
+    plan_hash TEXT,
+    verdict TEXT,
+    validation_gate_status TEXT,
+    params_snapshot_json TEXT,
+    floor_plan_json TEXT NOT NULL,
+    site_design_context_json TEXT,
+    constraint_compliance_json TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(project_id, version_number),
+    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_bp_versions_project_ver ON blueprint_versions(project_id, version_number DESC);
+CREATE INDEX IF NOT EXISTS idx_bp_versions_user ON blueprint_versions(user_id);
+
+CREATE TABLE IF NOT EXISTS recommendation_executions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    user_id TEXT,
+    rec_id TEXT NOT NULL,
+    plan_hash_before TEXT,
+    plan_hash_after TEXT,
+    strategy_id TEXT,
+    execution_mode TEXT NOT NULL,
+    status TEXT NOT NULL,
+    before_summary_json TEXT,
+    after_summary_json TEXT,
+    resulting_version_id TEXT,
+    error_message TEXT,
+    duration_ms REAL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_rec_exec_project ON recommendation_executions(project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_rec_exec_rec_id ON recommendation_executions(rec_id);
 """
 
 POSTGRES_SCHEMA_SQL = """
@@ -241,6 +287,52 @@ CREATE TABLE IF NOT EXISTS public.user_ai_preferences (
     updated_at TEXT NOT NULL,
     FOREIGN KEY(user_id) REFERENCES public."user"(id) ON DELETE CASCADE
 );
+
+-- Immutable Blueprint Version History & Recommendation Execution Audit
+CREATE TABLE IF NOT EXISTS public.blueprint_versions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    user_id TEXT,
+    version_number INTEGER NOT NULL,
+    parent_version_id TEXT,
+    change_trigger TEXT NOT NULL DEFAULT 'generation',
+    plan_hash TEXT,
+    verdict TEXT,
+    validation_gate_status TEXT,
+    params_snapshot_json TEXT,
+    floor_plan_json TEXT NOT NULL,
+    site_design_context_json TEXT,
+    constraint_compliance_json TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(project_id, version_number),
+    FOREIGN KEY(project_id) REFERENCES public.projects(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_bp_versions_project_ver ON public.blueprint_versions(project_id, version_number DESC);
+CREATE INDEX IF NOT EXISTS idx_bp_versions_user ON public.blueprint_versions(user_id);
+
+CREATE TABLE IF NOT EXISTS public.recommendation_executions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    user_id TEXT,
+    rec_id TEXT NOT NULL,
+    plan_hash_before TEXT,
+    plan_hash_after TEXT,
+    strategy_id TEXT,
+    execution_mode TEXT NOT NULL,
+    status TEXT NOT NULL,
+    before_summary_json TEXT,
+    after_summary_json TEXT,
+    resulting_version_id TEXT,
+    error_message TEXT,
+    duration_ms REAL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES public.projects(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_rec_exec_project ON public.recommendation_executions(project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_rec_exec_rec_id ON public.recommendation_executions(rec_id);
 """
 
 # Backwards compatibility alias

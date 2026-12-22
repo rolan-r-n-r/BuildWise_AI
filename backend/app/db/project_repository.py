@@ -1,9 +1,41 @@
 import json
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
-from app.db.database import get_connection
-from app.schemas.project import ProjectCreate, ProjectDetail, ProjectSummary, ProjectUpdate
+from app.db.database import get_connection, is_postgres
+
+logger = logging.getLogger(__name__)
+from app.schemas.project import (
+    BlueprintVersionDetail,
+    BlueprintVersionSummary,
+    ProjectCreate,
+    ProjectDetail,
+    ProjectSummary,
+    ProjectUpdate,
+    RecommendationExecutionSummary,
+)
+
+
+def strip_redundant_alternative_svgs(floor_plan_data: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Keep primary floor SVGs and drop duplicated SVGs on unselected scheme alternatives."""
+    if not isinstance(floor_plan_data, dict):
+        return floor_plan_data
+    import copy
+    data = copy.deepcopy(floor_plan_data)
+    portfolio = data.get("scheme_portfolio")
+    if isinstance(portfolio, dict):
+        selected_id = portfolio.get("selected_scheme_id")
+        for alt in (portfolio.get("alternatives") or []):
+            if not isinstance(alt, dict):
+                continue
+            if alt.get("scheme_id") == selected_id:
+                continue
+            for fl in (alt.get("floors") or []):
+                if isinstance(fl, dict):
+                    fl["svg_blueprint_cad"] = None
+                    fl["svg_blueprint_paper"] = None
+    return data
 
 
 def _serialize_json(value: Optional[Dict[str, Any]]) -> Optional[str]:
@@ -170,7 +202,7 @@ class ProjectRepository:
                     _serialize_json(project.parameters),
                     _serialize_json(project.analysis_summary),
                     _serialize_json(project.analysis_data),
-                    _serialize_json(project.floor_plan_data),
+                    _serialize_json(strip_redundant_alternative_svgs(project.floor_plan_data)),
                     _serialize_json(project.site_vision_data),
                     now,
                     now,
@@ -180,7 +212,20 @@ class ProjectRepository:
 
             cursor = conn.execute("SELECT * FROM projects WHERE id = ?", (proj_id,))
             row = cursor.fetchone()
-            return _row_to_detail(row)
+            detail = _row_to_detail(row)
+        if detail.floor_plan_data:
+            try:
+                BlueprintVersionRepository.create_version(
+                    project_id=detail.id,
+                    floor_plan_data=detail.floor_plan_data,
+                    user_id=user_id,
+                    change_trigger="project_save",
+                    db_path=db_path,
+                    _already_lean=True,
+                )
+            except Exception:
+                logger.exception("Failed to create blueprint version on project_save for project %s", detail.id)
+        return detail
 
     @staticmethod
     def overwrite(
@@ -236,7 +281,7 @@ class ProjectRepository:
             _serialize_json(project.parameters),
             _serialize_json(project.analysis_summary),
             _serialize_json(project.analysis_data),
-            _serialize_json(project.floor_plan_data),
+            _serialize_json(strip_redundant_alternative_svgs(project.floor_plan_data)),
             _serialize_json(project.site_vision_data),
             now,
             project_id,
@@ -277,7 +322,20 @@ class ProjectRepository:
 
             cursor = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,))
             row = cursor.fetchone()
-            return _row_to_detail(row) if row else None
+            detail = _row_to_detail(row) if row else None
+        if detail and detail.floor_plan_data:
+            try:
+                BlueprintVersionRepository.create_version(
+                    project_id=detail.id,
+                    floor_plan_data=detail.floor_plan_data,
+                    user_id=user_id,
+                    change_trigger="project_overwrite",
+                    db_path=db_path,
+                    _already_lean=True,
+                )
+            except Exception:
+                logger.exception("Failed to create blueprint version on project_overwrite for project %s", detail.id)
+        return detail
 
     @staticmethod
     def get_by_id(
@@ -420,3 +478,311 @@ class ProjectRepository:
                 cursor = conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
             conn.commit()
             return cursor.rowcount > 0
+
+
+def _row_to_version_summary(row) -> BlueprintVersionSummary:
+    return BlueprintVersionSummary(
+        id=row["id"],
+        project_id=row["project_id"],
+        version_number=int(row["version_number"]),
+        parent_version_id=row["parent_version_id"],
+        change_trigger=row["change_trigger"] or "generation",
+        plan_hash=row["plan_hash"],
+        verdict=row["verdict"],
+        validation_gate_status=row["validation_gate_status"],
+        notes=row["notes"],
+        created_at=row["created_at"],
+    )
+
+
+def _row_to_version_detail(row) -> BlueprintVersionDetail:
+    return BlueprintVersionDetail(
+        id=row["id"],
+        project_id=row["project_id"],
+        version_number=int(row["version_number"]),
+        parent_version_id=row["parent_version_id"],
+        change_trigger=row["change_trigger"] or "generation",
+        plan_hash=row["plan_hash"],
+        verdict=row["verdict"],
+        validation_gate_status=row["validation_gate_status"],
+        notes=row["notes"],
+        created_at=row["created_at"],
+        params_snapshot=_deserialize_json(row["params_snapshot_json"]),
+        floor_plan_data=_deserialize_json(row["floor_plan_json"]) or {},
+        site_design_context=_deserialize_json(row["site_design_context_json"]),
+        constraint_compliance=_deserialize_json(row["constraint_compliance_json"]),
+    )
+
+
+def _row_to_execution_summary(row) -> RecommendationExecutionSummary:
+    return RecommendationExecutionSummary(
+        id=row["id"],
+        project_id=row["project_id"],
+        rec_id=row["rec_id"],
+        plan_hash_before=row["plan_hash_before"],
+        plan_hash_after=row["plan_hash_after"],
+        strategy_id=row["strategy_id"],
+        execution_mode=row["execution_mode"],
+        status=row["status"],
+        before_summary=_deserialize_json(row["before_summary_json"]),
+        after_summary=_deserialize_json(row["after_summary_json"]),
+        resulting_version_id=row["resulting_version_id"],
+        error_message=row["error_message"],
+        duration_ms=row["duration_ms"],
+        created_at=row["created_at"],
+    )
+
+
+class BlueprintVersionRepository:
+    """Immutable blueprint version snapshots & recommendation execution audit trail."""
+
+    @staticmethod
+    def create_version(
+        project_id: str,
+        floor_plan_data: Dict[str, Any],
+        *,
+        user_id: Optional[str] = None,
+        parent_version_id: Optional[str] = None,
+        change_trigger: str = "generation",
+        plan_hash: Optional[str] = None,
+        notes: Optional[str] = None,
+        db_path: Optional[str] = None,
+        _already_lean: bool = False,
+    ) -> BlueprintVersionDetail:
+        lean_plan = (floor_plan_data if _already_lean else strip_redundant_alternative_svgs(floor_plan_data)) or {}
+        now = datetime.now(timezone.utc).isoformat()
+        ver_id = f"bpv_{uuid.uuid4().hex[:12]}"
+        params_snapshot = lean_plan.get("params_snapshot")
+        qa = lean_plan.get("qa") or {}
+        verdict = lean_plan.get("plan_verdict") or (qa.get("plan_verdict") if isinstance(qa, dict) else None)
+        gate_status = qa.get("validation_gate_status") if isinstance(qa, dict) else None
+        sdc = lean_plan.get("site_design_context")
+        compliance = lean_plan.get("constraint_compliance")
+        inferred_hash = plan_hash or (lean_plan.get("plan_hash") if isinstance(lean_plan.get("plan_hash"), str) else None)
+
+        lean_json = _serialize_json(lean_plan) or "{}"
+        with get_connection(db_path) as conn:
+            if not (is_postgres() and not db_path):
+                conn.execute("BEGIN IMMEDIATE")
+            if user_id:
+                if is_postgres() and not db_path:
+                    owner_row = conn.execute(
+                        "SELECT id FROM projects WHERE id = ? AND user_id = ? FOR UPDATE",
+                        (project_id, user_id),
+                    ).fetchone()
+                else:
+                    owner_row = conn.execute(
+                        "SELECT id FROM projects WHERE id = ? AND user_id = ?",
+                        (project_id, user_id),
+                    ).fetchone()
+                if not owner_row:
+                    raise ValueError(f"Project {project_id} not found for user {user_id}")
+            elif is_postgres() and not db_path:
+                conn.execute("SELECT id FROM projects WHERE id = ? FOR UPDATE", (project_id,)).fetchone()
+
+            row = conn.execute(
+                "SELECT COALESCE(MAX(version_number), 0) AS max_v FROM blueprint_versions WHERE project_id = ?",
+                (project_id,),
+            ).fetchone()
+            next_ver = int(row["max_v"] or 0) + 1 if row else 1
+            if parent_version_id is None and next_ver > 1:
+                latest_row = conn.execute(
+                    "SELECT id FROM blueprint_versions WHERE project_id = ? ORDER BY version_number DESC LIMIT 1",
+                    (project_id,),
+                ).fetchone()
+                parent_version_id = latest_row["id"] if latest_row else None
+
+            conn.execute(
+                """
+                INSERT INTO blueprint_versions (
+                    id, project_id, user_id, version_number, parent_version_id,
+                    change_trigger, plan_hash, verdict, validation_gate_status,
+                    params_snapshot_json, floor_plan_json, site_design_context_json,
+                    constraint_compliance_json, notes, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ver_id,
+                    project_id,
+                    user_id,
+                    next_ver,
+                    parent_version_id,
+                    change_trigger,
+                    inferred_hash,
+                    str(verdict) if verdict is not None else None,
+                    str(gate_status) if gate_status is not None else None,
+                    _serialize_json(params_snapshot if isinstance(params_snapshot, dict) else None),
+                    lean_json,
+                    _serialize_json(sdc if isinstance(sdc, dict) else None),
+                    _serialize_json(compliance if isinstance(compliance, dict) else None),
+                    notes,
+                    now,
+                ),
+            )
+            if user_id:
+                conn.execute(
+                    "UPDATE projects SET floor_plan_json = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                    (lean_json, now, project_id, user_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE projects SET floor_plan_json = ?, updated_at = ? WHERE id = ?",
+                    (lean_json, now, project_id),
+                )
+            conn.commit()
+            created = conn.execute("SELECT * FROM blueprint_versions WHERE id = ?", (ver_id,)).fetchone()
+            return _row_to_version_detail(created)
+
+    @staticmethod
+    def list_versions(
+        project_id: str,
+        *,
+        user_id: Optional[str] = None,
+        limit: int = 50,
+        db_path: Optional[str] = None,
+    ) -> List[BlueprintVersionSummary]:
+        with get_connection(db_path) as conn:
+            if user_id:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM blueprint_versions
+                    WHERE project_id = ? AND user_id = ?
+                    ORDER BY version_number DESC LIMIT ?
+                    """,
+                    (project_id, user_id, max(1, min(200, limit))),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM blueprint_versions
+                    WHERE project_id = ?
+                    ORDER BY version_number DESC LIMIT ?
+                    """,
+                    (project_id, max(1, min(200, limit))),
+                ).fetchall()
+            return [_row_to_version_summary(r) for r in rows]
+
+    @staticmethod
+    def get_version(
+        project_id: str,
+        version_id: str,
+        *,
+        user_id: Optional[str] = None,
+        db_path: Optional[str] = None,
+    ) -> Optional[BlueprintVersionDetail]:
+        with get_connection(db_path) as conn:
+            if user_id:
+                row = conn.execute(
+                    "SELECT * FROM blueprint_versions WHERE id = ? AND project_id = ? AND user_id = ?",
+                    (version_id, project_id, user_id),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT * FROM blueprint_versions WHERE id = ? AND project_id = ?",
+                    (version_id, project_id),
+                ).fetchone()
+            return _row_to_version_detail(row) if row else None
+
+    @staticmethod
+    def restore_version(
+        project_id: str,
+        version_id: str,
+        *,
+        user_id: Optional[str] = None,
+        db_path: Optional[str] = None,
+    ) -> Optional[BlueprintVersionDetail]:
+        target = BlueprintVersionRepository.get_version(
+            project_id, version_id, user_id=user_id, db_path=db_path
+        )
+        if not target:
+            return None
+        return BlueprintVersionRepository.create_version(
+            project_id=project_id,
+            floor_plan_data=target.floor_plan_data,
+            user_id=user_id,
+            parent_version_id=target.id,
+            change_trigger="restore",
+            plan_hash=target.plan_hash,
+            notes=f"Restored from version v{target.version_number} ({target.id})",
+            db_path=db_path,
+        )
+
+    @staticmethod
+    def record_execution(
+        *,
+        rec_id: str,
+        execution_mode: str,
+        status: str,
+        project_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        plan_hash_before: Optional[str] = None,
+        plan_hash_after: Optional[str] = None,
+        strategy_id: Optional[str] = None,
+        before_summary: Optional[Dict[str, Any]] = None,
+        after_summary: Optional[Dict[str, Any]] = None,
+        resulting_version_id: Optional[str] = None,
+        error_message: Optional[str] = None,
+        duration_ms: Optional[float] = None,
+        db_path: Optional[str] = None,
+    ) -> RecommendationExecutionSummary:
+        now = datetime.now(timezone.utc).isoformat()
+        exec_id = f"rex_{uuid.uuid4().hex[:12]}"
+        with get_connection(db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO recommendation_executions (
+                    id, project_id, user_id, rec_id, plan_hash_before, plan_hash_after,
+                    strategy_id, execution_mode, status, before_summary_json, after_summary_json,
+                    resulting_version_id, error_message, duration_ms, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    exec_id,
+                    project_id,
+                    user_id,
+                    rec_id,
+                    plan_hash_before,
+                    plan_hash_after,
+                    strategy_id,
+                    execution_mode,
+                    status,
+                    _serialize_json(before_summary),
+                    _serialize_json(after_summary),
+                    resulting_version_id,
+                    error_message,
+                    duration_ms,
+                    now,
+                ),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM recommendation_executions WHERE id = ?", (exec_id,)).fetchone()
+            return _row_to_execution_summary(row)
+
+    @staticmethod
+    def list_executions(
+        project_id: str,
+        *,
+        user_id: Optional[str] = None,
+        limit: int = 50,
+        db_path: Optional[str] = None,
+    ) -> List[RecommendationExecutionSummary]:
+        with get_connection(db_path) as conn:
+            if user_id:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM recommendation_executions
+                    WHERE project_id = ? AND user_id = ?
+                    ORDER BY created_at DESC LIMIT ?
+                    """,
+                    (project_id, user_id, max(1, min(200, limit))),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM recommendation_executions
+                    WHERE project_id = ?
+                    ORDER BY created_at DESC LIMIT ?
+                    """,
+                    (project_id, max(1, min(200, limit))),
+                ).fetchall()
+            return [_row_to_execution_summary(r) for r in rows]

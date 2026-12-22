@@ -38,7 +38,7 @@ from app.schemas.site_vision import (
 from app.schemas.floorplan import FloorPlanRequest
 from app.schemas.blueprint_ai import BlueprintAIAnalysisRequest, BlueprintAIAnalysisResponse
 from app.schemas.multi_floor_plan import ExtractedClientConstraints
-from app.schemas.remediation import AdvisoryIn, RemediationIn
+from app.schemas.remediation import AdvisoryIn, RecommendationExecuteIn, RemediationIn
 from app.services.report_service import generate_pdf_report_with_cache
 from app.services import (
     fetch_reverse_geocode,
@@ -1473,21 +1473,41 @@ async def create_generative_floorplan(
                 f"{len(prog.rooms)} rooms resolved from source='{prog_source}' in {ai_duration_ms:.1f}ms (rss={_get_rss_mb()}MB)"
             )
             # Programme contract at the API boundary: a generated room programme
-            # must actually shape the plate. The single-storey T1 partitioner keys
-            # on required_rooms, so a caller that supplied only the plinth area
-            # used to get the ontology's default plate while the generated
-            # programme was silently discarded (the plinth-area control then had no
-            # visible effect on the drawing). Derive the required-room list from
-            # the programme so the two agree; explicit caller lists still win.
-            _req_update: Dict[str, Any] = {"room_program": prog, "program_source": prog_source}
-            if not req.required_rooms and storeys <= 1 and prog.rooms:
+            # must actually shape the plate when programme_mode='auto_from_brief'
+            # or when no explicit required_rooms list was supplied.
+            _req_update: Dict[str, Any] = {
+                "room_program": prog,
+                "program_source": prog_source,
+                "ai_metadata": {
+                    "program_source": prog_source,
+                    "provider_requested": req.ai_provider or "default",
+                    "provider_used": plan.provider,
+                    "model": plan.model,
+                    "programme_mode": req.programme_mode or "manual_rooms",
+                    "room_count": len(prog.rooms) if prog and prog.rooms else 0,
+                    "ai_duration_ms": round(ai_duration_ms, 1),
+                },
+            }
+            _auto_mode = (getattr(req, "programme_mode", None) == "auto_from_brief")
+            if (_auto_mode or not req.required_rooms) and storeys <= 1 and prog.rooms:
                 from app.services.floorplan.engine import SoleGeometryEngine as _SGE
+                from app.services.floorplan.constraint_compiler import ConstraintCompiler as _CC
 
-                _mapped: List[str] = []
-                for _room in prog.rooms:
-                    _mid = _SGE._map_client_room_token(_room.name)  # noqa: SLF001 - shared mapping
-                    if _mid not in _mapped:
-                        _mapped.append(_mid)
+                _compiled_api = _CC.compile(
+                    req.extracted_constraints,
+                    room_program=prog,
+                    built_up_area_sqft=built_up_area,
+                    floors=storeys,
+                    typology=typology,
+                    vastu_strictness=req.vastu_strictness,
+                    raw_notes=notes or "",
+                )
+                _mapped = _CC.resolve_auto_room_ids(
+                    _compiled_api,
+                    prog,
+                    mapper=_SGE._map_client_room_token,  # noqa: SLF001 - shared mapping
+                    typology=typology,
+                )
                 if len(_mapped) >= 3:
                     _req_update["required_rooms"] = _mapped
             req = req.model_copy(update=_req_update)
@@ -1677,6 +1697,53 @@ async def floorplan_remediation(req: RemediationIn):
         raise HTTPException(status_code=500, detail="An internal error occurred during remediation dry-run.")
 
 
+@app.post("/api/floorplan/recommendations/execute")
+async def execute_floorplan_recommendation(
+    request: Request,
+    req: RecommendationExecuteIn,
+    current_user: Optional[AuthenticatedUser] = Depends(get_optional_current_user),
+):
+    """Transactionally execute an engine-verified recommendation and return an ExecutionReceipt."""
+    from app.services.floorplan.remediation import execute_recommendation
+
+    check_rate_limit(_client_ip(request))
+
+    # P0 Security (IDOR protection): persisting a recommendation to a project_id
+    # strictly requires authentication and verified project ownership.
+    if req.project_id:
+        if current_user is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Authentication required to persist recommendation execution to a saved project.",
+            )
+        owned = await asyncio.to_thread(
+            ProjectRepository.get_by_id, req.project_id, user_id=current_user.id
+        )
+        if not owned:
+            raise HTTPException(status_code=404, detail="Project not found.")
+
+    try:
+        async with asyncio.timeout(45.0):
+            async with _BLUEPRINT_SEMAPHORE:
+                return await asyncio.wait_for(
+                    asyncio.to_thread(
+                        execute_recommendation,
+                        req,
+                        user_id=current_user.id if current_user else None,
+                    ),
+                    timeout=35.0,
+                )
+    except (asyncio.TimeoutError, TimeoutError):
+        logger.error("Recommendation execution timed out on server.")
+        raise HTTPException(
+            status_code=504,
+            detail="Recommendation execution timed out on server (exceeded 35s limit); previous blueprint preserved.",
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception("Recommendation execution failed")
+        raise HTTPException(status_code=500, detail="Recommendation execution failed; previous blueprint preserved.")
+
+
 @app.post("/api/floorplan/advisory")
 async def floorplan_advisory(
     req: AdvisoryIn,
@@ -1771,8 +1838,11 @@ from app.schemas.project import (  # noqa: E402
     ProjectDetail,
     ProjectListResponse,
     ProjectUpdate,
+    BlueprintVersionDetail,
+    BlueprintVersionListResponse,
+    RecommendationExecutionListResponse,
 )
-from app.db import ProjectRepository  # noqa: E402
+from app.db import BlueprintVersionRepository, ProjectRepository  # noqa: E402
 
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(ai_router)
@@ -1979,5 +2049,73 @@ async def export_project_report(
     except Exception:
         logger.exception("Project PDF generation error")
         raise HTTPException(status_code=500, detail="Failed to generate project PDF report.")
+
+
+@app.get("/api/projects/{project_id}/versions", response_model=BlueprintVersionListResponse)
+async def list_project_blueprint_versions(
+    project_id: str,
+    limit: int = Query(default=50, ge=1, le=200),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """List immutable blueprint versions for an owned project (IDOR protected)."""
+    project = await asyncio.to_thread(ProjectRepository.get_by_id, project_id, user_id=current_user.id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    items = await asyncio.to_thread(
+        BlueprintVersionRepository.list_versions, project_id, user_id=current_user.id, limit=limit
+    )
+    return BlueprintVersionListResponse(items=items, total=len(items))
+
+
+@app.get("/api/projects/{project_id}/versions/{version_id}", response_model=BlueprintVersionDetail)
+async def get_project_blueprint_version(
+    project_id: str,
+    version_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """Fetch a specific immutable blueprint version snapshot (IDOR protected)."""
+    project = await asyncio.to_thread(ProjectRepository.get_by_id, project_id, user_id=current_user.id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    version = await asyncio.to_thread(
+        BlueprintVersionRepository.get_version, project_id, version_id, user_id=current_user.id
+    )
+    if not version:
+        raise HTTPException(status_code=404, detail="Blueprint version not found.")
+    return version
+
+
+@app.post("/api/projects/{project_id}/versions/{version_id}/restore", response_model=BlueprintVersionDetail)
+async def restore_project_blueprint_version(
+    project_id: str,
+    version_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """Restore an older blueprint version by appending a new immutable version and updating active state."""
+    project = await asyncio.to_thread(ProjectRepository.get_by_id, project_id, user_id=current_user.id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    restored = await asyncio.to_thread(
+        BlueprintVersionRepository.restore_version, project_id, version_id, user_id=current_user.id
+    )
+    if not restored:
+        raise HTTPException(status_code=404, detail="Blueprint version not found.")
+    return restored
+
+
+@app.get("/api/projects/{project_id}/executions", response_model=RecommendationExecutionListResponse)
+async def list_project_recommendation_executions(
+    project_id: str,
+    limit: int = Query(default=50, ge=1, le=200),
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """List recommendation execution audit entries for an owned project (IDOR protected)."""
+    project = await asyncio.to_thread(ProjectRepository.get_by_id, project_id, user_id=current_user.id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    items = await asyncio.to_thread(
+        BlueprintVersionRepository.list_executions, project_id, user_id=current_user.id, limit=limit
+    )
+    return RecommendationExecutionListResponse(items=items, total=len(items))
 
 
