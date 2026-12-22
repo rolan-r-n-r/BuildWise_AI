@@ -264,7 +264,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
 
   // Derive robust generation key and visible freshness token (Requirement 6)
   const effectiveGenId = generationId ?? (generationTimestamp ? `T${generationTimestamp}` : (svgString ? `${svgString.length}_${svgString.slice(0, 16).replace(NON_WORD_RE, '')}` : 'init'));
-  const storeysLabel = isMultiStorey ? `G+${(multiStorey?.total_storeys || storeys || 2) - 1}` : 'G';
+  const effectiveStoreys = multiStorey?.total_storeys || storeys || 1;
+  const storeysLabel = effectiveStoreys > 1 ? `G+${effectiveStoreys - 1}` : 'G';
   const dimsLabel = `${(plotWidthM || 10).toFixed(1)}x${(plotDepthM || 12).toFixed(1)}m`;
   // Sheet truth: the viewer header carries the same frontage + polygon-hash
   // provenance markers as the drawn sheets (sheetTruth parity with drawing_ir).

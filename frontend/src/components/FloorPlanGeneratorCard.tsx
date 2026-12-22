@@ -10,7 +10,7 @@ import {
   truthInputForPlan,
 } from '../services/warningReport';
 import type { RemediationOption } from '../services/types';
-import { generateFloorPlan } from '../services/api';
+import { executeRecommendation, generateFloorPlan } from '../services/api';
 import { Icon } from './Icon';
 
 // Code-split heavy CAD/SVG BlueprintViewer
@@ -90,12 +90,15 @@ interface FloorPlanGeneratorCardProps {
   solarAxisDegrees?: number;
   prevailingWindDirectionDegrees?: number;
   topVastuEntrances?: string[];
+  siteDesignContext?: Record<string, any>;
   /** Shared single-source boundary (map capture). Overrides the legacy local vertex editor. */
   sharedBoundary?: SharedBoundaryState | null;
   /** Applies an applied remediation's validated parameters to the shared request. */
   onRequestPatch?: (patch: Partial<AnalysisParams>) => void;
   siteCoordinates?: { latitude: number; longitude: number } | null;
   siteAddress?: string | null;
+  /** Hide the embedded Validation Gate CertificatePanel when a parent sheet already renders it. */
+  showValidationGatePanel?: boolean;
 }
 
 export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
@@ -115,10 +118,12 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
   solarAxisDegrees,
   prevailingWindDirectionDegrees,
   topVastuEntrances,
+  siteDesignContext,
   sharedBoundary,
   onRequestPatch,
   siteCoordinates,
   siteAddress,
+  showValidationGatePanel = true,
 }) => {
   // Inherit parameters directly from shared request (single source of truth)
   // Delete card's local copies of storeys/typology/coverage so disagreement is impossible.
@@ -187,23 +192,34 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
   const canonicalTypology = typologyConfig.canonical;
   const availableRooms = typologyConfig.rooms;
 
-  // Initialize selected rooms based on inherited typology and storeys
+  // Initialize selected rooms based on inherited typology and storeys (hydrate from loaded project snapshot if present)
   const [selectedRooms, setSelectedRooms] = useState<string[]>(() => {
+    const snapRooms = activeFloorPlan?.params_snapshot?.required_rooms;
+    if (Array.isArray(snapRooms) && snapRooms.length >= 3) {
+      const validIds = new Set(availableRooms.map((r) => r.id));
+      const matched = snapRooms.map((r) => String(r).replace(/_F\d+$/i, '')).filter((r) => validIds.has(r));
+      if (matched.length >= 3) return Array.from(new Set(matched));
+    }
     return availableRooms
       .filter((r) => r.required || (activeFloors >= 2 && r.isCore))
       .map((r) => r.id);
   });
+  const [programmeMode, setProgrammeMode] = useState<'auto_from_brief' | 'manual_rooms'>(
+    () => activeFloorPlan?.params_snapshot?.programme_mode ?? 'manual_rooms',
+  );
   // Strategy selection applied by a remediation card. These are validated
   // request inputs, not geometry: the engine still draws and certifies.
   const [partitionVariant, setPartitionVariant] = useState<
     'service_row' | 'single_unit' | 'duplex' | null
-  >(null);
-  const [unitsPerFloor, setUnitsPerFloor] = useState<number | null>(null);
+  >(() => activeFloorPlan?.params_snapshot?.partition_variant ?? null);
+  const [unitsPerFloor, setUnitsPerFloor] = useState<number | null>(
+    () => activeFloorPlan?.params_snapshot?.units_per_floor ?? null,
+  );
 
   const prevTypologyRef = useRef<string>(canonicalTypology);
   const prevFloorsRef = useRef<number>(activeFloors);
 
-  // Live propagation: dynamically adapt selected rooms when inherited Typology or Floors changes
+  // Live propagation: dynamically adapt selected rooms & clear sticky variants when Typology or Floors changes
   useEffect(() => {
     const isTypologyChanged = prevTypologyRef.current !== canonicalTypology;
     const isFloorsChanged = prevFloorsRef.current !== activeFloors;
@@ -211,6 +227,15 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
     if (isTypologyChanged || isFloorsChanged) {
       prevTypologyRef.current = canonicalTypology;
       prevFloorsRef.current = activeFloors;
+
+      // Clear sticky strategy overrides when incompatible with new typology/floors (AI-011)
+      if (isTypologyChanged && canonicalTypology !== 'T2_FAMILY_APARTMENT') {
+        setPartitionVariant(null);
+        setUnitsPerFloor(null);
+      } else if (isFloorsChanged && partitionVariant === 'duplex' && activeFloors % 2 === 1) {
+        setPartitionVariant(null);
+        setUnitsPerFloor(null);
+      }
 
       const currentRoomIds = new Set(availableRooms.map((r) => r.id));
       const hasValidRooms = selectedRooms.some((r) => currentRoomIds.has(r));
@@ -248,7 +273,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
         }
       }
     }
-  }, [canonicalTypology, activeFloors, availableRooms, selectedRooms]);
+  }, [canonicalTypology, activeFloors, availableRooms, selectedRooms, partitionVariant]);
 
   const [strictness, setStrictness] = useState<'high' | 'medium' | 'low'>('high');
   const [floorPlateMasks, setFloorPlateMasks] = useState<Record<number, Record<string, 'present' | 'terrace' | 'void'>>>({});
@@ -387,6 +412,20 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
     };
   }, [planKey]);
 
+  // Hydrate controls when a different saved project plan is loaded (AI-011)
+  const lastHydratedGenRef = useRef<string | null>(activeFloorPlan?.generation_id ?? null);
+  useEffect(() => {
+    const snap = activeFloorPlan?.params_snapshot;
+    const gid = activeFloorPlan?.generation_id ?? null;
+    if (!snap || !gid || gid === lastHydratedGenRef.current || isGenerating) return;
+    lastHydratedGenRef.current = gid;
+    if (snap.partition_variant !== undefined) setPartitionVariant(snap.partition_variant ?? null);
+    if (snap.units_per_floor !== undefined) setUnitsPerFloor(snap.units_per_floor ?? null);
+    if (snap.selected_scheme_id !== undefined) setSchemeProfile(snap.selected_scheme_id ?? null);
+    if (snap.programme_mode) setProgrammeMode(snap.programme_mode);
+    if (snap.plot_polygon && !sharedActive) setRotationPolygon(snap.plot_polygon);
+  }, [activeFloorPlan, isGenerating, sharedActive]);
+
   const activeBandsPayload = (() => {
     if (siteMode !== 'rectangle') return undefined;
     const activeBands: Record<number, { edge: 'N' | 'S' | 'E' | 'W'; depth_m: number }> = {};
@@ -524,12 +563,13 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
   const handleGenerate = async (
     profileOverride?: string | null,
     requestPatch?: Partial<FloorPlanRequest>,
+    forceFresh?: boolean,
   ) => {
     if (isSubmittingRef.current || isGenerating) {
       return;
     }
 
-    if (selectedRooms.length < 3) {
+    if (programmeMode === 'manual_rooms' && selectedRooms.length < 3) {
       const msg = 'Please select at least 3 rooms to generate an architectural floor plan.';
       setErrorMessage(msg);
       setValidationIssues([]);
@@ -581,7 +621,8 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
     const req: FloorPlanRequest = {
       plot_width_m: currentWidth,
       plot_depth_m: currentDepth,
-      required_rooms: selectedRooms,
+      required_rooms: programmeMode === 'auto_from_brief' ? undefined : selectedRooms,
+      programme_mode: programmeMode,
       vastu_strictness: strictness,
       building_typology: activeTypology,
       quality_grade: activeGrade,
@@ -594,8 +635,9 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
       solar_axis_degrees: solarAxisDegrees,
       prevailing_wind_direction_degrees: prevailingWindDirectionDegrees,
       top_vastu_entrances: topVastuEntrances,
+      site_design_context: siteDesignContext,
       extracted_constraints: activeConstraints,
-      bypass_cache: true,
+      bypass_cache: Boolean(forceFresh),
       plot_polygon: plotPoly,
       floor_plate_masks: siteMode === 'irregular' ? floorPlateMasks : undefined,
       terrace_bands: activeBandsPayload,
@@ -658,16 +700,24 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
       // a fallback plan read like the requested layout.
       const backendSnapshot = (resp.params_snapshot ?? {}) as Record<string, any>;
       const snapshot: FloorPlanParamsSnapshot = {
+        ...backendSnapshot,
         building_typology: finalReq.building_typology ?? activeTypology,
         floors: finalReq.floors ?? activeFloors,
         ground_coverage_ratio: finalReq.ground_coverage_ratio ?? activeCoverage,
         plot_width_m: currentWidth,
         plot_depth_m: currentDepth,
-        required_rooms: [...(finalReq.required_rooms ?? selectedRooms)].sort(),
+        required_rooms: [...(finalReq.required_rooms ?? backendSnapshot.required_rooms ?? selectedRooms)].sort(),
         vastu_strictness: finalReq.vastu_strictness ?? strictness,
         built_up_area_sqft: finalReq.built_up_area_sqft ?? activeAreaSqft,
         client_notes: (activeNotes || '').trim(),
         ai_provider: activeProvider,
+        ai_model: activeModel,
+        top_vastu_entrances: finalReq.top_vastu_entrances ?? backendSnapshot.top_vastu_entrances,
+        extracted_constraints: finalReq.extracted_constraints ?? backendSnapshot.extracted_constraints,
+        program_source: resp.program_source ?? backendSnapshot.program_source,
+        programme_mode: finalReq.programme_mode ?? programmeMode,
+        confirm_dwelling_deficit: finalReq.confirm_dwelling_deficit ?? backendSnapshot.confirm_dwelling_deficit,
+        room_program: resp.room_program ?? backendSnapshot.room_program,
         shape_type: siteMode === 'irregular' || finalReq.plot_polygon ? polyMetrics.shapeType : 'rectangle',
         plot_polygon: finalReq.plot_polygon ?? plotPoly,
         quality_grade: activeGrade,
@@ -801,6 +851,11 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
             plot_polygon: snapshot.plot_polygon,
             solar_axis_degrees: snapshot.solar_axis_degrees,
             prevailing_wind_direction_degrees: snapshot.prevailing_wind_direction_degrees,
+            top_vastu_entrances: snapshot.top_vastu_entrances,
+            extracted_constraints: snapshot.extracted_constraints,
+            programme_mode: snapshot.programme_mode,
+            confirm_dwelling_deficit: snapshot.confirm_dwelling_deficit,
+            site_design_context: siteDesignContext,
             terrace_bands: snapshot.terrace_bands,
             floor_plate_masks: snapshot.floor_plate_masks,
             design_intent: snapshot.design_intent,
@@ -815,42 +870,112 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
     if (!base) return null;
     return {
       ...base,
+      site_design_context: base.site_design_context ?? siteDesignContext,
       ai_provider: activeProvider ?? base.ai_provider,
       ai_model: activeModel ?? base.ai_model,
     };
-  }, [lastRequest, floorPlan?.params_snapshot, activeProvider, activeModel]);
+  }, [lastRequest, floorPlan?.params_snapshot, siteDesignContext, activeProvider, activeModel]);
 
   /**
-   * Apply a remediation through the existing validated inputs and re-solve.
-   * Nothing is written from an AI response: the patch comes from the engine's
-   * own option, and the regenerated plan re-certifies.
+   * Transactionally execute a remediation option on the backend.
+   * Controls and displayed blueprint update ONLY after the backend returns a
+   * validated ExecutionReceipt (`applied === true`). On failure or rollback,
+   * the previous valid blueprint and controls remain completely untouched.
    */
-  const handleApplyRemediation = (option: RemediationOption) => {
+  const handleApplyRemediation = async (option: RemediationOption) => {
+    if (isSubmittingRef.current || isGenerating) {
+      return;
+    }
     const patch = (option.patch ?? {}) as Partial<FloorPlanRequest>;
-    if (patch.partition_variant) {
-      setPartitionVariant(patch.partition_variant as 'service_row' | 'single_unit' | 'duplex');
+    if (option.available === false || !Object.keys(patch).length) {
+      pushToast({
+        message: option.constraint_reason || 'This recommendation requires manual review.',
+        tone: 'warning',
+      });
+      return;
     }
-    if (typeof patch.units_per_floor === 'number') {
-      setUnitsPerFloor(patch.units_per_floor);
+    const baseReq = remediationRequest as FloorPlanRequest | null;
+    if (!baseReq) {
+      void handleGenerate(
+        patch.selected_scheme_id ? String(patch.selected_scheme_id) : schemeProfile,
+        patch,
+      );
+      return;
     }
-    let nextProfile = schemeProfile;
-    if (typeof patch.floors === 'number') {
-      onRequestPatch?.({ floors: patch.floors });
+
+    isSubmittingRef.current = true;
+    setIsGenerating(true);
+    setErrorMessage(null);
+    setValidationIssues([]);
+    try {
+      const receipt = await executeRecommendation({
+        rec_id: option.rec_id || `rec_${option.id}`,
+        strategy_id: String(option.id),
+        expected_plan_hash: (floorPlan as any)?.plan_hash ?? null,
+        request: baseReq,
+        patch: patch as Record<string, any>,
+        baseline: {
+          warning_count: floorPlan?.warnings?.length ?? 0,
+          failure_count: floorPlan?.mathematical_certificate?.failures?.length ?? 0,
+          relaxation_count: relaxations.length,
+          plate_area_m2: floorPlan?.site_plan?.footprint?.area_sqm ?? null,
+        },
+        confirm_dwelling_deficit: Boolean(patch.confirm_dwelling_deficit),
+      });
+
+      if (!receipt.applied || !receipt.floor_plan) {
+        const msg = receipt.error || `Recommendation ${option.id} did not apply (${receipt.status}). Previous blueprint preserved.`;
+        setErrorMessage(msg);
+        pushToast({ message: msg, tone: 'warning' });
+        return;
+      }
+
+      // Commit UI state ONLY after verified server execution succeeded
+      const appliedPatch = (receipt.applied_patch ?? patch) as Partial<FloorPlanRequest>;
+      if (appliedPatch.partition_variant) {
+        setPartitionVariant(appliedPatch.partition_variant as 'service_row' | 'single_unit' | 'duplex');
+      }
+      if (typeof appliedPatch.units_per_floor === 'number') {
+        setUnitsPerFloor(appliedPatch.units_per_floor);
+      }
+      if (typeof appliedPatch.floors === 'number') {
+        onRequestPatch?.({ floors: appliedPatch.floors });
+      }
+      if (typeof appliedPatch.ground_coverage_ratio === 'number') {
+        onRequestPatch?.({ ground_coverage_ratio: appliedPatch.ground_coverage_ratio });
+      }
+      if (Array.isArray(appliedPatch.required_rooms)) {
+        setSelectedRooms(appliedPatch.required_rooms);
+      }
+      if (appliedPatch.plot_polygon) {
+        setRotationPolygon(appliedPatch.plot_polygon as PlotPolygon);
+      }
+      if (typeof appliedPatch.plot_width_m === 'number') {
+        setUserWidth(appliedPatch.plot_width_m);
+      }
+      if (typeof appliedPatch.plot_depth_m === 'number') {
+        setUserDepth(appliedPatch.plot_depth_m);
+      }
+      if (appliedPatch.selected_scheme_id) {
+        setSchemeProfile(String(appliedPatch.selected_scheme_id));
+      }
+
+      const updatedPlan = receipt.floor_plan;
+      setLocalFloorPlan(updatedPlan);
+      setLastRequest({ ...baseReq, ...appliedPatch });
+      onFloorPlanGenerated?.(updatedPlan);
+      pushToast({
+        message: `Applied "${option.title}" (${receipt.status}). Verdict: ${receipt.after_summary?.verdict ?? 'updated'}.`,
+        tone: 'success',
+      });
+    } catch (err: any) {
+      const msg = err?.message || 'Recommendation execution failed; previous blueprint preserved.';
+      setErrorMessage(msg);
+      pushToast({ message: msg, tone: 'critical' });
+    } finally {
+      isSubmittingRef.current = false;
+      setIsGenerating(false);
     }
-    if (typeof patch.ground_coverage_ratio === 'number') {
-      onRequestPatch?.({ ground_coverage_ratio: patch.ground_coverage_ratio });
-    }
-    if (Array.isArray(patch.required_rooms)) {
-      setSelectedRooms(patch.required_rooms);
-    }
-    if (patch.plot_polygon) {
-      setRotationPolygon(patch.plot_polygon as PlotPolygon);
-    }
-    if (patch.selected_scheme_id) {
-      nextProfile = String(patch.selected_scheme_id);
-      setSchemeProfile(nextProfile);
-    }
-    void handleGenerate(nextProfile, patch);
   };
 
   return (
@@ -1116,6 +1241,29 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
           <ConstraintChips constraints={activeConstraints} readOnly />
         </div>
       )}
+
+      {/* Programme Mode: Auto from Client Brief vs Manual Room Checklist (AI-002) */}
+      <div className="space-y-1.5 min-w-0">
+        <div className="flex items-center justify-between text-[11px] text-[var(--text-3)]">
+          <span className="font-semibold uppercase tracking-wider">Programme Mode</span>
+          <span>
+            {programmeMode === 'auto_from_brief'
+              ? 'Driven by Client Brief & AI RoomProgram'
+              : 'Driven by checklist below'}
+          </span>
+        </div>
+        <SegmentedControl
+          ariaLabel="Programme mode"
+          size="sm"
+          stretch
+          value={programmeMode}
+          onChange={(val) => setProgrammeMode(val as 'auto_from_brief' | 'manual_rooms')}
+          options={[
+            { id: 'auto_from_brief', label: 'Auto from Brief' },
+            { id: 'manual_rooms', label: 'Manual Rooms' },
+          ]}
+        />
+      </div>
 
       {/* Dynamic Typology Room Selection */}
       <div className="space-y-1.5 min-w-0">
@@ -1455,33 +1603,47 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
         </div>
       )}
 
-      {/* Action Button: Primary Accent Button */}
-      <button
-        type="button"
-        onClick={() => handleGenerate()}
-        disabled={isGenerating}
-        className="w-full h-9 px-4 rounded-[9px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] disabled:bg-[var(--fill)] disabled:text-[var(--text-3)] text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-ui select-none cursor-pointer disabled:cursor-not-allowed"
-      >
-        {isGenerating ? (
-          <>
-            <Icon name="loader" size={14} className="animate-spin" />
-            <span>
-              {activeFloors > 1
-                ? `Solving ${activeFloors}-Storey Spatial Layout...`
-                : 'Solving Spatial Layout...'}
-            </span>
-          </>
-        ) : (
-          <>
-            <Icon name="blueprint" size={14} />
-            <span>
-              {activeFloors > 1
-                ? `Generate ${activeFloors}-Storey Architectural Blueprint`
-                : 'Generate Architectural Blueprint'}
-            </span>
-          </>
+      {/* Action Button: Primary Accent Button + optional Fresh Re-solve */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => handleGenerate()}
+          disabled={isGenerating}
+          className="flex-1 h-9 px-4 rounded-[9px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] disabled:bg-[var(--fill)] disabled:text-[var(--text-3)] text-white text-[13px] font-semibold flex items-center justify-center gap-2 transition-ui select-none cursor-pointer disabled:cursor-not-allowed"
+        >
+          {isGenerating ? (
+            <>
+              <Icon name="loader" size={14} className="animate-spin" />
+              <span>
+                {activeFloors > 1
+                  ? `Solving ${activeFloors}-Storey Spatial Layout...`
+                  : 'Solving Spatial Layout...'}
+              </span>
+            </>
+          ) : (
+            <>
+              <Icon name="blueprint" size={14} />
+              <span>
+                {activeFloors > 1
+                  ? `Generate ${activeFloors}-Storey Architectural Blueprint`
+                  : 'Generate Architectural Blueprint'}
+              </span>
+            </>
+          )}
+        </button>
+        {floorPlan && (
+          <button
+            type="button"
+            onClick={() => handleGenerate(undefined, undefined, true)}
+            disabled={isGenerating}
+            title="Bypass cache and run a fresh deterministic solve"
+            className="h-9 px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--fill)] text-[var(--text-2)] text-[12px] font-medium flex items-center gap-1.5 shrink-0 transition-ui cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Icon name="refresh" size={13} />
+            <span className="hidden sm:inline">Fresh</span>
+          </button>
         )}
-      </button>
+      </div>
 
       {/* Error Notice & Immediate Retry Button */}
       {errorMessage && (
@@ -1516,25 +1678,40 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
         </div>
       )}
 
-      {/* Success Notification Banner */}
-      {justGeneratedId && !isGenerating && (
-        <div className="p-3 rounded-[8px] bg-[var(--semantic-green)]/10 border border-[var(--semantic-green)]/25 text-[12px] text-[var(--semantic-green-ink)] flex items-center justify-between gap-3 animate-in fade-in duration-200">
-          <div className="flex items-center gap-2 min-w-0">
-            <Icon name="check" size={14} className="text-[var(--semantic-green-ink)] shrink-0" />
-            <span className="truncate">
-              Floor plan generated &amp; certified <span className="font-mono text-[11px] opacity-80">({justGeneratedId})</span>
-            </span>
+      {/* Generation Status Banner — reflects the real server verdict, never fakes certification */}
+      {justGeneratedId && !isGenerating && (() => {
+        const isCert = planVerdict === 'CERTIFIED';
+        const isAdv = planVerdict === 'ADVISORY';
+        const tone = isCert
+          ? 'bg-[var(--semantic-green)]/10 border-[var(--semantic-green)]/25 text-[var(--semantic-green-ink)]'
+          : isAdv
+            ? 'bg-[var(--semantic-amber)]/10 border-[var(--semantic-amber)]/25 text-[var(--semantic-amber-ink)]'
+            : 'bg-[var(--semantic-red)]/10 border-[var(--semantic-red)]/25 text-[var(--semantic-red-ink)]';
+        const iconName = isCert ? 'check' : 'alert-triangle';
+        const label = isCert
+          ? 'Floor plan generated & certified'
+          : isAdv
+            ? 'Floor plan generated — advisory review needed'
+            : 'Floor plan generated — NOT certified (review failures below)';
+        return (
+          <div className={`p-3 rounded-[8px] border text-[12px] flex items-center justify-between gap-3 animate-in fade-in duration-200 ${tone}`}>
+            <div className="flex items-center gap-2 min-w-0">
+              <Icon name={iconName} size={14} className="shrink-0" />
+              <span className="truncate">
+                {label} <span className="font-mono text-[11px] opacity-80">({justGeneratedId})</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setJustGeneratedId(null)}
+              aria-label="Dismiss generation notice"
+              className="text-[var(--text-3)] hover:text-[var(--text-1)] p-1 rounded-[4px] transition-colors cursor-pointer"
+            >
+              <Icon name="x" size={12} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setJustGeneratedId(null)}
-            aria-label="Dismiss generation notice"
-            className="text-[var(--text-3)] hover:text-[var(--text-1)] p-1 rounded-[4px] transition-colors cursor-pointer"
-          >
-            <Icon name="x" size={12} />
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Live Generation Processing HUD */}
       {isGenerating && (
@@ -1705,9 +1882,59 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
               </div>
             </div>
             <p className="text-[12px] italic text-[var(--text-1)] leading-relaxed">
-              {floorPlan.design_intent ||
+              {floorPlan.design_brief ||
+                floorPlan.design_intent ||
                 'Space plan optimized for functional circulation, Vastu compliance, and plumbing consolidation.'}
             </p>
+            {floorPlan.constraint_compliance && (
+              <div
+                data-testid="constraint-compliance-summary"
+                className="flex flex-wrap items-center gap-2 pt-1 text-[10.5px] text-[var(--text-2)]"
+              >
+                <span className="font-semibold text-[var(--text-1)]">Client constraints:</span>
+                <span>
+                  {floorPlan.constraint_compliance.satisfied_count ?? 0}/
+                  {floorPlan.constraint_compliance.total_checked ?? 0} satisfied
+                </span>
+                {(floorPlan.constraint_compliance.unmet_mandatory_count ?? 0) > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-[var(--semantic-red)]/15 text-[var(--semantic-red-ink)] font-semibold">
+                    {floorPlan.constraint_compliance.unmet_mandatory_count} mandatory unmet
+                  </span>
+                )}
+                {Array.isArray(floorPlan.constraint_conflicts) && floorPlan.constraint_conflicts.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-[var(--semantic-amber)]/15 text-[var(--semantic-amber-ink)] font-semibold">
+                    {floorPlan.constraint_conflicts.length} conflict{floorPlan.constraint_conflicts.length === 1 ? '' : 's'}
+                  </span>
+                )}
+              </div>
+            )}
+            {floorPlan.area_reconciliation && floorPlan.area_reconciliation.status !== 'NO_TARGET_SPECIFIED' && (
+              <div
+                data-testid="area-reconciliation-banner"
+                className={`mt-1.5 rounded-[8px] border px-2.5 py-1.5 text-[11px] space-y-1 ${
+                  floorPlan.area_reconciliation.status === 'MATCHED'
+                    ? 'border-[var(--semantic-green)]/30 bg-[var(--semantic-green)]/8 text-[var(--semantic-green-ink)]'
+                    : 'border-[var(--semantic-red)]/30 bg-[var(--semantic-red)]/8 text-[var(--semantic-red-ink)]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-2 font-semibold">
+                  <span>Area reconciliation: {floorPlan.area_reconciliation.status.replace(/_/g, ' ')}</span>
+                  {floorPlan.area_reconciliation.requested_total_area_sqft != null && (
+                    <span className="font-mono font-normal">
+                      Target {Math.round(floorPlan.area_reconciliation.requested_total_area_sqft).toLocaleString()} sq ft
+                      {' '}vs Generated {Math.round(floorPlan.area_reconciliation.generated_total_built_up_sqft ?? 0).toLocaleString()} sq ft
+                      {floorPlan.area_reconciliation.variance_pct != null &&
+                        ` (${floorPlan.area_reconciliation.variance_pct >= 0 ? '+' : ''}${floorPlan.area_reconciliation.variance_pct.toFixed(1)}%)`}
+                    </span>
+                  )}
+                </div>
+                {floorPlan.area_reconciliation.discrepancy_cause && (
+                  <p className="leading-snug text-[var(--text-2)]">
+                    {floorPlan.area_reconciliation.discrepancy_cause}
+                  </p>
+                )}
+              </div>
+            )}
             {(() => {
               const logicList: { room?: string; text: string }[] = [];
               if (Array.isArray(floorPlan.placement_logic)) {
@@ -2055,7 +2282,7 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
                     Rows, N/A reasons, WARN chips and the incomplete-gate flag
                     all come from CertificatePanel so this card and the report
                     sheet cannot drift. */}
-                {(() => {
+                {showValidationGatePanel && (() => {
                   const gate = (cert.details && cert.details.validation_gate) || floorPlan.qa?.validation_gate;
                   if (!gate || !Array.isArray(gate.layers) || gate.layers.length === 0) return null;
                   return (

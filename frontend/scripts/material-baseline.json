@@ -1,7 +1,7 @@
 {
   "note": "Pinned blur/translucency ledger. Regenerate with: node scripts/lint_material.cjs --update",
   "surfaces": [
-    "src/components/BlueprintViewer.tsx:1814",
+    "src/components/BlueprintViewer.tsx:1815",
     "src/components/map/CaptureSheet.tsx:1470",
     "src/components/map/CaptureSheet.tsx:1524",
     "src/components/map/CaptureSheet.tsx:1545",

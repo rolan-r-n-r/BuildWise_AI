@@ -1270,6 +1270,56 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                     );
                   })()}
 
+                  {/* Cost Area Basis & Blueprint Area Reconciliation Warning */}
+                  {(() => {
+                    const pricedSqft = Number(analysisRequest?.built_up_area_sqft ?? 0);
+                    // Use total multi-storey built-up area (metrics.total_built_up_sqm is Floor 0 only).
+                    const generatedSqm = Number(
+                      floorPlanData?.area_reconciliation?.generated_total_built_up_sqm ??
+                        floorPlanData?.multi_storey?.total_built_up_area_sqm ??
+                        floorPlanData?.metrics?.total_built_up_sqm ??
+                        0,
+                    );
+                    const generatedSqft =
+                      floorPlanData?.area_reconciliation?.generated_total_built_up_sqft != null
+                        ? Math.round(Number(floorPlanData.area_reconciliation.generated_total_built_up_sqft))
+                        : generatedSqm > 0
+                          ? Math.round(generatedSqm * 10.7639)
+                          : 0;
+                    const mismatch =
+                      pricedSqft > 0 &&
+                      generatedSqft > 0 &&
+                      Math.abs(generatedSqft - pricedSqft) / pricedSqft > 0.05;
+                    if (!pricedSqft) return null;
+                    return (
+                      <div
+                        className={`rounded-[8px] border px-3 py-2 text-[11.5px] leading-snug ${
+                          mismatch
+                            ? 'bg-[var(--semantic-amber)]/10 border-[var(--semantic-amber)]/30 text-[var(--semantic-amber-ink)]'
+                            : 'bg-[var(--surface-secondary)] border-[var(--hairline)] text-[var(--text-2)]'
+                        }`}
+                      >
+                        <span className="font-semibold">Cost area basis:</span>{' '}
+                        {formatIN(Math.round(pricedSqft))} sq ft requested built-up area
+                        {mismatch && (
+                          <>
+                            {' '}
+                            — generated blueprint is{' '}
+                            <span className="font-semibold ui-font-tabular">
+                              {formatIN(generatedSqft)} sq ft ({generatedSqm.toFixed(1)} m²)
+                            </span>
+                            , a{' '}
+                            <span className="font-semibold ui-font-tabular">
+                              {generatedSqft > pricedSqft ? '+' : ''}
+                              {(((generatedSqft - pricedSqft) / pricedSqft) * 100).toFixed(1)}%
+                            </span>{' '}
+                            difference. Civil budget above prices the requested area, not the generated floorplate.
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {/* Summary Metrics Ledger (4 cells in hairline-divided grid) */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--hairline)] border border-[var(--hairline)] rounded-[8px] overflow-hidden">
                     <div className="bg-[var(--card-bg-subtle)] p-4 min-w-0">
@@ -1469,6 +1519,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                         onRequestPatch={onRequestPatch}
                         analysisRequest={analysisRequest}
                         sharedBoundary={sharedBoundary}
+                        showValidationGatePanel={false}
                         buildingTypology={analysisRequest?.building_typology}
                         qualityGrade={analysisRequest?.quality_grade}
                         floors={analysisRequest?.floors}
@@ -1479,6 +1530,49 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                         aiModel={analysisRequest?.ai_model}
                         solarAxisDegrees={analysisData.orientation?.optimal_axis_degrees}
                         prevailingWindDirectionDegrees={analysisData.orientation?.prevailing_wind_direction_degrees}
+                        topVastuEntrances={analysisData.vastu_advisory?.ranked_entrances?.map((e) => e.direction)}
+                        siteDesignContext={{
+                          latitude: analysisData.coordinates?.latitude,
+                          longitude: analysisData.coordinates?.longitude,
+                          formatted_address: analysisData.formatted_address,
+                          frontage_edge_index: sharedBoundary?.frontageEdgeIndex ?? undefined,
+                          frontage_source: sharedBoundary?.frontageEdgeIndex != null ? 'user_confirmed' : 'assumed_default',
+                          road_bearing_deg:
+                            analysisData.vastu_advisory?.road_approach && !analysisData.vastu_advisory.road_approach.is_fallback
+                              ? (analysisData.vastu_advisory.road_approach.bearing_degrees ?? undefined)
+                              : undefined,
+                          road_distance_m:
+                            analysisData.vastu_advisory?.road_approach && !analysisData.vastu_advisory.road_approach.is_fallback
+                              ? (analysisData.vastu_advisory.road_approach.distance_meters ?? undefined)
+                              : undefined,
+                          top_vastu_entrances: analysisData.vastu_advisory?.ranked_entrances?.map((e) => e.direction) ?? [],
+                          environment: {
+                            solar_axis_deg: analysisData.orientation?.optimal_axis_degrees,
+                            prevailing_wind_deg: analysisData.orientation?.prevailing_wind_direction_degrees,
+                            elevation_m: (analysisData.factors || []).find((f) => f.factor_id === 'flood_risk')?.raw_value ?? undefined,
+                            slope_pct: (analysisData.factors || []).find((f) => f.factor_id === 'slope')?.raw_value ?? undefined,
+                            temperature_max_c: (analysisData.factors || []).find((f) => f.factor_id === 'environmental_comfort')?.raw_value ?? undefined,
+                            seismic_zone: analysisData.hazard_profile?.seismic?.zone ?? undefined,
+                            flood_pressure: analysisData.hazard_profile?.flood?.pressure_level ?? undefined,
+                            climate_confidence: !analysisData.data_sources?.climate
+                              ? 'unavailable'
+                              : analysisData.data_sources.climate.is_fallback
+                                ? 'assumed'
+                                : 'measured',
+                            terrain_confidence: !analysisData.data_sources?.elevation
+                              ? 'unavailable'
+                              : analysisData.data_sources.elevation.is_fallback
+                                ? 'assumed'
+                                : 'measured',
+                            hazard_confidence:
+                              !analysisData.data_sources?.seismic && !analysisData.data_sources?.flood
+                                ? 'unavailable'
+                                : analysisData.data_sources?.seismic?.is_fallback ||
+                                    analysisData.data_sources?.flood?.is_fallback
+                                  ? 'assumed'
+                                  : 'measured',
+                          },
+                        }}
                         siteCoordinates={analysisData.coordinates}
                         siteAddress={analysisData.formatted_address}
                       />

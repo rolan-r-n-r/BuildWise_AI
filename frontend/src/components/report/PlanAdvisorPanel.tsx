@@ -20,7 +20,7 @@ import type {
 import type { WarningReport } from '../../services/warningReport';
 
 const ADVISOR_TIMEOUT_MS = 8000;
-const REMEDIATION_TIMEOUT_MS = 25000;
+const REMEDIATION_TIMEOUT_MS = 40000;
 
 type AdvisorState = 'loading' | 'ready' | 'offline';
 

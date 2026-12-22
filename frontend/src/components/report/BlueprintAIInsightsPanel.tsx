@@ -362,6 +362,20 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
                                   {el}
                                 </span>
                               ))}
+                              {act.target_room_ids?.map((rid) => (
+                                <span
+                                  key={rid}
+                                  className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-[var(--accent-tint)] text-[var(--accent-ink)] border border-[var(--accent)]/25"
+                                >
+                                  {rid}
+                                </span>
+                              ))}
+                              <span
+                                className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-[var(--fill)] text-[var(--text-3)] border border-[var(--hairline)]"
+                                title={act.rec_id ? `Advisory ID: ${act.rec_id}` : 'Advisory guidance requiring architect review'}
+                              >
+                                {act.execution_mode === 'auto_patch' ? 'Auto-patch available' : 'Manual review required'}
+                              </span>
                             </div>
                             <p className="text-[12.5px] text-[var(--text-2)] leading-relaxed">
                               {act.description}
