@@ -58,3 +58,51 @@ class ProjectDetail(ProjectSummary):
 class ProjectListResponse(BaseModel):
     items: List[ProjectSummary]
     total: int
+
+
+class BlueprintVersionSummary(BaseModel):
+    id: str
+    project_id: str
+    version_number: int
+    parent_version_id: Optional[str] = None
+    change_trigger: str = "generation"
+    plan_hash: Optional[str] = None
+    verdict: Optional[str] = None
+    validation_gate_status: Optional[str] = None
+    notes: Optional[str] = None
+    created_at: str
+
+
+class BlueprintVersionDetail(BlueprintVersionSummary):
+    params_snapshot: Optional[Dict[str, Any]] = None
+    floor_plan_data: Dict[str, Any] = Field(default_factory=dict)
+    site_design_context: Optional[Dict[str, Any]] = None
+    constraint_compliance: Optional[Dict[str, Any]] = None
+
+
+class BlueprintVersionListResponse(BaseModel):
+    items: List[BlueprintVersionSummary]
+    total: int
+
+
+class RecommendationExecutionSummary(BaseModel):
+    id: str
+    project_id: Optional[str] = None
+    rec_id: str
+    plan_hash_before: Optional[str] = None
+    plan_hash_after: Optional[str] = None
+    strategy_id: Optional[str] = None
+    execution_mode: str
+    status: str
+    before_summary: Optional[Dict[str, Any]] = None
+    after_summary: Optional[Dict[str, Any]] = None
+    resulting_version_id: Optional[str] = None
+    error_message: Optional[str] = None
+    duration_ms: Optional[float] = None
+    created_at: str
+
+
+class RecommendationExecutionListResponse(BaseModel):
+    items: List[RecommendationExecutionSummary]
+    total: int
+

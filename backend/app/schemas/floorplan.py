@@ -7,6 +7,23 @@ from app.schemas.scheme import SchemeAlternative, SchemePortfolio
 from app.schemas.land_economics import LandEconomicsReport
 from app.schemas.space_identity import SpaceIdentity
 from app.schemas.typology import BuildingTypology
+from app.schemas.site_design_context import RegulatoryProfile, SiteDesignContext
+
+# Single source of truth for per-typology engine storey caps (used by engine, schema, remediation).
+MAX_STOREYS_BY_TYPOLOGY: Dict[str, int] = {
+    "T1_SINGLE_FAMILY": 3,
+    "T2_FAMILY_APARTMENT": 4,
+    "T3_LARGE_COMPLEX": 4,
+    "T4_WAREHOUSE": 2,
+}
+
+
+def max_storeys_for_typology(raw_typology: Optional[str]) -> int:
+    """Return the engine's authoritative maximum storey count for a typology."""
+    from app.services.floorplan.typologies import normalize_typology
+
+    canonical = normalize_typology(raw_typology or "residential_single")
+    return MAX_STOREYS_BY_TYPOLOGY.get(canonical, 4)
 
 class TerraceBandSpec(BaseModel):
     """
@@ -54,7 +71,23 @@ class FloorPlanRequest(BaseModel):
     solar_axis_degrees: Optional[float] = Field(default=None, ge=0.0, le=360.0, allow_inf_nan=False, description="Optimal solar axis in degrees")
     prevailing_wind_direction_degrees: Optional[float] = Field(default=None, ge=0.0, le=360.0, allow_inf_nan=False, description="Prevailing wind azimuth in degrees")
     top_vastu_entrances: Optional[List[str]] = Field(default=None, description="Top ranked auspicious entrance orientations")
-    program_source: Optional[str] = Field(default=None, description="Pre-computed program source: llm, cache, or fallback")
+    site_design_context: Optional[SiteDesignContext] = Field(
+        default=None,
+        description="Canonical site, environmental, frontage, and regulatory context from /api/analyze",
+    )
+    regulatory_profile: Optional[RegulatoryProfile] = Field(
+        default=None,
+        description="Optional explicit regulatory profile override (USER_OVERRIDE / ASSUMED_NBC_BASELINE)",
+    )
+    program_source: Optional[str] = Field(default=None, description="Pre-computed program source: llm, cache, deterministic, or fallback")
+    programme_mode: Optional[Literal["auto_from_brief", "manual_rooms"]] = Field(
+        default="manual_rooms",
+        description="Whether room selection is driven automatically from brief/AI RoomProgram ('auto_from_brief') or explicit UI room checklist ('manual_rooms').",
+    )
+    ai_metadata: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Provenance metadata for pre-computed room program / AI resolution",
+    )
     bypass_cache: Optional[bool] = Field(default=False, description="Whether to bypass room program cache for fresh generation")
     extracted_constraints: Optional[ExtractedClientConstraints] = Field(
         default=None,
@@ -466,8 +499,33 @@ class FloorPlanResponse(BaseModel):
     warnings: List[str] = Field(default_factory=list)
     timing_ms: float = Field(..., description="Solver execution duration in milliseconds")
     iterations: int = Field(..., description="Total backtracking iterations evaluated")
-    design_intent: Optional[str] = Field(default=None, description="2-3 sentence architectural design brief from room program")
-    program_source: Optional[str] = Field(default="fallback", description="Source of room program: llm, cache, or fallback")
+    design_intent: Optional[str] = Field(default=None, description="Solver design intent enum ('maximize_enclosed'|'passive_ventilation') or brief")
+    design_brief: Optional[str] = Field(default=None, description="2-3 sentence architectural design brief from RoomProgram")
+    constraint_compliance: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Post-solve audit of ExtractedClientConstraints against placed geometry",
+    )
+    constraint_conflicts: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="Detected contradictions or feasibility conflicts in client requirements",
+    )
+    coordinate_frame: Optional[str] = Field(
+        default="model_y_down_ir_enu_y_up",
+        description="Explicit spatial frame contract: internal single-rect model Y-down, converted to ENU Y-up at Drawing IR",
+    )
+    site_design_context: Optional[SiteDesignContext] = Field(
+        default=None,
+        description="Site, environmental, frontage, and regulatory context applied to this generation",
+    )
+    regulatory_profile: Optional[RegulatoryProfile] = Field(
+        default=None,
+        description="Active regulatory profile with explicit provenance (never claims unverified legal compliance)",
+    )
+    environmental_design_notes: Optional[List[str]] = Field(
+        default=None,
+        description="Passive solar, cross-ventilation, flood, seismic, and frontage adaptations applied or advised",
+    )
+    program_source: Optional[str] = Field(default="fallback", description="Source of room program: llm, cache, deterministic, or fallback")
     placement_source: Optional[str] = Field(default="kb-default", description="Source of room placement: 'llm+kb' or 'kb-default'")
     placement_logic: Optional[Dict[str, str]] = Field(default_factory=dict, description="Room-by-room architectural rationale sentences")
     ai_metadata: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Room program generation metadata")
@@ -539,6 +597,38 @@ class FloorPlanResponse(BaseModel):
     plan_verdict_reasons: Optional[List[str]] = Field(
         default=None,
         description="Named facts behind plan_verdict, in the order they were checked",
+    )
+    area_reconciliation: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Centralized target-area vs generated-area reconciliation report and mismatch alternatives",
+    )
+    certification_binding: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Version integrity binding: geometry_hash, input_hash, rule_set_version, validated_at",
+    )
+    feasibility_report: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Pre-solve programme feasibility budget comparing room/core/circ/wall demand vs envelope & target",
+    )
+    spatial_graph: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Topology-first spatial relationship graph (nodes + 11 typed edge kinds)",
+    )
+    zoning_plan: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Site-adaptive architectural zoning plan derived before geometry synthesis",
+    )
+    geometry_integrity: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Canonical wall/door/window/stair/wet-core integrity audit",
+    )
+    quality_scorecard: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="13-dimension independent architectural quality scorecard (never overrides hard fails)",
+    )
+    fallback_disclosure: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Explicit disclosure when a fallback path substituted for the requested programme",
     )
 
 

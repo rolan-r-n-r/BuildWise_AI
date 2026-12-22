@@ -6,8 +6,16 @@ from pydantic import BaseModel, Field
 
 
 class AIWarningDetail(BaseModel):
+    diagnostic_id: Optional[str] = Field(default=None, description="Unique deterministic diagnostic ID")
     original_warning: str = Field(..., description="Verbatim original deterministic warning text")
     warning_id: Optional[str] = Field(None, description="Extracted code identifier, e.g., FAIL-L4, PROP-DIM-01, NBC")
+    rule_code: Optional[str] = Field(default=None, description="Normalized violated rule code")
+    floor_index: Optional[int] = Field(default=None, description="Exact affected floor index if identified")
+    room_id: Optional[str] = Field(default=None, description="Exact affected room ID if identified")
+    measured_value: Optional[str] = Field(default=None, description="Actual measured value extracted from warning")
+    required_value: Optional[str] = Field(default=None, description="Required/limit value extracted from warning")
+    root_cause: Optional[str] = Field(default=None, description="Inferred deterministic root cause")
+    auto_executable: bool = Field(default=False, description="True only when an engine-verified patch exists")
     category: str = Field(..., description="Categorization: Critical Issues, Structural & Engineering, Building Code & Compliance, Architectural & Layout, Space & Dimension, Circulation & Accessibility, Optimization Opportunities")
     severity: str = Field(..., description="Deterministic severity: critical, high, moderate, advisory")
     ai_priority: str = Field(default="medium", description="Recommended priority: critical, high, medium, low, optimization")
@@ -28,10 +36,13 @@ class BlueprintGroupedIssue(BaseModel):
 
 
 class BlueprintPrioritizedAction(BaseModel):
+    rec_id: Optional[str] = Field(default=None, description="Deterministic identifier for tracking or audit")
+    execution_mode: str = Field(default="manual_review", description="auto_patch | assisted_input | manual_review")
     priority: str = Field(..., description="Action urgency: Critical, High, Medium, Low, Optimization")
     action_title: str = Field(..., description="Concise action heading")
     description: str = Field(..., description="Step-by-step guidance on implementing the corrective design change")
     target_elements: List[str] = Field(default_factory=list, description="Rooms, walls, or zones to modify")
+    target_room_ids: List[str] = Field(default_factory=list, description="Exact floorplan room IDs matched when available")
     original_severity: str = Field(default="moderate", description="Original underlying severity")
 
 

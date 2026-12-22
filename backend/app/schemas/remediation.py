@@ -58,6 +58,8 @@ class MeasuredEffect(BaseModel):
 
 
 class RemediationOption(BaseModel):
+    rec_id: Optional[str] = None
+    execution_mode: Literal["auto_patch", "assisted_input", "manual_review"] = "auto_patch"
     id: Literal[
         "service_row",
         "duplex",
@@ -130,3 +132,51 @@ class AdvisoryOut(BaseModel):
     # Wording only: the option, its patch and its numbers stay the engine's.
     option_notes: Dict[str, str] = Field(default_factory=dict)
     meta: AdvisoryMeta
+
+
+ExecutionStatus = Literal[
+    "SUGGESTED",
+    "APPROVED",
+    "DRY_RUN",
+    "EXECUTING",
+    "APPLIED",
+    "VALIDATED",
+    "FAILED",
+    "ROLLED_BACK",
+    "REQUIRES_MANUAL_INTERVENTION",
+]
+
+
+class RecommendationExecuteIn(BaseModel):
+    """Transactional request to execute one engine-verified remediation option."""
+
+    rec_id: str
+    strategy_id: str
+    expected_plan_hash: Optional[str] = None
+    request: FloorPlanRequest
+    patch: Dict[str, Any] = Field(default_factory=dict)
+    baseline: BaselineFacts = Field(default_factory=BaselineFacts)
+    project_id: Optional[str] = None
+    confirm_dwelling_deficit: bool = False
+
+
+class ExecutionReceipt(BaseModel):
+    """Authoritative server receipt proving whether a recommendation changed the blueprint."""
+
+    execution_id: str
+    rec_id: str
+    strategy_id: str
+    execution_mode: Literal["auto_patch", "assisted_input", "manual_review"] = "auto_patch"
+    status: ExecutionStatus
+    state_trail: List[ExecutionStatus] = Field(default_factory=list)
+    applied: bool = False
+    plan_hash_before: Optional[str] = None
+    plan_hash_after: Optional[str] = None
+    before_summary: Dict[str, Any] = Field(default_factory=dict)
+    after_summary: Dict[str, Any] = Field(default_factory=dict)
+    diff: Dict[str, Any] = Field(default_factory=dict)
+    applied_patch: Dict[str, Any] = Field(default_factory=dict)
+    resulting_version_id: Optional[str] = None
+    floor_plan: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+    duration_ms: float = 0.0
