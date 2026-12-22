@@ -164,7 +164,7 @@ export function setVertexFeatureState(
     lastVertexIds[prevKey] = idx;
     if (idx === null || idx === undefined || !ids.has(idx)) return;
     map.setFeatureState({ source: VERTICES_SRC, id: idx }, { [which]: true });
-  } catch {}
+  } catch { }
 }
 
 /**
@@ -224,7 +224,7 @@ export function bringCaptureLayersToFront(map: MlMap): void {
         }
         map.moveLayer(id);
       }
-    } catch {}
+    } catch { }
   }
 }
 
@@ -383,18 +383,18 @@ export function installCaptureLayers(map: MlMap): void {
           // feature-state, so no React re-render is involved per hover frame.
           'circle-radius': [
             'case',
-            ['feature-state', 'hover'], 12.0,
-            ['feature-state', 'drag'], 12.0,
-            ['feature-state', 'insert'], 10.0,
-            ['case', ['get', 'isFirst'], 9.0, 8.0],
+            ['boolean', ['feature-state', 'hover'], false], 12.0,
+            ['boolean', ['feature-state', 'drag'], false], 12.0,
+            ['boolean', ['feature-state', 'insert'], false], 10.0,
+            ['case', ['boolean', ['get', 'isFirst'], false], 9.0, 8.0],
           ],
           'circle-color': MAP_CAPTURE.accent,
           'circle-stroke-color': MAP_CAPTURE.vertexStroke,
           'circle-stroke-width': [
             'case',
-            ['feature-state', 'hover'], 3.0,
-            ['feature-state', 'drag'], 3.0,
-            ['case', ['get', 'isFirst'], 2.5, 2.0],
+            ['boolean', ['feature-state', 'hover'], false], 3.0,
+            ['boolean', ['feature-state', 'drag'], false], 3.0,
+            ['case', ['boolean', ['get', 'isFirst'], false], 2.5, 2.0],
           ],
           'circle-opacity': 1.0,
         },
@@ -470,7 +470,7 @@ export function updateCaptureSources(map: MlMap, state: CaptureRenderState): voi
     try {
       const src = map.getSource(id) as GeoJSONSource | undefined;
       if (src) src.setData(data);
-    } catch {}
+    } catch { }
   };
 
   const isClosed = Boolean(state.isClosed);
@@ -499,13 +499,13 @@ export function updateCaptureSources(map: MlMap, state: CaptureRenderState): voi
     GUIDES_SRC,
     !isClosed && state.guides.length > 0
       ? {
-          type: 'FeatureCollection',
-          features: state.guides.map((g) => ({
-            type: 'Feature',
-            properties: {},
-            geometry: { type: 'LineString', coordinates: [toLngLat(g.a), toLngLat(g.b)] },
-          })),
-        }
+        type: 'FeatureCollection',
+        features: state.guides.map((g) => ({
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'LineString', coordinates: [toLngLat(g.a), toLngLat(g.b)] },
+        })),
+      }
       : emptyFc()
   );
 
@@ -513,15 +513,15 @@ export function updateCaptureSources(map: MlMap, state: CaptureRenderState): voi
     VERTICES_SRC,
     state.ring.length > 0
       ? {
-          type: 'FeatureCollection',
-          features: state.ring.map((v, i) => ({
-            type: 'Feature',
-            // id + promoteId: the feature-state keys for hover/drag affordance.
-            id: i,
-            properties: { idx: i, isFirst: i === 0, count: state.ring.length },
-            geometry: { type: 'Point', coordinates: toLngLat(v) },
-          })),
-        }
+        type: 'FeatureCollection',
+        features: state.ring.map((v, i) => ({
+          type: 'Feature',
+          // id + promoteId: the feature-state keys for hover/drag affordance.
+          id: i,
+          properties: { idx: i, isFirst: i === 0, count: state.ring.length },
+          geometry: { type: 'Point', coordinates: toLngLat(v) },
+        })),
+      }
       : emptyFc()
   );
   // Track ids for setVertexFeatureState; a shrunk ring simply drops stale ids.
@@ -532,15 +532,15 @@ export function updateCaptureSources(map: MlMap, state: CaptureRenderState): voi
     CLOSE_TARGET_SRC,
     Boolean(state.cursor) && state.ring.length >= 3
       ? {
-          type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              properties: { idx: 0 },
-              geometry: { type: 'Point', coordinates: toLngLat(state.ring[0]) },
-            },
-          ],
-        }
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: { idx: 0 },
+            geometry: { type: 'Point', coordinates: toLngLat(state.ring[0]) },
+          },
+        ],
+      }
       : emptyFc()
   );
 
@@ -575,9 +575,10 @@ export function updateCaptureSources(map: MlMap, state: CaptureRenderState): voi
         state.invalid === true ? invalidColor : MAP_CAPTURE.accent
       );
     }
-  } catch {}
+  } catch { }
 }
-/**
+
+/**
  * One-shot CSS-class-driven animations on the map canvas are impossible for
  * MapLibre GL layers, so completion/lock pulses are expressed as a short
  * drive list: the caller re-renders the boundary line with an elevated
@@ -598,12 +599,12 @@ export function pulseBoundaryLock(map: MlMap): void {
     window.setTimeout(() => {
       try {
         if (map.getLayer(layerId)) map.setPaintProperty(layerId, 'line-width', w);
-      } catch {}
+      } catch { }
       if (i === KEYFRAMES.length - 1) {
         // Restore the token width when the pulse ends.
         try {
           map.setPaintProperty(layerId, 'line-width', 2.4);
-        } catch {}
+        } catch { }
       }
     }, i * STEP_MS);
   });
@@ -656,7 +657,7 @@ export function clearCaptureSources(map: MlMap): boolean {
       map.setPaintProperty('bw-capture-boundary-line', 'line-color', MAP_CAPTURE.accent);
       map.setPaintProperty('bw-capture-boundary-line', 'line-width', 2.4);
     }
-  } catch {}
+  } catch { }
   return true;
 }
 
@@ -711,7 +712,7 @@ export function updateHoveredEdge(map: MlMap, ring: Vertex[], edgeIndex: number 
         geometry: { type: 'Point' as const, coordinates: toLngLat(v) },
       })),
     });
-  } catch {}
+  } catch { }
 }
 
 /**
@@ -734,7 +735,7 @@ export function updateFrontageSuggestion(map: MlMap, ring: Vertex[], edgeIndex: 
       properties: {},
       geometry: { type: 'LineString', coordinates: [toLngLat(a), toLngLat(b)] },
     });
-  } catch {}
+  } catch { }
 }
 
 /** Crosshair cursor while capturing; contextual overrides win instantly. */
@@ -744,9 +745,10 @@ export function setCaptureCursor(map: MlMap, capturing: boolean): void {
     if (canvas && canvas.style) {
       canvas.style.cursor = capturing ? CAPTURE_CURSOR : '';
     }
-  } catch {}
+  } catch { }
 }
-/**
+
+/**
  * Instant contextual cursor (drag hover = move; drag active = grabbing).
  * Called on every pointermove hit-test result — a single style write, zero lag.
  */
@@ -756,5 +758,5 @@ export function setEditCursor(map: MlMap, cursorCss: '' | 'move' | 'grabbing' | 
     if (canvas && canvas.style) {
       canvas.style.cursor = cursorCss;
     }
-  } catch {}
+  } catch { }
 }

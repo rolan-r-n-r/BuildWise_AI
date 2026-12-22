@@ -1010,6 +1010,45 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       } catch {}
     }
 
+    // OpenFreeMap liberty's shield filters compare `['get', 'ref_length']` with `<=`
+    // without checking its type; road features missing `ref_length` evaluate to null
+    // and trigger MapLibre runtime warnings. Guard with `typeof === 'number'` (matching
+    // liberty's own `boundary_3` filter).
+    for (const layerId of [
+      'highway-shield-non-us',
+      'highway-shield-us-interstate',
+      'road_shield_us',
+    ]) {
+      if (!map.getLayer(layerId)) continue;
+      const filter = map.getFilter(layerId);
+      if (!Array.isArray(filter) || filter[0] !== 'all') continue;
+      const hasRefLengthGuard = filter.some(
+        (clause) =>
+          Array.isArray(clause) &&
+          clause[0] === '==' &&
+          Array.isArray(clause[1]) &&
+          clause[1][0] === 'typeof' &&
+          Array.isArray(clause[1][1]) &&
+          clause[1][1][0] === 'get' &&
+          clause[1][1][1] === 'ref_length'
+      );
+      if (hasRefLengthGuard) continue;
+      const hasUncheckedRefLength = filter.some(
+        (clause) =>
+          Array.isArray(clause) &&
+          clause[0] === '<=' &&
+          Array.isArray(clause[1]) &&
+          clause[1][0] === 'get' &&
+          clause[1][1] === 'ref_length'
+      );
+      if (!hasUncheckedRefLength) continue;
+      map.setFilter(layerId, [
+        'all',
+        ['==', ['typeof', ['get', 'ref_length']], 'number'],
+        ...filter.slice(1),
+      ] as maplibregl.FilterSpecification);
+    }
+
     // Add standardized 3D Buildings Fill-Extrusion Layer (if vector source available)
     if (!map.getLayer('3d-buildings')) {
       const vectorSourceId =
