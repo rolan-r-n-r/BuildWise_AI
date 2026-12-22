@@ -1552,6 +1552,68 @@ def compute_parking_envelope(
 # 7. PRIMARY SITE PLAN SYNTHESIS (CANONICAL PIPELINE)
 # =============================================================================
 
+def compute_rectangular_setback_box(
+    bbox_w: float,
+    bbox_d: float,
+    *,
+    plot_coords: Optional[Sequence[Tuple[float, float]]] = None,
+    frontage_edge_index: Optional[int] = None,
+    frontage_side: Optional[str] = None,
+    regulatory_profile: Any = None,
+) -> Dict[str, Any]:
+    """Single authoritative rectangular setback & buildable-box calculator (ENU Y-up).
+
+    Shared by BOTH ``compute_canonical_site_plan`` and ``SoleGeometryEngine._compute_envelope``
+    so the generated ground footprint and the buildable polygon can never diverge
+    (eliminating false/real LAND-09 out-of-bounds failures on N/E/W frontages or custom bylaws).
+    """
+    resolved_side = "S"
+    if frontage_side in ("N", "E", "S", "W"):
+        resolved_side = frontage_side
+    elif frontage_edge_index is not None and plot_coords:
+        from app.services.floorplan.coordinates import frontage_edge_cardinal_enu
+        _fr = frontage_edge_cardinal_enu(list(plot_coords), frontage_edge_index)
+        if _fr is not None:
+            resolved_side = _fr[0]
+
+    _reg_front = getattr(regulatory_profile, "front_setback_m", None) if regulatory_profile else None
+    _reg_rear = getattr(regulatory_profile, "rear_setback_m", None) if regulatory_profile else None
+    _reg_side = getattr(regulatory_profile, "side_setback_m", None) if regulatory_profile else None
+    _reg_far = float(getattr(regulatory_profile, "far_limit", 2.5) or 2.5) if regulatory_profile else 2.5
+
+    front_setback = float(_reg_front) if _reg_front is not None else max(1.8, min(3.5, bbox_d * 0.15))
+    rear_setback = float(_reg_rear) if _reg_rear is not None else max(1.2, min(2.5, bbox_d * 0.10))
+    side_setback = float(_reg_side) if _reg_side is not None else max(1.0, min(2.0, bbox_w * 0.10))
+
+    if resolved_side == "N":
+        south_sb, north_sb, west_sb, east_sb = rear_setback, front_setback, side_setback, side_setback
+    elif resolved_side == "E":
+        south_sb, north_sb, west_sb, east_sb = side_setback, side_setback, rear_setback, front_setback
+    elif resolved_side == "W":
+        south_sb, north_sb, west_sb, east_sb = side_setback, side_setback, front_setback, rear_setback
+    else:
+        south_sb, north_sb, west_sb, east_sb = front_setback, rear_setback, side_setback, side_setback
+
+    avail_w = max(4.0, round(bbox_w - west_sb - east_sb, 4))
+    avail_d = max(4.0, round(bbox_d - south_sb - north_sb, 4))
+    nominal_setback = (front_setback + rear_setback + 2 * side_setback) / 4.0
+
+    return {
+        "frontage_side": resolved_side,
+        "front_setback": front_setback,
+        "rear_setback": rear_setback,
+        "side_setback": side_setback,
+        "south_sb": south_sb,
+        "north_sb": north_sb,
+        "west_sb": west_sb,
+        "east_sb": east_sb,
+        "avail_w": avail_w,
+        "avail_d": avail_d,
+        "nominal_setback": nominal_setback,
+        "far_limit": _reg_far,
+    }
+
+
 def compute_canonical_site_plan(
     plot_width_m: float,
     plot_depth_m: float,
@@ -1562,6 +1624,8 @@ def compute_canonical_site_plan(
     typology: str = "T1_SINGLE_FAMILY",
     provenance: Optional[Dict[str, Any]] = None,
     rotation_scan_grid_step: Optional[float] = None,
+    frontage_edge_index: Optional[int] = None,
+    regulatory_profile: Optional[Any] = None,
 ) -> Tuple[bool, Optional[SitePlanModel], List[str]]:
     """
     Primary canonical site plan synthesis. Consumes PlotPolygon or auto-generates
@@ -1610,29 +1674,39 @@ def compute_canonical_site_plan(
         bounding_box=(round(minx, 2), round(miny, 2), round(maxx, 2), round(maxy, 2)),
     )
 
-    # 2. Compute NBC Setbacks & Buildable Polygon
-    if is_rect:
-        # Exact legacy rectangle setback formula for 100% byte-identical regression
-        front_setback = max(1.8, min(3.5, bbox_d * 0.15))
-        rear_setback = max(1.2, min(2.5, bbox_d * 0.10))
-        side_setback = max(1.0, min(2.0, bbox_w * 0.10))
-        nominal_setback = (front_setback + rear_setback + 2 * side_setback) / 4.0
+    # 2. Compute Setbacks & Buildable Polygon (single authoritative helper shared with engine.py)
+    _sb_box = compute_rectangular_setback_box(
+        bbox_w,
+        bbox_d,
+        plot_coords=coords,
+        frontage_edge_index=frontage_edge_index,
+        frontage_side=(provenance or {}).get("frontage_side"),
+        regulatory_profile=regulatory_profile,
+    )
+    _frontage_side = _sb_box["frontage_side"]
+    _reg_front = getattr(regulatory_profile, "front_setback_m", None) if regulatory_profile else None
+    _reg_rear = getattr(regulatory_profile, "rear_setback_m", None) if regulatory_profile else None
+    _reg_side = getattr(regulatory_profile, "side_setback_m", None) if regulatory_profile else None
+    _reg_far = _sb_box["far_limit"]
 
-        avail_w = max(4.0, bbox_w - 2 * side_setback)
-        avail_d = max(4.0, bbox_d - front_setback - rear_setback)
+    if is_rect:
+        front_setback = _sb_box["front_setback"]
+        rear_setback = _sb_box["rear_setback"]
+        side_setback = _sb_box["side_setback"]
+        south_sb = _sb_box["south_sb"]
+        north_sb = _sb_box["north_sb"]
+        west_sb = _sb_box["west_sb"]
+        east_sb = _sb_box["east_sb"]
+        nominal_setback = _sb_box["nominal_setback"]
+        avail_w = _sb_box["avail_w"]
+        avail_d = _sb_box["avail_d"]
         avail_area = avail_w * avail_d
 
-        # The setback formula above is corner-based (bbox-relative). Re-anchor
-        # it on the plot's own bbox corner: a plot whose local origin is NOT
-        # its bbox corner (e.g. the pin-centred captured boundary, where
-        # minx/miny are negative) would otherwise displace the buildable - and
-        # the footprint/wedge zones derived from it - off the plot entirely.
-        # For origin-anchored plots (minx == miny == 0.0) this is byte-identical.
         buildable_coords = [
-            (round(minx + side_setback, 2), round(miny + front_setback, 2)),
-            (round(minx + side_setback + avail_w, 2), round(miny + front_setback, 2)),
-            (round(minx + side_setback + avail_w, 2), round(miny + front_setback + avail_d, 2)),
-            (round(minx + side_setback, 2), round(miny + front_setback + avail_d, 2)),
+            (round(minx + west_sb, 2), round(miny + south_sb, 2)),
+            (round(minx + west_sb + avail_w, 2), round(miny + south_sb, 2)),
+            (round(minx + west_sb + avail_w, 2), round(miny + south_sb + avail_d, 2)),
+            (round(minx + west_sb, 2), round(miny + south_sb + avail_d, 2)),
         ]
         buildable_poly = Polygon(buildable_coords)
         buildable_area = round(buildable_poly.area, 2)
@@ -1640,13 +1714,27 @@ def compute_canonical_site_plan(
         setback_dims = {
             "front_m": round(front_setback, 2),
             "rear_m": round(rear_setback, 2),
-            "left_m": round(side_setback, 2),
-            "right_m": round(side_setback, 2),
+            "left_m": round(west_sb, 2),
+            "right_m": round(east_sb, 2),
             "nominal_m": round(nominal_setback, 2),
         }
     else:
-        # Inward buffer for irregular plots
-        nominal_setback = max(1.5, min(3.0, min(bbox_w, bbox_d) * 0.12))
+        # Inward buffer for irregular plots (honour RegulatoryProfile side/rear average if provided;
+        # use explicit `is not None` so valid 0.0 m setback overrides are never replaced).
+        if _reg_side is not None or _reg_rear is not None or _reg_front is not None:
+            nominal_setback = round(
+                max(
+                    1.0,
+                    (
+                        float(_reg_front if _reg_front is not None else 2.0)
+                        + float(_reg_rear if _reg_rear is not None else 1.5)
+                        + 2.0 * float(_reg_side if _reg_side is not None else 1.2)
+                    ) / 4.0,
+                ),
+                2,
+            )
+        else:
+            nominal_setback = max(1.5, min(3.0, min(bbox_w, bbox_d) * 0.12))
         res_poly, act_setback, reduced_applied, buf_warns = compute_buildable_polygon(poly, nominal_setback)
         warnings.extend(buf_warns)
         if res_poly is None:
@@ -1821,7 +1909,7 @@ def compute_canonical_site_plan(
         ground_coverage_actual_pct=cov_actual,
         ground_coverage_limit_pct=coverage * 100.0,
         far_actual=round(env_area * 2 / plot_area, 2),  # Default 2-floor projection
-        far_limit=2.5,
+        far_limit=_reg_far,
         is_valid=bool(is_contained and env_area >= MIN_HABITABLE_FOOTPRINT_M2),
         diagnostics=site_cert_diags
     )
@@ -1927,7 +2015,13 @@ def compute_canonical_site_plan(
         parking=parking_envelope,
         validated_layers=["L1", "L2"],
         validation_gate=_site_gate,
-        provenance=provenance,
+        provenance={
+            **(provenance or {}),
+            "frontage_edge_index": frontage_edge_index if frontage_edge_index is not None else (provenance or {}).get("frontage_edge_index"),
+            "frontage_side": _frontage_side if frontage_edge_index is not None else (provenance or {}).get("frontage_side"),
+            "regulatory_profile_id": getattr(regulatory_profile, "profile_id", "nbc_2016_baseline"),
+            "regulatory_provenance": getattr(regulatory_profile, "provenance", "ASSUMED_NBC_BASELINE"),
+        },
         # Canonical single-source stamp (site-scope note retained).
         drawing_status_stamp=_site_stamp,
     )

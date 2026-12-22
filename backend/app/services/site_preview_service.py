@@ -335,8 +335,10 @@ def compute_site_preview(req: SitePreviewRequest) -> SitePreviewResponse:
         # Coarse alternative-orientation scan keeps the p95 < 150 ms preview
         # budget; the floorplan solve re-scans at the canonical 0.25 m grid.
         rotation_scan_grid_step=0.75,
+        frontage_edge_index=frontage_idx,
         provenance={
             "boundary_source": b.source,
+            "frontage_edge_index": frontage_idx,
             "frontage_source": "user_confirmed" if frontage_idx is not None else None,
             "projection": PROJECTION_NOTE,
             "origin": {"lat": b.origin_lat, "lon": b.origin_lon},
@@ -409,6 +411,7 @@ def compute_site_preview(req: SitePreviewRequest) -> SitePreviewResponse:
             **plan.setback_dimensions,
             "nominal_setback_m": plan.nominal_setback_m,
             "reduced_setback_applied": plan.reduced_setback_applied,
+            "frontage_side": (plan.provenance or {}).get("frontage_side"),
         },
         buildable={
             "vertices": _ring(list(plan.buildable_polygon_coords)),
@@ -441,6 +444,8 @@ def compute_site_preview(req: SitePreviewRequest) -> SitePreviewResponse:
         annotations=_build_annotations(req, plan, warnings),
         provenance={
             "boundary_source": b.source,
+            "frontage_edge_index": frontage_idx,
+            "frontage_side": (plan.provenance or {}).get("frontage_side"),
             "frontage_source": "user_confirmed" if frontage_idx is not None else None,
             "projection": PROJECTION_NOTE,
             "origin": {"lat": b.origin_lat, "lon": b.origin_lon},
