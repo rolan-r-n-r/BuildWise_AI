@@ -10,7 +10,7 @@ import type { FloorPlanResponse } from './types';
  * `report_service.page1_plan_warnings`.
  */
 export const PAGE1_PLAN_WARNING_PATTERN =
-  /^(PROP-|PROGRAMME-|PLINTH:|ROOM-MIN|ROOM-MAX|ROOM-OVERLAP|SELECTION-FALLBACK|GATE-FAIL|PLATE-SHORT)/;
+  /^(PROP-|PROGRAMME-|PLINTH:|ROOM-MIN|ROOM-MAX|ROOM-OVERLAP|SELECTION-FALLBACK|GATE-FAIL|PLATE-SHORT|LAND-09|LAND-10|AREA-MISMATCH)/;
 
 /**
  * Warnings loud enough to switch the banner to the red FAIL treatment.  A
@@ -18,7 +18,7 @@ export const PAGE1_PLAN_WARNING_PATTERN =
  * itself; the squeezed-room and conflict lines are.
  */
 export const CRITICAL_PLAN_WARNING_PATTERN =
-  /^(GATE-FAIL|PROGRAMME-DEFICIT|PROGRAMME-SQUEEZE|PLATE-SHORT|PROP-HARD|PROP-PLATE-CAP|PROPORTION-FAIL|ROOM-MIN|ROOM-MAX|ROOM-OVERLAP|SELECTION-FALLBACK)\b/;
+  /^(GATE-FAIL|LAND-09|LAND-10(?!\s+Footprint\s+trimmed\b)|PROGRAMME-DEFICIT|PROGRAMME-SQUEEZE|PLATE-SHORT|PROP-HARD|PROP-PLATE-CAP|PROPORTION-FAIL|ROOM-MIN|ROOM-MAX|ROOM-OVERLAP|SELECTION-FALLBACK)\b/;
 
 export function page1PlanWarnings(
   warnings?: readonly (string | null | undefined)[] | null,

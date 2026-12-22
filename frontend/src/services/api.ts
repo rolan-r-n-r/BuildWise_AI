@@ -5,6 +5,7 @@ import type {
   FloorPlanRequest,
   FloorPlanResponse,
   RemediationResponse,
+  ExecutionReceipt,
   AdvisoryResponse,
   ReportRequestPayload,
   ExtractedClientConstraints,
@@ -219,6 +220,7 @@ export async function fetchRemediationOptions(
     rotation_alternatives?: Array<Record<string, any>>;
     scheme_alternatives?: Array<Record<string, any>>;
     selected_scheme_id?: string | null;
+    strategy_selected?: string | null;
     baseline?: { warning_count: number; failure_count: number; relaxation_count: number; plate_area_m2?: number | null };
     plan_hash?: string;
   },
@@ -245,6 +247,50 @@ export async function fetchRemediationOptions(
     throw await apiErrorFromResponse(
       resp,
       `Remediation dry-run failed with status: ${resp.status}`,
+    );
+  }
+  return resp.json();
+}
+
+/**
+ * Transactionally execute an engine-verified recommendation on the backend.
+ * Returns an authoritative ExecutionReceipt proving whether the blueprint changed.
+ */
+export async function executeRecommendation(
+  payload: {
+    rec_id: string;
+    strategy_id: string;
+    expected_plan_hash?: string | null;
+    request: FloorPlanRequest;
+    patch: Record<string, any>;
+    baseline?: { warning_count: number; failure_count: number; relaxation_count: number; plate_area_m2?: number | null };
+    project_id?: string | null;
+    confirm_dwelling_deficit?: boolean;
+  },
+  signal?: AbortSignal,
+): Promise<ExecutionReceipt> {
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_BASE_URL}/api/floorplan/recommendations/execute`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (err: unknown) {
+    if (signal?.aborted) throw err;
+    throw new ApiRequestError(
+      503,
+      'Backend unavailable while executing recommendation; previous blueprint preserved.',
+      ['Backend server offline or unreachable'],
+      err,
+    );
+  }
+  if (!resp.ok) {
+    throw await apiErrorFromResponse(
+      resp,
+      `Recommendation execution failed with status: ${resp.status}`,
     );
   }
   return resp.json();

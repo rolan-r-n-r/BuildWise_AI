@@ -330,10 +330,13 @@ export interface BlueprintGroupedIssue {
 }
 
 export interface BlueprintPrioritizedAction {
+  rec_id?: string | null;
+  execution_mode?: 'auto_patch' | 'assisted_input' | 'manual_review' | string;
   priority: string;
   action_title: string;
   description: string;
   target_elements: string[];
+  target_room_ids?: string[];
   original_severity: string;
 }
 
@@ -1135,11 +1138,16 @@ export interface FloorPlanRequest {
   solar_axis_degrees?: number;
   prevailing_wind_direction_degrees?: number;
   top_vastu_entrances?: string[];
+  site_design_context?: Record<string, any>;
+  regulatory_profile?: Record<string, any>;
   program_source?: string;
+  programme_mode?: 'auto_from_brief' | 'manual_rooms';
+  ai_metadata?: Record<string, any>;
   bypass_cache?: boolean;
   extracted_constraints?: ExtractedClientConstraints;
   plot_polygon?: PlotPolygon;
   floor_plate_masks?: Record<number | string, Record<string, 'present' | 'terrace' | 'void'>>;
+  confirm_dwelling_deficit?: boolean;
   terrace_bands?: Record<number | string, TerraceBandSpec>;
   design_intent?: 'maximize_enclosed' | 'passive_ventilation';
   include_service_layer?: boolean;
@@ -1199,6 +1207,12 @@ export interface FloorPlanParamsSnapshot {
   quality_grade?: string;
   solar_axis_degrees?: number;
   prevailing_wind_direction_degrees?: number;
+  top_vastu_entrances?: string[];
+  extracted_constraints?: ExtractedClientConstraints;
+  program_source?: string;
+  programme_mode?: 'auto_from_brief' | 'manual_rooms';
+  confirm_dwelling_deficit?: boolean;
+  room_program?: RoomProgram;
   terrace_bands?: Record<number | string, TerraceBandSpec>;
   floor_plate_masks?: Record<number | string, Record<string, 'present' | 'terrace' | 'void'>>;
   design_intent?: 'maximize_enclosed' | 'passive_ventilation';
@@ -1236,7 +1250,14 @@ export interface FloorPlanResponse {
   timing_ms: number;
   iterations: number;
   design_intent?: string;
-  program_source?: 'llm' | 'cache' | 'fallback' | string;
+  design_brief?: string;
+  constraint_compliance?: Record<string, any>;
+  constraint_conflicts?: Array<Record<string, any>>;
+  coordinate_frame?: string;
+  site_design_context?: Record<string, any>;
+  regulatory_profile?: Record<string, any>;
+  environmental_design_notes?: string[];
+  program_source?: 'llm' | 'cache' | 'deterministic' | 'fallback' | string;
   placement_source?: 'llm+kb' | 'kb-default' | string;
   placement_logic?: Record<string, string> | string[];
   ai_metadata?: Record<string, any>;
@@ -1262,6 +1283,31 @@ export interface FloorPlanResponse {
    */
   plan_verdict?: 'CERTIFIED' | 'ADVISORY' | 'NOT-CERTIFIED-FAIL-STAMP';
   plan_verdict_reasons?: string[];
+  area_reconciliation?: {
+    status: 'MATCHED' | 'OVER_TARGET' | 'UNDER_TARGET' | 'NO_TARGET_SPECIFIED' | 'INFEASIBLE_TARGET';
+    requested_total_area_sqft?: number | null;
+    generated_total_built_up_sqft?: number;
+    generated_total_built_up_sqm?: number;
+    variance_pct?: number | null;
+    within_tolerance?: boolean | null;
+    discrepancy_cause?: string | null;
+    alternatives?: Array<{ option_id: string; title: string; explanation: string; suggested_value?: string | null }>;
+    [key: string]: any;
+  } | null;
+  certification_binding?: {
+    geometry_hash: string;
+    input_hash: string;
+    rule_set_version: string;
+    validated_at: string;
+    verdict_source: string;
+    plan_verdict: string;
+  } | null;
+  feasibility_report?: Record<string, any> | null;
+  spatial_graph?: Record<string, any> | null;
+  zoning_plan?: Record<string, any> | null;
+  geometry_integrity?: Record<string, any> | null;
+  quality_scorecard?: Record<string, any> | null;
+  fallback_disclosure?: Record<string, any> | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1285,6 +1331,8 @@ export interface MeasuredEffect {
 }
 
 export interface RemediationOption {
+  rec_id?: string | null;
+  execution_mode?: 'auto_patch' | 'assisted_input' | 'manual_review';
   id: 'add_storey' | 'reduce_programme' | 'accept_rotation' | 'enlarge_plate' | 'switch_scheme' | string;
   title: string;
   description: string;
@@ -1334,5 +1382,36 @@ export interface ReportRequestPayload {
   analysis_data: AnalysisResponse;
   site_vision?: SiteVisionResponse | null;
   floor_plan?: FloorPlanResponse | null;
+}
+
+export type ExecutionStatus =
+  | 'SUGGESTED'
+  | 'APPROVED'
+  | 'DRY_RUN'
+  | 'EXECUTING'
+  | 'APPLIED'
+  | 'VALIDATED'
+  | 'FAILED'
+  | 'ROLLED_BACK'
+  | 'REQUIRES_MANUAL_INTERVENTION';
+
+export interface ExecutionReceipt {
+  execution_id: string;
+  rec_id: string;
+  strategy_id: string;
+  execution_mode: 'auto_patch' | 'assisted_input' | 'manual_review';
+  status: ExecutionStatus;
+  state_trail: ExecutionStatus[];
+  applied: boolean;
+  plan_hash_before?: string | null;
+  plan_hash_after?: string | null;
+  before_summary: Record<string, any>;
+  after_summary: Record<string, any>;
+  diff: Record<string, any>;
+  applied_patch: Record<string, any>;
+  resulting_version_id?: string | null;
+  floor_plan?: FloorPlanResponse | null;
+  error?: string | null;
+  duration_ms: number;
 }
 

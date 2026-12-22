@@ -194,3 +194,85 @@ export async function downloadProjectPdfReport(projectId: string, projectName?: 
   link.remove();
   setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
 }
+
+export interface BlueprintVersionSummary {
+  id: string;
+  project_id: string;
+  version_number: number;
+  parent_version_id?: string | null;
+  change_trigger: string;
+  plan_hash?: string | null;
+  verdict?: string | null;
+  validation_gate_status?: string | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface BlueprintVersionDetail extends BlueprintVersionSummary {
+  params_snapshot?: Record<string, any> | null;
+  floor_plan_data: Record<string, any>;
+  site_design_context?: Record<string, any> | null;
+  constraint_compliance?: Record<string, any> | null;
+}
+
+export interface RecommendationExecutionSummary {
+  id: string;
+  project_id?: string | null;
+  rec_id: string;
+  plan_hash_before?: string | null;
+  plan_hash_after?: string | null;
+  strategy_id?: string | null;
+  execution_mode: string;
+  status: string;
+  before_summary?: Record<string, any> | null;
+  after_summary?: Record<string, any> | null;
+  resulting_version_id?: string | null;
+  error_message?: string | null;
+  duration_ms?: number | null;
+  created_at: string;
+}
+
+export async function fetchBlueprintVersions(projectId: string): Promise<{ items: BlueprintVersionSummary[]; total: number }> {
+  const resp = await fetch(`${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/versions`, {
+    credentials: 'include',
+  });
+  if (!resp.ok) {
+    await handleApiError(resp, `Failed to list blueprint versions (HTTP ${resp.status})`);
+  }
+  return resp.json();
+}
+
+export async function fetchBlueprintVersion(projectId: string, versionId: string): Promise<BlueprintVersionDetail> {
+  const resp = await fetch(
+    `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}`,
+    { credentials: 'include' },
+  );
+  if (!resp.ok) {
+    await handleApiError(resp, `Failed to load blueprint version (HTTP ${resp.status})`);
+  }
+  return resp.json();
+}
+
+export async function restoreBlueprintVersion(projectId: string, versionId: string): Promise<BlueprintVersionDetail> {
+  const resp = await fetch(
+    `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/restore`,
+    { method: 'POST', credentials: 'include' },
+  );
+  if (!resp.ok) {
+    await handleApiError(resp, `Failed to restore blueprint version (HTTP ${resp.status})`);
+  }
+  return resp.json();
+}
+
+export async function fetchRecommendationExecutions(
+  projectId: string,
+): Promise<{ items: RecommendationExecutionSummary[]; total: number }> {
+  const resp = await fetch(`${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/executions`, {
+    credentials: 'include',
+  });
+  if (!resp.ok) {
+    await handleApiError(resp, `Failed to load recommendation executions (HTTP ${resp.status})`);
+  }
+  return resp.json();
+}
+
