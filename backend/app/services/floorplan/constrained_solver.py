@@ -919,13 +919,15 @@ def _allocate_widths(
 
 
 def _zone_for(x: float, y: float, w: float, d: float, width: float, depth: float) -> str:
-    fx = (x + w / 2.0) / max(width, 0.01)
-    fy = (y + d / 2.0) / max(depth, 0.01)
-    ns = "N" if fy >= 0.63 else ("S" if fy <= 0.37 else "")
-    ew = "E" if fx >= 0.63 else ("W" if fx <= 0.37 else "")
-    if not ns and not ew:
-        return "CENTER"
-    return f"{ns}{ew}" if ns and ew else (ns or ew)
+    """Compute 9-zone Vastu quadrant using the canonical coordinate helper.
+
+    ``constrained_solver`` places rooms in model Y-down coordinates (y=0 North
+    frontage, y=depth South rear), matching ``engine.py`` and ``drawing_ir.py``.
+    Converting through ENU prevents North/South inversion against ``site_geometry``.
+    """
+    from app.services.floorplan.coordinates import zone_from_model_rect
+
+    return zone_from_model_rect(x, y, w, d, width, depth)
 
 
 def _zone_category(spec: SpaceTypeSpec, typology: str) -> str:
@@ -1121,6 +1123,66 @@ def _profile_area_bias(profile_id: str) -> Dict[str, float]:
     }
 
 
+def _edge_alignment_bonus(
+    room: ProgramRoom,
+    x: float,
+    w: float,
+    y: float,
+    depth: float,
+    start_x: float,
+    total_width: float,
+    plate_w: float,
+    plate_d: float,
+    *,
+    frontage_side: Optional[str] = None,
+    prevailing_wind_deg: Optional[float] = None,
+    solar_axis_deg: Optional[float] = None,
+) -> float:
+    """Deterministic site-orientation bonus in model Y-down coords (y=0 North, y=plate_d South)."""
+    bonus = 0.0
+    sid = room.spec.id
+    is_public = sid in ("living", "drawing", "foyer", "reception_lobby", "visitor_lounge", "unit_living")
+    is_wet_or_service = sid in ("bath_1", "bath_2", "bath_master", "toilet", "utility", "store", "sanitary_block")
+    touches_w = abs(x - 0.0) < 0.05
+    touches_e = abs((x + w) - plate_w) < 0.05
+    touches_n = abs(y - 0.0) < 0.05
+    touches_s = abs((y + depth) - plate_d) < 0.05
+    touches_band_end = abs(x - start_x) < 0.05 or abs((x + w) - (start_x + total_width)) < 0.05
+
+    def _on_side(side: str) -> bool:
+        return (
+            (side == "N" and touches_n)
+            or (side == "S" and touches_s)
+            or (side == "E" and touches_e)
+            or (side == "W" and touches_w)
+        )
+
+    if frontage_side in ("N", "E", "S", "W"):
+        if is_public and _on_side(frontage_side):
+            bonus += 0.70
+        elif is_wet_or_service and _on_side(frontage_side):
+            bonus -= 0.45
+
+    if prevailing_wind_deg is not None:
+        from app.services.floorplan.coordinates import bearing_to_cardinal_side
+        wind_side = bearing_to_cardinal_side(float(prevailing_wind_deg))
+        if room.spec.daylight_req and _on_side(wind_side):
+            bonus += 0.45
+        elif is_wet_or_service and _on_side(wind_side):
+            bonus -= 0.25
+
+    if solar_axis_deg is not None:
+        from app.services.floorplan.coordinates import bearing_to_cardinal_side
+        sun_side = bearing_to_cardinal_side(float(solar_axis_deg))
+        if room.spec.daylight_req and (_on_side(sun_side) or touches_band_end):
+            bonus += 0.25
+        # Penalize placing master bedrooms directly on hot west edge when west-biased
+        if sid in ("master_bed", "bed_2", "unit_bed") and touches_w and sun_side == "W":
+            bonus -= 0.30
+
+    return bonus
+
+
 def _order_value(
     blocks: Sequence[List[ProgramRoom]],
     *,
@@ -1132,6 +1194,11 @@ def _order_value(
     plate_d: float,
     profile_id: str,
     area_bias: Dict[str, float],
+    frontage_side: Optional[str] = None,
+    prevailing_wind_deg: Optional[float] = None,
+    solar_axis_deg: Optional[float] = None,
+    compiled_constraints: Any = None,
+    graph_constraints: Optional[Dict[str, Any]] = None,
 ) -> float:
     rooms = [r for b in blocks for r in b]
     widths = _allocate_widths(rooms, total_width, depth, area_bias) if rooms else {}
@@ -1148,7 +1215,78 @@ def _order_value(
         elif profile_id == "max_light_vent":
             corner = 1.0 if (abs(x - start_x) < 0.02 or abs(x + w - (start_x + total_width)) < 0.02) else 0.0
             value += (1.0 if spec.daylight_req else 0.3) + 0.35 * corner
+        else:
+            # max_area: preserve subtle daylight preference for habitable rooms when site cues exist
+            value += 0.05 * (1.0 if spec.daylight_req else 0.0)
+
+        # Site-aware orientation, frontage & wind adaptation across all profiles
+        if frontage_side or prevailing_wind_deg is not None or solar_axis_deg is not None:
+            value += _edge_alignment_bonus(
+                room, x, w, y, depth, start_x, total_width, plate_w, plate_d,
+                frontage_side=frontage_side,
+                prevailing_wind_deg=prevailing_wind_deg,
+                solar_axis_deg=solar_axis_deg,
+            )
+
+        # Compiled client orientation preferences
+        if compiled_constraints is not None:
+            for pref in (getattr(compiled_constraints, "orientation_preferences", None) or ()):
+                if getattr(pref, "room_token", None) == spec.id:
+                    preferred = str(
+                        getattr(pref, "effective_zone", None)
+                        or getattr(pref, "preferred_zone", "")
+                        or ""
+                    ).upper()
+                    if preferred and zone == preferred:
+                        value += 0.90
         x += w
+
+    # Compiled client adjacency preferences across block boundaries
+    if compiled_constraints is not None:
+        adj_rules = getattr(compiled_constraints, "adjacencies", None) or ()
+        if adj_rules:
+            for i in range(len(rooms) - 1):
+                sid_a = rooms[i].spec.id
+                sid_b = rooms[i + 1].spec.id
+                pair = {sid_a, sid_b}
+                for adj in adj_rules:
+                    rule_pair = {getattr(adj, "room_a", None), getattr(adj, "room_b", None)}
+                    if pair == rule_pair:
+                        kind = str(getattr(adj, "relationship", "") or "")
+                        is_mand = bool(getattr(adj, "mandatory", True))
+                        if kind in ("connected", "adjacent"):
+                            value += 1.20 if is_mand else 0.60
+                        elif kind == "separated":
+                            value -= 1.20 if is_mand else 0.60
+
+    # SpatialGraph-driven edge scoring (consumed directly in permutation selection!)
+    if graph_constraints:
+        must_adj = graph_constraints.get("must_adjacent") or set()
+        prefer_adj = graph_constraints.get("prefer_adjacent") or set()
+        forbidden = graph_constraints.get("forbidden") or set()
+        near_entry = graph_constraints.get("near_entry") or set()
+        for i in range(len(rooms) - 1):
+            pair = tuple(sorted((rooms[i].spec.id.lower(), rooms[i + 1].spec.id.lower())))
+            if pair in must_adj:
+                value += 1.50
+            elif pair in prefer_adj:
+                value += 0.70
+            elif pair in forbidden:
+                value -= 2.50
+        if frontage_side in ("N", "E", "S", "W") and near_entry:
+            tx = start_x
+            for room in rooms:
+                w = widths[room.instance_id]
+                if room.spec.id.lower() in near_entry:
+                    on_entry = (
+                        (frontage_side == "N" and abs(y) < 0.05)
+                        or (frontage_side == "S" and abs((y + depth) - plate_d) < 0.05)
+                        or (frontage_side == "W" and abs(tx) < 0.05)
+                        or (frontage_side == "E" and abs((tx + w) - plate_w) < 0.05)
+                    )
+                    if on_entry:
+                        value += 0.85
+                tx += w
     return value
 
 
@@ -1163,8 +1301,13 @@ def _optimize_order(
     plate_d: float,
     profile_id: str,
     area_bias: Dict[str, float],
+    frontage_side: Optional[str] = None,
+    prevailing_wind_deg: Optional[float] = None,
+    solar_axis_deg: Optional[float] = None,
+    compiled_constraints: Any = None,
+    graph_constraints: Optional[Dict[str, Any]] = None,
 ) -> List[List[ProgramRoom]]:
-    """Choose the forbidden-free block order with the best profile objective."""
+    """Choose the forbidden-free block order with the best profile + site + brief objective."""
     if len(blocks) < 2 or len(blocks) > 6:
         return blocks
     best = None
@@ -1183,6 +1326,11 @@ def _optimize_order(
             arranged, depth=depth, total_width=total_width, start_x=start_x,
             y=y, plate_w=plate_w, plate_d=plate_d, profile_id=profile_id,
             area_bias=area_bias,
+            frontage_side=frontage_side,
+            prevailing_wind_deg=prevailing_wind_deg,
+            solar_axis_deg=solar_axis_deg,
+            compiled_constraints=compiled_constraints,
+            graph_constraints=graph_constraints,
         )
         if value > best_value + 1e-9:
             best_value = value
@@ -1215,23 +1363,80 @@ def _local_bands(
         )
         return result
 
+    _sdc = getattr(ctx.engine, "site_design_context", None)
+    _frontage_side = _sdc.resolved_frontage_side() if (_sdc is not None and hasattr(_sdc, "resolved_frontage_side")) else None
+    _env_ctx = getattr(_sdc, "environment", None) if _sdc is not None else None
+    _wind_deg = (
+        getattr(_env_ctx, "prevailing_wind_deg", None)
+        if _env_ctx is not None and getattr(_env_ctx, "prevailing_wind_deg", None) is not None
+        else getattr(ctx.request, "prevailing_wind_direction_degrees", None)
+    )
+    _solar_deg = (
+        getattr(_env_ctx, "solar_axis_deg", None)
+        if _env_ctx is not None and getattr(_env_ctx, "solar_axis_deg", None) is not None
+        else getattr(ctx.request, "solar_axis_degrees", None)
+    )
+    _compiled = getattr(ctx.engine, "compiled_constraints", None)
+    if _compiled is None:
+        _cc = getattr(ctx.engine, "client_constraints", None)
+        if _cc is not None:
+            try:
+                from app.services.floorplan.constraint_compiler import ConstraintCompiler
+                _compiled = ConstraintCompiler.compile(_cc, room_program=getattr(ctx.engine, "room_program", None))
+            except Exception:
+                _compiled = None
+    _sp_graph = getattr(ctx.engine, "spatial_graph", None)
+    _zplan = getattr(ctx.engine, "zoning_plan", None)
+    if not _frontage_side and _zplan is not None:
+        _frontage_side = getattr(_zplan, "entry_side", None)
+    _g_constraints = None
+    if _sp_graph is not None:
+        from app.services.floorplan.spatial_graph import graph_constraints_for_solver
+        _g_constraints = graph_constraints_for_solver(_sp_graph)
+        ctx.engine._graph_edges_consumed = (
+            len(_g_constraints["must_adjacent"])
+            + len(_g_constraints["prefer_adjacent"])
+            + len(_g_constraints["forbidden"])
+            + len(_g_constraints["near_entry"])
+        )
+    _has_site_or_brief = bool(
+        _frontage_side
+        or _wind_deg is not None
+        or _solar_deg is not None
+        or _g_constraints
+        or (_compiled is not None and (
+            getattr(_compiled, "adjacencies", None)
+            or getattr(_compiled, "orientation_preferences", None)
+        ))
+    )
+
     area_bias = _profile_area_bias(profile_id)
     if forced_order is not None:
         # Wet-stack repair pinned this band order; see _align_wet_stacks.
         south_ordered = [list(b) for b in forced_order.get("south", south_blocks)]
         north_ordered = [list(b) for b in forced_order.get("north", north_blocks)]
-    elif profile_id in ("max_vastu", "max_light_vent"):
+    elif profile_id in ("max_vastu", "max_light_vent") or _has_site_or_brief:
         south_ordered = _optimize_order(
             south_blocks, depth=band_depth, total_width=ctx.south_width,
             start_x=ctx.core_column_width + ctx.lobby_width, y=0.0,
             plate_w=ctx.width, plate_d=ctx.depth, profile_id=profile_id,
             area_bias=area_bias,
+            frontage_side=_frontage_side,
+            prevailing_wind_deg=_wind_deg,
+            solar_axis_deg=_solar_deg,
+            compiled_constraints=_compiled,
+            graph_constraints=_g_constraints,
         )
         north_ordered = _optimize_order(
             north_blocks, depth=north_depth, total_width=ctx.width,
             start_x=0.0, y=band_depth + ctx.corridor_depth,
             plate_w=ctx.width, plate_d=ctx.depth, profile_id=profile_id,
             area_bias=area_bias,
+            frontage_side=_frontage_side,
+            prevailing_wind_deg=_wind_deg,
+            solar_axis_deg=_solar_deg,
+            compiled_constraints=_compiled,
+            graph_constraints=_g_constraints,
         )
     else:
         south_ordered = _repair_forbidden(_ordered_blocks(south_blocks, "south", profile_id))

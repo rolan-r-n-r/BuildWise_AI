@@ -521,9 +521,30 @@ def generate_ranked_schemes(req: FloorPlanRequest) -> SchemePortfolio:
             "typology": typology,
             "floors": req.floors,
             "required": list(req.required_rooms or []),
+            "programme_mode": getattr(req, "programme_mode", None),
+            "room_program": req.room_program.model_dump(mode="json") if getattr(req, "room_program", None) else None,
+            "extracted_constraints": (
+                req.extracted_constraints.model_dump(mode="json")
+                if getattr(req, "extracted_constraints", None) else None
+            ),
+            "site_design_context": (
+                req.site_design_context.compact_fingerprint()
+                if getattr(req, "site_design_context", None) and hasattr(req.site_design_context, "compact_fingerprint")
+                else None
+            ),
+            "regulatory_profile": (
+                req.regulatory_profile.model_dump(mode="json")
+                if getattr(req, "regulatory_profile", None) else None
+            ),
+            "solar_axis_degrees": getattr(req, "solar_axis_degrees", None),
+            "prevailing_wind_direction_degrees": getattr(req, "prevailing_wind_direction_degrees", None),
+            "partition_variant": getattr(req, "partition_variant", None),
+            "units_per_floor": getattr(req, "units_per_floor", None),
             "schema": SOLVER_VERSION,
-        }, sort_keys=True).encode("utf-8")
+        }, sort_keys=True, default=str).encode("utf-8")
     ).hexdigest()[:16]
+
+    diversity = _measure_portfolio_diversity(alternatives)
 
     return SchemePortfolio(
         seed=engine.seed,
@@ -542,6 +563,7 @@ def generate_ranked_schemes(req: FloorPlanRequest) -> SchemePortfolio:
             "ranking_rule": "feasible desc, total_score desc, scheme_id asc",
             "selected_scheme_id": selected,
             "selection_source": source,
+            "diversity": diversity,
             "fallback_reason": (
                 "plate/typology not re-partitioned by the band solver: RULE-FP "
                 "geometry reused"
@@ -550,3 +572,63 @@ def generate_ranked_schemes(req: FloorPlanRequest) -> SchemePortfolio:
             "no_material_alternative": no_material,
         },
     )
+
+
+def _measure_portfolio_diversity(alternatives: Sequence[SchemeAlternative]) -> Dict[str, Any]:
+    """Quantify genuine geometric and topological diversity across ranked schemes."""
+    if len(alternatives) < 2:
+        return {
+            "alternative_count": len(alternatives),
+            "distinct_pair_count": 0,
+            "max_mean_centroid_shift_m": 0.0,
+            "max_adjacency_diff_count": 0,
+            "diversity_score": 0.0,
+        }
+
+    def _centroids(alt: SchemeAlternative) -> Dict[Tuple[int, str], Tuple[float, float]]:
+        return {
+            (f.floor_index, r.room_id): (r.x + r.width_m / 2.0, r.y + r.depth_m / 2.0)
+            for f in alt.floors for r in f.rooms
+        }
+
+    def _adjacencies(alt: SchemeAlternative) -> set:
+        adj = set()
+        for f in alt.floors:
+            rooms = f.rooms
+            for i in range(len(rooms)):
+                for j in range(i + 1, len(rooms)):
+                    touched, _ = _touching(rooms[i], rooms[j])
+                    if touched:
+                        a, b = sorted((rooms[i].room_id, rooms[j].room_id))
+                        adj.add((f.floor_index, a, b))
+        return adj
+
+    max_shift = 0.0
+    max_adj_diff = 0
+    distinct_pairs = 0
+    for a, b in itertools.combinations(alternatives, 2):
+        ca, cb = _centroids(a), _centroids(b)
+        shared = set(ca) & set(cb)
+        if shared:
+            shifts = [
+                ((ca[k][0] - cb[k][0]) ** 2 + (ca[k][1] - cb[k][1]) ** 2) ** 0.5
+                for k in shared
+            ]
+            mean_shift = sum(shifts) / len(shifts)
+            max_shift = max(max_shift, mean_shift)
+        else:
+            mean_shift = 0.0
+        adj_diff = len(_adjacencies(a) ^ _adjacencies(b))
+        max_adj_diff = max(max_adj_diff, adj_diff)
+        if mean_shift > 0.25 or adj_diff >= 1:
+            distinct_pairs += 1
+
+    # Bounded 0..100 score: shift up to 3.0m (60 pts) + adjacency diffs up to 8 (40 pts)
+    score = min(100.0, (min(max_shift, 3.0) / 3.0) * 60.0 + (min(max_adj_diff, 8) / 8.0) * 40.0)
+    return {
+        "alternative_count": len(alternatives),
+        "distinct_pair_count": distinct_pairs,
+        "max_mean_centroid_shift_m": round(max_shift, 2),
+        "max_adjacency_diff_count": max_adj_diff,
+        "diversity_score": round(score, 1),
+    }

@@ -916,8 +916,17 @@ def build_constructible_wall_graph(
         cw = max(0.80, rw - (t_w / 2.0 if rx > 0.01 else t_w) - (t_e / 2.0 if rx + rw < env_w - 0.01 else t_e))
         cd = max(0.80, rd - (t_n / 2.0 if ry > 0.01 else t_n) - (t_s / 2.0 if ry + rd < env_d - 0.01 else t_s))
 
-        # Adjust stair core to match computed stair geometry
-        if is_core and stair_geom:
+        # Adjust ONLY the primary shared dogleg staircase core to match computed
+        # stair geometry (never overwrite passenger lifts or internal unit stairs).
+        rid_lc = rid.lower()
+        is_primary_stair_core = (
+            is_core
+            and "stair" in rid_lc
+            and "lift" not in rid_lc
+            and not rid_lc.startswith("t2_")
+            and str(_val(r, "space_type_id", "") or "") != "unit_stair"
+        )
+        if is_primary_stair_core and stair_geom:
             cw = stair_geom.stair_box_width_m
             cd = stair_geom.stair_box_depth_m
 

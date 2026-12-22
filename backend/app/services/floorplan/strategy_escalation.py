@@ -55,7 +55,7 @@ def clear_cache() -> None:
 # Bump when the cache-key contract changes.  The cache is process-local, so
 # this only protects a long-lived worker from mixing an old key shape with a
 # new one after a code reload.
-CACHE_KEY_VERSION = 2
+CACHE_KEY_VERSION = 3
 
 
 def _plate_hash(request: FloorPlanRequest) -> str:

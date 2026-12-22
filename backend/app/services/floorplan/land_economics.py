@@ -417,7 +417,11 @@ def compute_land_economics(
     program_deficit = max(0.0, round(float(program_needed_area_m2) - footprint_area, 2))
     eff_g = min(100.0, 100.0 * (ground_program + ground_circ) / max(buildable_area, 0.01))
     footprint_utilization = 100.0 * ground_enclosed / max(footprint_area, 0.01)
-    circ_ratio = 100.0 * total_circ / max(total_gfa, 0.01)
+    from decimal import Decimal, ROUND_HALF_UP
+    circ_ratio_raw = 100.0 * total_circ / max(total_gfa, 0.01)
+    # Single authoritative 1-decimal HALF_UP value shared by LAND-03 text,
+    # check evaluation, JSON payload, and JS UI `.toFixed(1)` (prevents 34.0 vs 34.1 drift).
+    circ_ratio = float(Decimal(str(round(circ_ratio_raw, 4))).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
     far = total_gfa / max(plot_area, 0.01)
 
     furniture_total = 0
@@ -537,7 +541,7 @@ def compute_land_economics(
         land_use_efficiency_pct=round(eff_g, 2),
         footprint_utilization_pct=round(footprint_utilization, 2),
         floor_area_ratio=round(far, 2),
-        circulation_ratio_pct=round(circ_ratio, 2),
+        circulation_ratio_pct=circ_ratio,
         wedge_area_sqm=round(_safe_area(wedge_on_site), 2),
         outdoor_area_sqm=round(_safe_area(outdoor_on_site), 2),
         occupied_area_sqm=round(_safe_area(occupied), 2),

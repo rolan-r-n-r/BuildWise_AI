@@ -50,7 +50,7 @@ def _scheme_portfolio_safely(req: FloorPlanRequest):
         )
         try:
             fallback_req = req.model_copy(
-                update={"required_rooms": None, "selected_scheme_id": None}
+                update={"required_rooms": None, "room_program": None, "selected_scheme_id": None}
             )
             return generate_ranked_schemes(fallback_req), note
         except ValueError:
@@ -164,6 +164,21 @@ def _apply_selection_policy(
         drawn.params_snapshot["selection_path"] = "fallback_legal_programme"
         drawn.params_snapshot["selection_fallback_reason"] = conflict
         drawn.params_snapshot["selection_unplaced_rooms"] = unplaced
+    satisfied = [rid for rid in selected if rid not in unplaced]
+    _cert = drawn.mathematical_certificate
+    _cert_valid = bool(_cert.get("is_valid") if isinstance(_cert, dict) else getattr(_cert, "is_valid", False))
+    drawn.fallback_disclosure = {
+        "used": True,
+        "fallback_type": "legal_programme_substitution",
+        "reason": conflict,
+        "satisfied_requirements": satisfied,
+        "unsatisfied_requirements": unplaced,
+        "geometrically_valid": _cert_valid,
+        "architecturally_validated": bool(
+            drawn.geometry_integrity and drawn.geometry_integrity.get("is_valid")
+        ),
+        "certified": drawn.plan_verdict == "CERTIFIED",
+    }
     return drawn
 
 
