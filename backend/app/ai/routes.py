@@ -6,9 +6,9 @@ import logging
 import threading
 import time
 from collections import OrderedDict
-from typing import Any, Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.auth import AuthenticatedUser, get_current_user
 from app.db.ai_credential_repository import (

@@ -4,7 +4,7 @@ Resolves whether an operation should run on the built-in deterministic engine or
 Guarantees zero-key instant usage, secure key decryption, and intelligent capability-aware fallback.
 """
 import logging
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel
 
 from app.auth.models import AuthenticatedUser
@@ -12,7 +12,7 @@ from app.db.ai_credential_repository import AICredentialRepository
 from app.services.ai_crypto import decrypt_api_key, CredentialDecryptionError
 from app.ai.base_adapter import BaseExplanationAdapter
 from app.ai.mock_adapter import MockExplanationAdapter
-from app.ai.errors import classify_provider_error, ProviderErrorCode, ProviderErrorInfo
+from app.ai.errors import classify_provider_error, ProviderErrorCode
 from app.ai import get_ai_adapter
 from app.config import settings
 

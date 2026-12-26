@@ -95,11 +95,6 @@ def _cache_get_program_with_source(key: str) -> Optional[Tuple[RoomProgram, str]
             return None
 
 
-def _cache_get_program(key: str) -> Optional[RoomProgram]:
-    res = _cache_get_program_with_source(key)
-    return res[0] if res is not None else None
-
-
 def _cache_put_program(key: str, prog: RoomProgram, origin_source: str = "llm") -> None:
     now = time.time()
     with _PROGRAM_CACHE_LOCK:
