@@ -12,6 +12,7 @@ import { useSession } from '../lib/auth-client';
 import { Icon } from '../components/Icon';
 import { LANDING } from './theme';
 import { LOGO_SRC, LOGO_SRCSET, LOGO_WHITE_SRC, LOGO_WHITE_SRCSET } from './logo';
+import { readInitialTheme } from '../services/sessionPrefs';
 
 const LINKS: ReadonlyArray<{ label: string; target: string }> = [
   { label: 'About', target: 'about' },
@@ -19,21 +20,6 @@ const LINKS: ReadonlyArray<{ label: string; target: string }> = [
   { label: 'Standards', target: 'standards' },
   { label: 'Blueprint', target: 'blueprint' },
 ];
-
-/** Read active or preferred theme */
-const getInitialTheme = (): 'light' | 'dark' => {
-  if (typeof window === 'undefined') return 'light';
-  try {
-    const saved = localStorage.getItem('bw-theme');
-    if (saved === 'dark' || saved === 'light') return saved;
-  } catch {}
-  if (document.documentElement.getAttribute('data-theme') === 'dark') return 'dark';
-  if (document.documentElement.classList.contains('dark')) return 'dark';
-  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    return 'dark';
-  }
-  return 'light';
-};
 
 /**
  * MenuIcon — three-line hamburger that morphs into an x.
@@ -67,7 +53,7 @@ export const Navbar: React.FC = () => {
   const user = session?.user;
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState<string | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
+  const [theme, setTheme] = useState<'light' | 'dark'>(readInitialTheme);
   const navRef = useRef<HTMLElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
 

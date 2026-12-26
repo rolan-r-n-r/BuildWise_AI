@@ -16,7 +16,7 @@ import { UnitsProvider } from './components/report/units';
 import { AssistedBar } from './components/AssistedBar';
 import { MapPlaceholder } from './components/MapPlaceholder';
 import { useMapLoadIntent } from './services/mapLoadIntent';
-import { isAssistedNoticeSessionDismissed, dismissAssistedNoticeForSession } from './services/sessionPrefs';
+import { isAssistedNoticeSessionDismissed, dismissAssistedNoticeForSession, readInitialTheme } from './services/sessionPrefs';
 import type { CaptureStep } from './components/map/CaptureSheet';
 import { BoundaryChip } from './components/map/BoundaryChip';
 import { useSitePreview } from './hooks/useSitePreview';
@@ -187,26 +187,16 @@ function parseSiteDeepLink(search: string): SiteLocation | null {
  * the *first* arrival of its chunk is new.
  */
 function useEverMounted(wanted: boolean): boolean {
-  const [ever, setEver] = React.useState<boolean>(false);
-  React.useEffect(() => {
-    if (wanted && !ever) setEver(true);
-  }, [wanted, ever]);
+  const [ever, setEver] = React.useState<boolean>(wanted);
+  if (wanted && !ever) {
+    setEver(true);
+  }
   return ever;
 }
 
 const AppShell: React.FC = () => {
   // Theme State: 'light' | 'dark'
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    if (typeof window === 'undefined') return 'light';
-    try {
-      const saved = localStorage.getItem('bw-theme');
-      if (saved === 'dark' || saved === 'light') return saved;
-    } catch {}
-    if (document.documentElement.getAttribute('data-theme') === 'dark') return 'dark';
-    if (document.documentElement.classList.contains('dark')) return 'dark';
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
-    return 'light';
-  });
+  const [theme, setTheme] = useState<'light' | 'dark'>(readInitialTheme);
 
   // Shared-site deep link (/app?lat=&lon=) parsed once and applied to the
   // INITIAL state before first render, so MapCanvas mounts already centered on the

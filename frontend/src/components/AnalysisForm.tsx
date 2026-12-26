@@ -237,9 +237,11 @@ export const AnalysisForm: React.FC<AnalysisFormProps> = ({
   const [dragSlider, setDragSlider] = useState<'area' | 'coverage' | null>(null);
   const lastParsedTextRef = useRef<string | null>(null);
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
   const extractedConstraintsRef = useRef(request.extracted_constraints);
-  extractedConstraintsRef.current = request.extracted_constraints;
+  useEffect(() => {
+    onChangeRef.current = onChange;
+    extractedConstraintsRef.current = request.extracted_constraints;
+  });
   const { pushToast } = useDesign();
 
   // Auto-parse client requirements into editable constraint chips

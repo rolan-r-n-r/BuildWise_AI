@@ -9,7 +9,7 @@
  * Detection contract: matchMedia + live resize listeners ONLY.
  * No user-agent sniffing anywhere in this module.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 /** Pixel edges aligned with tailwind.config.js screens. */
 export const BP = {
@@ -52,23 +52,22 @@ export function mapControlsRight(isDrawerOpen: boolean, viewportClass: ViewportC
 /* Hooks — live, listener-driven, SSR-safe                             */
 /* ------------------------------------------------------------------ */
 
-/** Raw matchMedia hook with a live `change` listener. */
+/** Raw matchMedia hook backed by useSyncExternalStore (zero cascading effects). */
 export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return false;
-    return window.matchMedia(query).matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia(query);
-    const onChange = (e: MediaQueryListEvent): void => setMatches(e.matches);
-    setMatches(mq.matches); // re-sync after mount (hydration/first paint)
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, [query]);
-
-  return matches;
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => {
+      if (typeof window === 'undefined' || !window.matchMedia) return () => {};
+      const mq = window.matchMedia(query);
+      mq.addEventListener('change', onStoreChange);
+      return () => mq.removeEventListener('change', onStoreChange);
+    },
+    [query]
+  );
+  const getSnapshot = useCallback(
+    () => (typeof window === 'undefined' || !window.matchMedia ? false : window.matchMedia(query).matches),
+    [query]
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }
 
 /**

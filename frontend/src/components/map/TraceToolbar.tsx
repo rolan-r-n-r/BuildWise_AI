@@ -69,9 +69,11 @@ export const TraceToolbar: React.FC<TraceToolbarProps> = ({
   // Fade in/out via opacity+scale on mount/unmount; 150ms ease-out per contract.
   const [mounted, setMounted] = useState(visible);
   const fadeTimer = useRef<number | null>(null);
+  if (visible && !mounted) {
+    setMounted(true);
+  }
   useEffect(() => {
     if (visible) {
-      setMounted(true);
       return;
     }
     if (fadeTimer.current !== null) window.clearTimeout(fadeTimer.current);

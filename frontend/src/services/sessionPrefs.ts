@@ -26,3 +26,20 @@ export function dismissAssistedNoticeForSession(): void {
     /* storage unavailable — in-memory dismissal only */
   }
 }
+
+/** Read active or preferred UI theme ('light' | 'dark'), safely guarding SSR/storage. */
+export function readInitialTheme(): 'light' | 'dark' {
+  if (typeof window === 'undefined') return 'light';
+  try {
+    const saved = localStorage.getItem('bw-theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    /* storage unavailable */
+  }
+  if (document.documentElement.getAttribute('data-theme') === 'dark') return 'dark';
+  if (document.documentElement.classList.contains('dark')) return 'dark';
+  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    return 'dark';
+  }
+  return 'light';
+}

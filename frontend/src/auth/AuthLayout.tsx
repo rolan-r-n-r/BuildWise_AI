@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { LANDING_PATH, navigate } from '../landing/router';
 import { Icon } from '../components/Icon';
+import { readInitialTheme } from '../services/sessionPrefs';
 
 interface AuthLayoutProps {
   title: string;
@@ -20,19 +21,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   badge = 'Civil & Spatial AI',
   children,
 }) => {
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    if (typeof window === 'undefined') return 'light';
-    try {
-      const saved = localStorage.getItem('bw-theme');
-      if (saved === 'dark' || saved === 'light') return saved;
-    } catch {}
-    if (document.documentElement.getAttribute('data-theme') === 'dark') return 'dark';
-    if (document.documentElement.classList.contains('dark')) return 'dark';
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
-    }
-    return 'light';
-  });
+  const [theme, setTheme] = useState<'light' | 'dark'>(readInitialTheme);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
