@@ -1,0 +1,4 @@
+# Optional deep-learning segmentation dependencies for /api/site-vision
+# Required only when ENABLE_SEGFORMER=true (not installed on memory-constrained hosts).
+torch>=2.2.0
+transformers>=5.25.0
