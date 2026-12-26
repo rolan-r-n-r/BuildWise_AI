@@ -3,9 +3,8 @@ ai_credential_repository.py — Data access repository for BYOK AI credentials a
 Encapsulates all SQLite CRUD operations with user isolation. Never exposes encrypted keys in summaries.
 """
 from datetime import datetime, timezone
-import sqlite3
 import uuid
-from typing import Dict, List, Optional
+from typing import List, Optional
 from pydantic import BaseModel, Field
 
 from app.db.database import get_connection

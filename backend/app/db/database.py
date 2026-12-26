@@ -57,8 +57,6 @@ CREATE TABLE IF NOT EXISTS verification (
     updatedAt TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_user_email ON "user"(email);
-CREATE INDEX IF NOT EXISTS idx_session_token ON session(token);
 CREATE INDEX IF NOT EXISTS idx_session_userId ON session(userId);
 CREATE INDEX IF NOT EXISTS idx_account_userId ON account(userId);
 CREATE INDEX IF NOT EXISTS idx_verification_identifier ON verification(identifier);
@@ -181,8 +179,6 @@ CREATE TABLE IF NOT EXISTS public."user" (
     updatedAt TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_user_email ON public."user"(email);
-
 CREATE TABLE IF NOT EXISTS public.session (
     id TEXT PRIMARY KEY,
     expiresAt TEXT NOT NULL,
@@ -194,7 +190,6 @@ CREATE TABLE IF NOT EXISTS public.session (
     userId TEXT NOT NULL REFERENCES public."user"(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_session_token ON public.session(token);
 CREATE INDEX IF NOT EXISTS idx_session_userId ON public.session(userId);
 
 CREATE TABLE IF NOT EXISTS public.account (
@@ -254,7 +249,6 @@ CREATE TABLE IF NOT EXISTS public.projects (
 
 CREATE INDEX IF NOT EXISTS idx_projects_created_at ON public.projects(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_projects_bookmarked ON public.projects(is_bookmarked);
-CREATE INDEX IF NOT EXISTS idx_projects_user_id ON public.projects(user_id);
 CREATE INDEX IF NOT EXISTS idx_projects_user_sort ON public.projects(user_id, is_bookmarked DESC, updated_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_user_name_unique ON public.projects(user_id, LOWER(TRIM(name)));
 
@@ -573,17 +567,18 @@ class _PgPool:
             raw_conn = self._pool.get(timeout=self.connect_timeout)
             if not getattr(raw_conn, "closed", True):
                 return raw_conn
-            else:
+            # Reuse the slot freed by the closed connection rather than drifting _current_size
+            return psycopg.connect(**conninfo, autocommit=False)
+        except queue.Empty:
+            # Overflow fallback when waiting timed out: track slot so release accounting stays exact
+            with self._lock:
+                self._current_size += 1
+            try:
+                return psycopg.connect(**conninfo, autocommit=False)
+            except Exception:
                 with self._lock:
                     self._current_size = max(0, self._current_size - 1)
-                raw_conn = psycopg.connect(**conninfo, autocommit=False)
-                with self._lock:
-                    self._current_size += 1
-                return raw_conn
-        except queue.Empty:
-            # Fallback if pool waiting timed out
-            raw_conn = psycopg.connect(**conninfo, autocommit=False)
-            return raw_conn
+                raise
 
     def release_connection(self, raw_conn: Any):
         if raw_conn is None:
@@ -594,6 +589,13 @@ class _PgPool:
             return
         try:
             raw_conn.rollback()
+            with self._lock:
+                over_cap = self._current_size > self.max_size
+                if over_cap:
+                    self._current_size = max(0, self._current_size - 1)
+            if over_cap:
+                raw_conn.close()
+                return
             self._pool.put_nowait(raw_conn)
         except (queue.Full, Exception):
             try:
@@ -633,7 +635,6 @@ def get_connection(db_path: Optional[str] = None) -> Generator[Any, None, None]:
         conn = sqlite3.connect(target_path, timeout=10.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         try:
-            conn.execute("PRAGMA journal_mode = WAL;")
             conn.execute("PRAGMA foreign_keys = ON;")
             conn.execute("PRAGMA busy_timeout = 5000;")
             yield conn
@@ -643,7 +644,6 @@ def get_connection(db_path: Optional[str] = None) -> Generator[Any, None, None]:
         # PostgreSQL / Supabase mode
         try:
             import psycopg
-            from psycopg.rows import dict_row
         except ImportError as e:
             raise RuntimeError(
                 "psycopg is required when DATABASE_URL is set. "
@@ -678,6 +678,7 @@ def init_db(db_path: Optional[str] = None) -> None:
     """Initialize database tables idempotently for SQLite or Supabase PostgreSQL."""
     if db_path or not is_postgres():
         with get_connection(db_path) as conn:
+            conn.execute("PRAGMA journal_mode = WAL;")
             conn.executescript(SQLITE_SCHEMA_SQL)
             cursor = conn.cursor()
 
@@ -690,8 +691,7 @@ def init_db(db_path: Optional[str] = None) -> None:
                 cursor.execute("UPDATE projects SET user_id = 'legacy_unassigned' WHERE user_id IS NULL;")
                 conn.commit()
 
-            # Ensure index on user_id exists
-            cursor.execute("CREATE INDEX IF NOT EXISTS idx_projects_user_id ON projects(user_id);")
+            # Ensure composite user sorting index exists (covers user_id leftmost prefix)
             cursor.execute(
                 "CREATE INDEX IF NOT EXISTS idx_projects_user_sort ON projects(user_id, is_bookmarked DESC, updated_at DESC);"
             )

@@ -23,9 +23,6 @@ CREATE TABLE IF NOT EXISTS public."user" (
     updatedAt TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_user_email ON public."user"(email);
-
--- Active User Sessions Table
 CREATE TABLE IF NOT EXISTS public.session (
     id TEXT PRIMARY KEY,
     expiresAt TEXT NOT NULL,
@@ -37,7 +34,6 @@ CREATE TABLE IF NOT EXISTS public.session (
     userId TEXT NOT NULL REFERENCES public."user"(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_session_token ON public.session(token);
 CREATE INDEX IF NOT EXISTS idx_session_userId ON public.session(userId);
 
 -- User Authentication Accounts Table (Credential / OAuth)
@@ -101,7 +97,7 @@ CREATE TABLE IF NOT EXISTS public.projects (
 
 CREATE INDEX IF NOT EXISTS idx_projects_created_at ON public.projects(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_projects_bookmarked ON public.projects(is_bookmarked);
-CREATE INDEX IF NOT EXISTS idx_projects_user_id ON public.projects(user_id);
+CREATE INDEX IF NOT EXISTS idx_projects_user_sort ON public.projects(user_id, is_bookmarked DESC, updated_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_user_name_unique ON public.projects(user_id, LOWER(TRIM(name)));
 
 -- -----------------------------------------------------------------------------
@@ -136,7 +132,56 @@ CREATE TABLE IF NOT EXISTS public.user_ai_preferences (
 );
 
 -- -----------------------------------------------------------------------------
--- 4. Automatic Timestamp Trigger Function (Optional Utility)
+-- 4. Immutable Blueprint Version History & Recommendation Execution Audit
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.blueprint_versions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    user_id TEXT,
+    version_number INTEGER NOT NULL,
+    parent_version_id TEXT,
+    change_trigger TEXT NOT NULL DEFAULT 'generation',
+    plan_hash TEXT,
+    verdict TEXT,
+    validation_gate_status TEXT,
+    params_snapshot_json TEXT,
+    floor_plan_json TEXT NOT NULL,
+    site_design_context_json TEXT,
+    constraint_compliance_json TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(project_id, version_number),
+    FOREIGN KEY(project_id) REFERENCES public.projects(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_bp_versions_project_ver ON public.blueprint_versions(project_id, version_number DESC);
+CREATE INDEX IF NOT EXISTS idx_bp_versions_user ON public.blueprint_versions(user_id);
+
+CREATE TABLE IF NOT EXISTS public.recommendation_executions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    user_id TEXT,
+    rec_id TEXT NOT NULL,
+    plan_hash_before TEXT,
+    plan_hash_after TEXT,
+    strategy_id TEXT,
+    execution_mode TEXT NOT NULL,
+    status TEXT NOT NULL,
+    before_summary_json TEXT,
+    after_summary_json TEXT,
+    resulting_version_id TEXT,
+    error_message TEXT,
+    duration_ms REAL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES public.projects(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_rec_exec_project ON public.recommendation_executions(project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_rec_exec_rec_id ON public.recommendation_executions(rec_id);
+
+-- -----------------------------------------------------------------------------
+-- 5. Automatic Timestamp Trigger Function (Optional Utility)
 -- -----------------------------------------------------------------------------
 
 CREATE OR REPLACE FUNCTION public.handle_updated_at()
