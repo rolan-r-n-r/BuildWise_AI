@@ -72,7 +72,7 @@ Verify the backend:
 - Readiness probe (checks DB connectivity): `http://localhost:8000/api/ready`
 
 > [!TIP]
-> `backend/requirements.txt` includes optional satellite-vision packages (`torch`, `transformers`, `scipy`, `rasterio`). If you do not need SegFormer CPU segmentation, keep `ENABLE_SEGFORMER=false` (the default) so `/api/site-vision` runs in spectral-index mode with lower memory usage.
+> `backend/requirements.txt` includes the spectral-index imagery packages (`scipy`, `rasterio`). Optional SegFormer CPU segmentation packages (`torch`, `transformers`) live in `backend/requirements-vision.txt`, and test dependencies (`pytest`, `pytest-asyncio`, `pypdf`) live in `backend/requirements-dev.txt`. Keep `ENABLE_SEGFORMER=false` (the default) on memory-constrained hosts.
 
 ### Manual Frontend Setup
 

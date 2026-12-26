@@ -24,7 +24,7 @@ The repository ships infrastructure configuration for split managed hosting:
 | :--- | :--- | :--- | :--- |
 | **Frontend SPA** | Vercel | [`vercel.json`](../vercel.json) | Rewrites all routes to `/index.html`; sets immutable caching on `/assets/(.*)`, SEO headers on `/sitemap.xml` and `/robots.txt`, and HTTP security headers (`HSTS`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`). |
 | **Backend API** | Render (Python Web Service) | [`render.yaml`](../render.yaml) | `rootDir: backend`, `buildCommand: pip install -r requirements.txt`, `startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT`, `healthCheckPath: /health`, `autoDeploy: true`, `plan: free` (512 MB RAM). |
-| **Database** | Supabase PostgreSQL | `backend/app/db/supabase_migration.sql`, `supabase_byok_migration.sql` | Pooler connection URL via `DATABASE_URL`; `psycopg` 3 pool (`max_size=5`, SSL required for remote hosts). |
+| **Database** | Supabase PostgreSQL | `backend/app/db/supabase_migration.sql` | Pooler connection URL via `DATABASE_URL`; `psycopg` 3 pool (`max_size=5`, SSL required for remote hosts). |
 | **Transactional Email** | Brevo v3 API | `backend/app/auth/brevo.py` | Delivers 6-digit email verification and password reset OTPs server-side. |
 
 ---
@@ -67,7 +67,7 @@ The repository ships infrastructure configuration for split managed hosting:
 ## Database Setup (Supabase PostgreSQL)
 
 1. Provision a Supabase project and copy the PostgreSQL Transaction/Session Pooler URL into `DATABASE_URL`.
-2. Either apply the checked-in SQL scripts (`backend/app/db/supabase_migration.sql` and `backend/app/db/supabase_byok_migration.sql`) or let `init_db()` create all tables idempotently on backend startup (including `blueprint_versions` and `recommendation_executions`).
+2. Either apply the checked-in SQL script (`backend/app/db/supabase_migration.sql`) or let `init_db()` create all tables idempotently on backend startup (including `blueprint_versions` and `recommendation_executions`).
 3. Verify connectivity with `GET /api/ready` (`{"status": "ready", "database": "connected"}`).
 
 ---

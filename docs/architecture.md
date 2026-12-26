@@ -153,7 +153,7 @@ Implemented in `backend/app/db/database.py` with automatic schema initialization
 
 - **Local Development:** SQLite (`WAL` mode, foreign keys enabled, `busy_timeout = 5000ms`) at `backend/data/buildwise.db` (override via `DATABASE_PATH`).
 - **Production:** PostgreSQL (Supabase) via `psycopg` 3 with a thread-safe connection pool (`max_size=5`, `connect_timeout=10`, SSL enforced for remote hosts) whenever `DATABASE_URL` starts with `postgres://` or `postgresql://`. A compatibility wrapper (`PgConnectionWrapper` / `PgCursorWrapper`) translates `?` placeholders and wraps rows as `PgRow`.
-- **Supabase SQL migrations** are also checked in at `backend/app/db/supabase_migration.sql` and `backend/app/db/supabase_byok_migration.sql`.
+- **Supabase SQL migration** is checked in at `backend/app/db/supabase_migration.sql` (matching `POSTGRES_SCHEMA_SQL` in `database.py`).
 
 | Table | Purpose |
 | :--- | :--- |
@@ -187,8 +187,7 @@ backend/app/
 │   ├── database.py                # SQLite + PostgreSQL pool & schema init
 │   ├── project_repository.py      # ProjectRepository & BlueprintVersionRepository
 │   ├── ai_credential_repository.py# AICredentialRepository
-│   ├── supabase_migration.sql     # PostgreSQL base schema
-│   └── supabase_byok_migration.sql# PostgreSQL BYOK schema
+│   └── supabase_migration.sql     # PostgreSQL complete schema
 ├── ai/
 │   ├── __init__.py                # get_ai_adapter() factory
 │   ├── routes.py                  # /api/ai/* BYOK configuration router
@@ -248,7 +247,7 @@ backend/app/
 ├── assets/
 │   ├── brand/                     # Raster brand marks embedded in PDFs
 │   └── fonts/                     # Inter TTF fonts for ReportLab subsetting
-├── scripts/assign_legacy_projects.py
+backend/scripts/assign_legacy_projects.py
 └── utils/                         # cache_utils.py, geo_utils.py
 ```
 
