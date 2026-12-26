@@ -357,20 +357,66 @@ async def limit_request_body_size(request: Request, call_next):
 # Sliding window in-memory rate limiter: 30 requests per 60 seconds per IP
 RATE_LIMIT_WINDOW_SEC = 60.0
 RATE_LIMIT_MAX_REQUESTS = 30
-_client_request_history = defaultdict(list)
+class _SlidingWindowLimiter:
+    """In-memory per-IP sliding-window rate limiter (single-process)."""
 
-# Global sweep removes idle IP buckets so the
-# in-memory history maps cannot grow without bound under IP scanning.
-_LAST_HISTORY_PRUNE = [0.0]
+    def __init__(self, max_requests: int, window_sec: float, detail: str):
+        self.max_requests = max_requests
+        self.window_sec = window_sec
+        self.detail = detail
+        self.history: dict[str, list[float]] = defaultdict(list)
+        self._last_prune = 0.0
+
+    def prune(self, now: float) -> None:
+        if now - self._last_prune < 60.0:
+            return
+        self._last_prune = now
+        idle = [ip for ip, ts in self.history.items() if not ts or now - ts[-1] >= self.window_sec]
+        for ip in idle:
+            self.history.pop(ip, None)
+
+    def check(self, client_ip: str) -> None:
+        now = time.time()
+        self.prune(now)
+        timestamps = [t for t in self.history[client_ip] if now - t < self.window_sec]
+        if len(timestamps) >= self.max_requests:
+            self.history[client_ip] = timestamps
+            raise HTTPException(status_code=429, detail=self.detail)
+        timestamps.append(now)
+        self.history[client_ip] = timestamps
+
+
+# Preserve legacy dict aliases for tests/callers inspecting histories directly
+_analysis_limiter = _SlidingWindowLimiter(
+    RATE_LIMIT_MAX_REQUESTS,
+    RATE_LIMIT_WINDOW_SEC,
+    "Rate limit exceeded (maximum 30 requests per minute). Please wait before running another analysis.",
+)
+PROXY_RATE_LIMIT_WINDOW_SEC = 60.0
+PROXY_RATE_LIMIT_MAX_REQUESTS = 60
+_proxy_limiter = _SlidingWindowLimiter(
+    PROXY_RATE_LIMIT_MAX_REQUESTS,
+    PROXY_RATE_LIMIT_WINDOW_SEC,
+    "Rate limit exceeded (maximum 60 requests per minute) for map preview endpoints.",
+)
+WAKEUP_RATE_LIMIT_WINDOW_SEC = 60.0
+WAKEUP_RATE_LIMIT_MAX_REQUESTS = 45
+_wakeup_limiter = _SlidingWindowLimiter(
+    WAKEUP_RATE_LIMIT_MAX_REQUESTS,
+    WAKEUP_RATE_LIMIT_WINDOW_SEC,
+    "Too many wake-up attempts. Please wait before retrying.",
+)
+
+_client_request_history = _analysis_limiter.history
+_proxy_request_history = _proxy_limiter.history
+_wakeup_request_history = _wakeup_limiter.history
+
 
 def _prune_rate_histories(now: float) -> None:
-    if now - _LAST_HISTORY_PRUNE[0] < 60.0:
-        return
-    _LAST_HISTORY_PRUNE[0] = now
-    for store in (_client_request_history, _proxy_request_history, _wakeup_request_history):
-        idle = [ip for ip, ts in store.items() if not ts or now - ts[-1] >= RATE_LIMIT_WINDOW_SEC]
-        for ip in idle:
-            store.pop(ip, None)
+    _analysis_limiter.prune(now)
+    _proxy_limiter.prune(now)
+    _wakeup_limiter.prune(now)
+
 
 def _client_ip(request: Request) -> str:
     """Client IP with secure trusted reverse proxy verification.
@@ -389,53 +435,17 @@ def _client_ip(request: Request) -> str:
                 return first
     return direct_host
 
-def check_rate_limit(client_ip: str):
-    now = time.time()
-    _prune_rate_histories(now)
-    timestamps = _client_request_history[client_ip]
-    # Prune timestamps older than window
-    _client_request_history[client_ip] = [t for t in timestamps if now - t < RATE_LIMIT_WINDOW_SEC]
-    if len(_client_request_history[client_ip]) >= RATE_LIMIT_MAX_REQUESTS:
-        raise HTTPException(
-            status_code=429,
-            detail="Rate limit exceeded (maximum 30 requests per minute). Please wait before running another analysis."
-        )
-    _client_request_history[client_ip].append(now)
 
-# Separate sliding-window budget for the lightweight map-proxy endpoints
-# (nearest-road / site preview): keeps /api/analyze's 30/min budget intact.
-PROXY_RATE_LIMIT_WINDOW_SEC = 60.0
-PROXY_RATE_LIMIT_MAX_REQUESTS = 60
-_proxy_request_history = defaultdict(list)
+def check_rate_limit(client_ip: str):
+    _analysis_limiter.check(client_ip)
+
 
 def check_proxy_rate_limit(client_ip: str):
-    now = time.time()
-    _prune_rate_histories(now)
-    timestamps = _proxy_request_history[client_ip]
-    _proxy_request_history[client_ip] = [t for t in timestamps if now - t < PROXY_RATE_LIMIT_WINDOW_SEC]
-    if len(_proxy_request_history[client_ip]) >= PROXY_RATE_LIMIT_MAX_REQUESTS:
-        raise HTTPException(
-            status_code=429,
-            detail="Rate limit exceeded (maximum 60 requests per minute) for map preview endpoints."
-        )
-    _proxy_request_history[client_ip].append(now)
+    _proxy_limiter.check(client_ip)
 
-# Sliding-window rate limit for wake-up requests: protects cold-start wake triggers from spam
-WAKEUP_RATE_LIMIT_WINDOW_SEC = 60.0
-WAKEUP_RATE_LIMIT_MAX_REQUESTS = 45
-_wakeup_request_history = defaultdict(list)
 
 def check_wakeup_rate_limit(client_ip: str):
-    now = time.time()
-    _prune_rate_histories(now)
-    timestamps = _wakeup_request_history[client_ip]
-    _wakeup_request_history[client_ip] = [t for t in timestamps if now - t < WAKEUP_RATE_LIMIT_WINDOW_SEC]
-    if len(_wakeup_request_history[client_ip]) >= WAKEUP_RATE_LIMIT_MAX_REQUESTS:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many wake-up attempts. Please wait before retrying."
-        )
-    _wakeup_request_history[client_ip].append(now)
+    _wakeup_limiter.check(client_ip)
 
 @app.get("/api/wake-up")
 @app.post("/api/wake-up")

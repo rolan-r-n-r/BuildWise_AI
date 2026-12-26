@@ -7,7 +7,6 @@ SECURITY POLICY:
 - All outbound requests run server-side from FastAPI (Backend).
 """
 import logging
-from typing import Optional
 import httpx
 from app.config import settings
 

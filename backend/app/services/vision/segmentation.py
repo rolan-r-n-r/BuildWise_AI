@@ -34,8 +34,9 @@ class SegFormerAdapter:
         if self._initialized:
             return
 
-        if os.getenv("SATELLITE_VISION_MODEL", "on").lower() in ("off", "false", "0", "disable"):
-            raise DegradedVisionError("SegFormer deep learning model explicitly disabled via SATELLITE_VISION_MODEL=off")
+        from app.config import settings
+        if not getattr(settings, "ENABLE_SEGFORMER", False):
+            raise DegradedVisionError("SegFormer deep learning model disabled via ENABLE_SEGFORMER=false")
 
         try:
             import torch
