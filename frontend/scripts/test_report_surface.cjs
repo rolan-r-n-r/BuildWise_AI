@@ -311,6 +311,13 @@ async function main() {
       /<WarningReportView[\s\S]*?planVerdict=\{planVerdict\}/.test(cardSrc),
       'the card mounts the warning report with the server verdict',
     );
+    check(
+      cardSrc.indexOf('<WarningReportView') !== -1 &&
+        cardSrc.indexOf('<BlueprintAIInsightsPanel') !== -1 &&
+        cardSrc.indexOf('<WarningReportView') < cardSrc.indexOf('<BlueprintAIInsightsPanel') &&
+        !/rawWarningsView\s*=/.test(cardSrc),
+      'the authoritative WarningReportView is rendered unconditionally above BlueprintAIInsightsPanel (never hidden behind an AI tab)',
+    );
     check(/planVerdict/.test(cardSrc), 'the card consumes the server verdict');
     check(
       /planVerdict=\{planVerdict\}/.test(cardSrc),

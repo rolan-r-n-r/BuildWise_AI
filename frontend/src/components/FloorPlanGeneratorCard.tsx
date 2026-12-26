@@ -71,6 +71,77 @@ const GENERATION_STAGES = [
   { id: 'blueprint', title: 'Structural Blueprint Compilation', detail: 'Validating topological containment & generating vector SVG' },
 ] as const;
 
+const GenerationProgressHUD: React.FC = () => {
+  const [generationStageIndex, setGenerationStageIndex] = useState(0);
+  const [generationElapsedSec, setGenerationElapsedSec] = useState(0);
+
+  useEffect(() => {
+    const startTime = Date.now();
+    const timer = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startTime) / 1000);
+      setGenerationElapsedSec(elapsed);
+      if (elapsed < 2) setGenerationStageIndex(0);
+      else if (elapsed < 5) setGenerationStageIndex(1);
+      else if (elapsed < 8) setGenerationStageIndex(2);
+      else setGenerationStageIndex(3);
+    }, 400);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-3 select-none"
+    >
+      <div className="flex items-center justify-between text-[12px]">
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)] animate-pulse" />
+          <span className="font-semibold text-[var(--text-1)]">
+            {GENERATION_STAGES[generationStageIndex].title}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-[11px] font-mono text-[var(--text-3)]">
+          <span>{generationElapsedSec}s</span>
+          <span className="text-[var(--accent-ink)] font-semibold">Stage {generationStageIndex + 1}/4</span>
+        </div>
+      </div>
+
+      <div className="w-full h-1.5 rounded-full bg-[var(--fill)] overflow-hidden">
+        <div
+          className="h-full bg-[var(--accent)] transition-[width] duration-200 ease-apple rounded-full"
+          style={{ width: `${Math.min(96, ((generationStageIndex + 1) / 4) * 88 + (generationElapsedSec % 4) * 2)}%` }}
+        />
+      </div>
+
+      <p className="text-[11.5px] text-[var(--text-2)] leading-relaxed">
+        {GENERATION_STAGES[generationStageIndex].detail}
+      </p>
+
+      <div className="grid grid-cols-4 gap-1.5 pt-1">
+        {GENERATION_STAGES.map((stg, idx) => {
+          const isPast = idx < generationStageIndex;
+          const isCurrent = idx === generationStageIndex;
+          return (
+            <div
+              key={stg.id}
+              className={`px-1.5 py-1 rounded-[6px] text-[9.5px] text-center font-medium truncate border transition-colors ${
+                isPast
+                  ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                  : isCurrent
+                  ? 'bg-[var(--accent-tint)] border-[var(--accent)]/40 text-[var(--accent-ink)] font-semibold'
+                  : 'bg-[var(--fill)] border-transparent text-[var(--text-3)] opacity-60'
+              }`}
+            >
+              {idx + 1}. {stg.id.toUpperCase()}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 interface FloorPlanGeneratorCardProps {
   defaultWidthM?: number;
   defaultDepthM?: number;
@@ -321,8 +392,6 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
   const { pushToast } = useDesign();
   const isSubmittingRef = useRef<boolean>(false);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
-  const [generationStageIndex, setGenerationStageIndex] = useState<number>(0);
-  const [generationElapsedSec, setGenerationElapsedSec] = useState<number>(0);
   const [justGeneratedId, setJustGeneratedId] = useState<string | null>(null);
 
   // Scheme profile the user picked. Sent with every generation so
@@ -336,30 +405,6 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
   // An accepted rotation is a validated plot geometry for this session; it is
   // cleared with the card (reset remounts it) and keeps the stale guard honest.
   const [rotationPolygon, setRotationPolygon] = useState<PlotPolygon | null>(null);
-  // Track live generation progress across engineering stages
-  useEffect(() => {
-    if (!isGenerating) {
-      setGenerationStageIndex(0);
-      setGenerationElapsedSec(0);
-      return;
-    }
-    const startTime = Date.now();
-    const timer = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - startTime) / 1000);
-      setGenerationElapsedSec(elapsed);
-      if (elapsed < 2) {
-        setGenerationStageIndex(0);
-      } else if (elapsed < 5) {
-        setGenerationStageIndex(1);
-      } else if (elapsed < 8) {
-        setGenerationStageIndex(2);
-      } else {
-        setGenerationStageIndex(3);
-      }
-    }, 400);
-
-    return () => clearInterval(timer);
-  }, [isGenerating]);
 
   // Canonical single source of truth: parent-managed activeFloorPlan if provided, falling back to local state
   const floorPlan = activeFloorPlan !== undefined ? activeFloorPlan : localFloorPlan;
@@ -1713,61 +1758,8 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
         );
       })()}
 
-      {/* Live Generation Processing HUD */}
-      {isGenerating && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-[12px] border border-[var(--hairline)] bg-[var(--card-bg-subtle)] p-4 space-y-3 select-none"
-        >
-          <div className="flex items-center justify-between text-[12px]">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)] animate-pulse" />
-              <span className="font-semibold text-[var(--text-1)]">
-                {GENERATION_STAGES[generationStageIndex].title}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 text-[11px] font-mono text-[var(--text-3)]">
-              <span>{generationElapsedSec}s</span>
-              <span className="text-[var(--accent-ink)] font-semibold">Stage {generationStageIndex + 1}/4</span>
-            </div>
-          </div>
-
-          {/* Progress bar track */}
-          <div className="w-full h-1.5 rounded-full bg-[var(--fill)] overflow-hidden">
-            <div
-              className="h-full bg-[var(--accent)] transition-[width] duration-200 ease-apple rounded-full"
-              style={{ width: `${Math.min(96, ((generationStageIndex + 1) / 4) * 88 + (generationElapsedSec % 4) * 2)}%` }}
-            />
-          </div>
-
-          <p className="text-[11.5px] text-[var(--text-2)] leading-relaxed">
-            {GENERATION_STAGES[generationStageIndex].detail}
-          </p>
-
-          {/* Mini stage pills */}
-          <div className="grid grid-cols-4 gap-1.5 pt-1">
-            {GENERATION_STAGES.map((stg, idx) => {
-              const isPast = idx < generationStageIndex;
-              const isCurrent = idx === generationStageIndex;
-              return (
-                <div
-                  key={stg.id}
-                  className={`px-1.5 py-1 rounded-[6px] text-[9.5px] text-center font-medium truncate border transition-colors ${
-                    isPast
-                      ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                      : isCurrent
-                      ? 'bg-[var(--accent-tint)] border-[var(--accent)]/40 text-[var(--accent-ink)] font-semibold'
-                      : 'bg-[var(--fill)] border-transparent text-[var(--text-3)] opacity-60'
-                  }`}
-                >
-                  {idx + 1}. {stg.id.toUpperCase()}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {/* Live Generation Processing HUD (isolated so 400ms ticks don't re-render the full card) */}
+      {isGenerating && <GenerationProgressHUD />}
 
       {/* Blueprint render placeholder while the solver runs (no plan yet) */}
       {isGenerating && !floorPlan && (
@@ -2039,7 +2031,17 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
               </div>
             )}
 
-            {/* AI Blueprint Diagnostics & Architectural Warning Advisory */}
+            {/* Authoritative solver verdict & statutory warnings — always visible
+                outside the optional AI advisory panel (never hidden behind a tab). */}
+            <WarningReportView
+              warnings={floorPlan.warnings ?? []}
+              relaxations={relaxations}
+              planVerdict={planVerdict}
+              certificateFailures={floorPlan.mathematical_certificate?.failures ?? []}
+              prebuiltReport={warningReport}
+            />
+
+            {/* Optional AI Blueprint Diagnostics & Architectural Warning Advisory */}
             <BlueprintAIInsightsPanel
               floorPlan={floorPlan}
               warnings={floorPlan.warnings ?? []}
@@ -2049,15 +2051,6 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
               floors={activeFloors}
               aiProvider={remediationRequest?.ai_provider ?? activeProvider}
               aiModel={remediationRequest?.ai_model ?? activeModel}
-              rawWarningsView={
-                <WarningReportView
-                  warnings={floorPlan.warnings ?? []}
-                  relaxations={relaxations}
-                  planVerdict={planVerdict}
-                  certificateFailures={floorPlan.mathematical_certificate?.failures ?? []}
-                  prebuiltReport={warningReport}
-                />
-              }
             />
 
             {/* Advisor + remediation: the deterministic summary is instant; the

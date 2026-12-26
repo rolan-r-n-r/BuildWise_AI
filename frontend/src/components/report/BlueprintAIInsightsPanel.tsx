@@ -139,40 +139,46 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
               </span>
             </div>
             <p className="text-[11.5px] text-[var(--text-3)]">
-              Architectural code diagnostics, root-cause grouping, and prioritized corrective actions
+              Advisory grouping and suggested actions — does not override the solver verdict above
             </p>
           </div>
         </div>
 
-        {/* View Switcher: AI Insights vs Raw Solver */}
-        <div className="flex items-center gap-1 bg-[var(--fill)] p-0.5 rounded-lg text-[12px] self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setViewMode('ai_insights')}
-            className={`px-3 py-1 rounded-md font-medium transition-[color,background-color,box-shadow] cursor-pointer ${
-              viewMode === 'ai_insights'
-                ? 'bg-[var(--card-bg)] text-[var(--text-1)] shadow-sm'
-                : 'text-[var(--text-3)] hover:text-[var(--text-2)]'
-            }`}
-          >
-            AI Architectural Insights
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('raw_solver')}
-            className={`px-3 py-1 rounded-md font-medium transition-[color,background-color,box-shadow] cursor-pointer ${
-              viewMode === 'raw_solver'
-                ? 'bg-[var(--card-bg)] text-[var(--text-1)] shadow-sm'
-                : 'text-[var(--text-3)] hover:text-[var(--text-2)]'
-            }`}
-          >
-            Raw Solver Engine Log
-          </button>
-        </div>
+        {/* View Switcher: only rendered when a caller explicitly passes rawWarningsView */}
+        {rawWarningsView ? (
+          <div className="flex items-center gap-1 bg-[var(--fill)] p-0.5 rounded-lg text-[12px] self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setViewMode('ai_insights')}
+              className={`px-3 py-1 rounded-md font-medium transition-[color,background-color,box-shadow] cursor-pointer ${
+                viewMode === 'ai_insights'
+                  ? 'bg-[var(--card-bg)] text-[var(--text-1)] shadow-sm'
+                  : 'text-[var(--text-3)] hover:text-[var(--text-2)]'
+              }`}
+            >
+              AI Architectural Insights
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('raw_solver')}
+              className={`px-3 py-1 rounded-md font-medium transition-[color,background-color,box-shadow] cursor-pointer ${
+                viewMode === 'raw_solver'
+                  ? 'bg-[var(--card-bg)] text-[var(--text-1)] shadow-sm'
+                  : 'text-[var(--text-3)] hover:text-[var(--text-2)]'
+              }`}
+            >
+              Raw Solver Engine Log
+            </button>
+          </div>
+        ) : (
+          <span className="self-start sm:self-auto px-2 py-0.5 rounded-[6px] text-[10px] font-semibold uppercase tracking-wider bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]">
+            Advisory
+          </span>
+        )}
       </div>
 
       {/* Raw Solver View */}
-      {viewMode === 'raw_solver' && (
+      {rawWarningsView && viewMode === 'raw_solver' && (
         <div className="space-y-3 pt-1">
           <div className="p-3 bg-[var(--fill)]/50 rounded-lg text-[12px] text-[var(--text-2)] flex items-center justify-between">
             <span>Direct mathematical solver verification log & code traces</span>
@@ -189,7 +195,7 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
       )}
 
       {/* AI Insights View */}
-      {viewMode === 'ai_insights' && (
+      {(!rawWarningsView || viewMode === 'ai_insights') && (
         <>
           {loading && (
             <div className="py-8 flex flex-col items-center justify-center space-y-2 text-[var(--text-3)]">
@@ -201,13 +207,15 @@ export const BlueprintAIInsightsPanel: React.FC<BlueprintAIInsightsPanelProps> =
           {error && (
             <div className="p-3.5 rounded-[9px] bg-[var(--semantic-red)]/10 border border-[var(--semantic-red)]/25 text-[12.5px] text-[var(--semantic-red-ink)] flex items-center justify-between">
               <span>{error}</span>
-              <button
-                type="button"
-                onClick={() => setViewMode('raw_solver')}
-                className="underline font-semibold ml-2"
-              >
-                View raw solver warnings
-              </button>
+              {rawWarningsView && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode('raw_solver')}
+                  className="underline font-semibold ml-2"
+                >
+                  View raw solver warnings
+                </button>
+              )}
             </div>
           )}
 
