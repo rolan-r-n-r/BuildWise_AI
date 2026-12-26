@@ -75,7 +75,6 @@ from app.services.floorplan.programme_variables import (
     ProgrammeVariables,
     get_programme_variables,
 )
-from app.services.floorplan.svg_generator import generate_multi_floor_blueprint_svg
 from app.services.floorplan.furniture import (
     repair_room_envelopes_for_furniture,
 )
@@ -2461,102 +2460,58 @@ class SoleGeometryEngine:
         rem_a_w = round(w_a_w - core_w, 2)
         east_bay_w = round(min(3.60, max(3.00, rem_a_w * 0.44)), 2)
         living_w = round(rem_a_w - east_bay_w, 2)
-        living_x = round(w_a_x + core_w, 2)
-        east_x = round(living_x + living_w, 2)
-
-        # Central Bay: Living Room (Full depth w_a_d)
         living_name = "Drawing & Living Room" if floor_index == 0 else "Upper Family Lounge"
-        rooms.append(MultiFloorRoomRectangle(
-            room_id=f"living_F{floor_index}",
-            room_name=living_name,
-            floor_index=floor_index,
-            x=living_x,
-            y=w_a_y,
-            width_m=living_w,
-            depth_m=w_a_d,
-            area_sqm=round(living_w * w_a_d, 2),
-            zone="S",
-            zone_category="public",
-            vastu_compliant=True,
-            is_vertical_core=False,
-            requires_exterior_wall=True,
-            aspect_ratio=round(living_w / w_a_d if w_a_d > 0 else 1.0, 2),
-            applied_rules=["SPAT-01-LIVING-ORIENTATION", "NBC-LIGHT-VENTILATION"],
-        ))
+        din_name = "Dining Hall" if floor_index == 0 else "Upper Dining / Terrace Lounge"
+        sec_id = f"kitchen_F{floor_index}" if floor_index == 0 else f"study_F{floor_index}"
+        sec_name = "Modular Kitchen" if floor_index == 0 else "Home Study & Library"
+        sec_cat = "service" if floor_index == 0 else "public"
+        sec_rules = (
+            ["VASTU-KITCHEN-SE-AGNI", "NBC-LIGHT-VENTILATION", "NBC-KITCHEN-MIN-AREA"]
+            if floor_index == 0
+            else ["NBC-HABITABLE-ROOM", "SPAT-STUDY"]
+        )
 
-        # East Bay: Kitchen (SE corner) & Dining (NE corner)
-        kit_d = round(w_a_d * 0.51, 2)
-        din_d = round(w_a_d - kit_d, 2)
-
-        if floor_index == 0:
-            rooms.append(MultiFloorRoomRectangle(
-                room_id=f"kitchen_F{floor_index}",
-                room_name="Modular Kitchen",
-                floor_index=floor_index,
-                x=east_x,
-                y=w_a_y,
-                width_m=east_bay_w,
-                depth_m=kit_d,
-                area_sqm=round(east_bay_w * kit_d, 2),
-                zone="SE",
-                zone_category="service",
-                vastu_compliant=True,
-                is_vertical_core=False,
-                requires_exterior_wall=True,
-                aspect_ratio=round(east_bay_w / kit_d if kit_d > 0 else 1.0, 2),
-                applied_rules=["VASTU-KITCHEN-SE-AGNI", "NBC-LIGHT-VENTILATION", "NBC-KITCHEN-MIN-AREA"],
-            ))
-            rooms.append(MultiFloorRoomRectangle(
-                room_id=f"dining_F{floor_index}",
-                room_name="Dining Hall",
-                floor_index=floor_index,
-                x=east_x,
-                y=round(w_a_y + kit_d, 2),
-                width_m=east_bay_w,
-                depth_m=din_d,
-                area_sqm=round(east_bay_w * din_d, 2),
-                zone="E",
-                zone_category="public",
-                vastu_compliant=True,
-                is_vertical_core=False,
-                requires_exterior_wall=True,
-                aspect_ratio=round(east_bay_w / din_d if din_d > 0 else 1.0, 2),
-                applied_rules=["SPAT-02-DINING-KITCHEN-ADJACENT", "NBC-HABITABLE-ROOM"],
-            ))
+        if rem_a_w > 0 and living_w < 2.00:
+            # Narrow concave Wing A: clamping east_bay_w >= 3.00 m pushes living_w
+            # negative/unusable and shifts east_x into the staircase core (CORR-ENG-01).
+            # Stack the three spaces vertically across the full remaining width instead.
+            bay_x = round(w_a_x + core_w, 2)
+            liv_d = round(max(w_a_d * 0.46, 0.0), 2)
+            din_d = round((w_a_d - liv_d) * 0.50, 2)
+            sec_d = round(w_a_d - liv_d - din_d, 2)
+            wing_a_specs = [
+                (f"living_F{floor_index}", living_name, bay_x, w_a_y, rem_a_w, liv_d, "S", "public", ["SPAT-01-LIVING-ORIENTATION", "NBC-LIGHT-VENTILATION"]),
+                (f"dining_F{floor_index}", din_name, bay_x, round(w_a_y + liv_d, 2), rem_a_w, din_d, "E", "public", ["SPAT-02-DINING-KITCHEN-ADJACENT", "NBC-HABITABLE-ROOM"]),
+                (sec_id, sec_name, bay_x, round(w_a_y + liv_d + din_d, 2), rem_a_w, sec_d, "SE", sec_cat, sec_rules),
+            ]
         else:
+            living_x = round(w_a_x + core_w, 2)
+            east_x = round(living_x + living_w, 2)
+            sec_d = round(w_a_d * 0.51, 2)
+            din_d = round(w_a_d - sec_d, 2)
+            wing_a_specs = [
+                (f"living_F{floor_index}", living_name, living_x, w_a_y, living_w, w_a_d, "S", "public", ["SPAT-01-LIVING-ORIENTATION", "NBC-LIGHT-VENTILATION"]),
+                (sec_id, sec_name, east_x, w_a_y, east_bay_w, sec_d, "SE", sec_cat, sec_rules),
+                (f"dining_F{floor_index}", din_name, east_x, round(w_a_y + sec_d, 2), east_bay_w, din_d, "E", "public", ["SPAT-02-DINING-KITCHEN-ADJACENT", "NBC-HABITABLE-ROOM"]),
+            ]
+
+        for r_id, r_name, rx, ry, rw, rd, r_zone, r_cat, r_rules in wing_a_specs:
             rooms.append(MultiFloorRoomRectangle(
-                room_id=f"study_F{floor_index}",
-                room_name="Home Study & Library",
+                room_id=r_id,
+                room_name=r_name,
                 floor_index=floor_index,
-                x=east_x,
-                y=w_a_y,
-                width_m=east_bay_w,
-                depth_m=kit_d,
-                area_sqm=round(east_bay_w * kit_d, 2),
-                zone="SE",
-                zone_category="public",
+                x=rx,
+                y=ry,
+                width_m=rw,
+                depth_m=rd,
+                area_sqm=round(rw * rd, 2),
+                zone=r_zone,
+                zone_category=r_cat,
                 vastu_compliant=True,
                 is_vertical_core=False,
                 requires_exterior_wall=True,
-                aspect_ratio=round(east_bay_w / kit_d if kit_d > 0 else 1.0, 2),
-                applied_rules=["NBC-HABITABLE-ROOM", "SPAT-STUDY"],
-            ))
-            rooms.append(MultiFloorRoomRectangle(
-                room_id=f"dining_F{floor_index}",
-                room_name="Upper Dining / Terrace Lounge",
-                floor_index=floor_index,
-                x=east_x,
-                y=round(w_a_y + kit_d, 2),
-                width_m=east_bay_w,
-                depth_m=din_d,
-                area_sqm=round(east_bay_w * din_d, 2),
-                zone="E",
-                zone_category="public",
-                vastu_compliant=True,
-                is_vertical_core=False,
-                requires_exterior_wall=True,
-                aspect_ratio=round(east_bay_w / din_d if din_d > 0 else 1.0, 2),
-                applied_rules=["NBC-HABITABLE-ROOM"],
+                aspect_ratio=round(max(rw, rd) / max(min(rw, rd), 0.01), 2),
+                applied_rules=r_rules,
             ))
 
         # 2. WING B (PRIVATE ZONE):
@@ -8604,10 +8559,6 @@ class SoleGeometryEngine:
     # 10. PRIMARY SOLVE WORKFLOW
     # =========================================================================
 
-    def _compute_unmet_requirements(self, building: MultiStoreyBuildingModel) -> List[UnmetRequirement]:
-        """Backward-compatible wrapper: ledger from an assembled building model."""
-        return self._compute_unmet_requirements_from_floors(getattr(building, "floors", []))
-
     def _compute_unmet_requirements_from_floors(self, floors: List[Any]) -> List[UnmetRequirement]:
         """
         UNSOLVED REQUIREMENTS LEDGER: every requested room that did
@@ -10024,54 +9975,48 @@ class SoleGeometryEngine:
 
         # Step 5d: Render per-floor sheets AFTER the gate and opening adjustments
         # so every sheet carries the layer table + honest validated-layers stamp + engineering layers.
+        # Build the theme-independent DrawingIR once per floor and render both CAD and Paper themes from it.
+        from app.services.floorplan.drawing_ir import build_drawing_ir, render_svg_from_ir
+
         _svc_on = bool(getattr(self.req, "include_service_layer", True))
         _struct_on = bool(getattr(self.req, "include_structural_sheet", True))
+
+        class _FloorSheetBuilding:
+            pass
+
         for _fl in floors:
-            _fl.svg_blueprint_cad = generate_multi_floor_blueprint_svg(
-                floor_index=_fl.floor_index,
-                floor_name=_fl.floor_name,
-                rooms=_fl.rooms,
-                doors=_fl.doors,
-                windows=_fl.windows,
-                envelope=_fl.envelope,
-                ground_cores=vertical_cores,
-                ground_ducts=duct_shafts,
-                theme="cad",
-                include_ghost_overlay=(_fl.floor_index > 0),
-                building_typology=self.typology,
-                wall_graph=_fl.wall_graph,
+            _include_ghost = _fl.floor_index > 0
+            _sheet_bld = _FloorSheetBuilding()
+            _sheet_bld.vertical_cores = vertical_cores if _include_ghost else []
+            _sheet_bld.duct_shafts = duct_shafts if _svc_on else []
+            _sheet_bld.validation_gate = gate
+            _sheet_bld.include_service_layer = _svc_on
+            _sheet_bld.include_structural_sheet = _struct_on
+            _sheet_bld.total_storeys = self.total_storeys
+            _sheet_bld.building_typology = self.typology
+            _sheet_bld.plot_width_m = self.plot_w
+            _sheet_bld.plot_depth_m = self.plot_d
+            _sheet_bld.seed = str(self.seed)
+            _floor_ir = build_drawing_ir(
+                floor_data={
+                    "floor_index": _fl.floor_index,
+                    "floor_name": _fl.floor_name,
+                    "rooms": _fl.rooms,
+                    "doors": _fl.doors,
+                    "windows": _fl.windows,
+                    "envelope": _fl.envelope,
+                    "wall_graph": _fl.wall_graph,
+                    "validation_gate": gate,
+                },
+                building_model=_sheet_bld,
+                gen_id=str(self.seed),
+                typology=self.typology,
                 plot_width_m=self.plot_w,
                 plot_depth_m=self.plot_d,
                 total_storeys=self.total_storeys,
-                # Provenance token on the sheet: without this the title block
-                # printed the literal fallback "GEN GEN-F01" and a reader could
-                # not tell which generation the sheet came from (I6).
-                gen_id=str(self.seed),
-                validation_gate=gate,
-                include_service_layer=_svc_on,
-                include_structural_sheet=_struct_on,
             )
-            _fl.svg_blueprint_paper = generate_multi_floor_blueprint_svg(
-                floor_index=_fl.floor_index,
-                floor_name=_fl.floor_name,
-                rooms=_fl.rooms,
-                doors=_fl.doors,
-                windows=_fl.windows,
-                envelope=_fl.envelope,
-                ground_cores=vertical_cores,
-                ground_ducts=duct_shafts,
-                theme="paper",
-                include_ghost_overlay=(_fl.floor_index > 0),
-                building_typology=self.typology,
-                wall_graph=_fl.wall_graph,
-                plot_width_m=self.plot_w,
-                plot_depth_m=self.plot_d,
-                total_storeys=self.total_storeys,
-                gen_id=str(self.seed),
-                validation_gate=gate,
-                include_service_layer=_svc_on,
-                include_structural_sheet=_struct_on,
-            )
+            _fl.svg_blueprint_cad = render_svg_from_ir(_floor_ir, theme="cad")
+            _fl.svg_blueprint_paper = render_svg_from_ir(_floor_ir, theme="paper")
 
         # Statutory FAR check vs canonical plot polygon area using RegulatoryProfile (AI-012)
         plot_area = self.site_plan.plot_polygon.area_sqm if self.site_plan else (self.plot_w * self.plot_d)
@@ -10087,10 +10032,6 @@ class SoleGeometryEngine:
         if self.site_plan:
             self.site_plan.certificate.far_actual = far_actual
             self.site_plan.certificate.far_limit = far_limit
-            from app.services.floorplan.drawing_ir import build_site_drawing_ir, render_svg_from_ir
-            clean_seed = str(self.seed)
-            site_ir = build_site_drawing_ir(self.site_plan, gen_id=clean_seed, typology=self.raw_typology)
-            self.site_plan.svg_site_plan = render_svg_from_ir(site_ir, theme="cad")
 
         site_plan_dump = self.site_plan.model_dump() if self.site_plan else None
         plot_poly_dump = self.site_plan.plot_polygon.model_dump() if self.site_plan else None

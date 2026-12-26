@@ -631,18 +631,3 @@ class FloorPlanResponse(BaseModel):
         description="Explicit disclosure when a fallback path substituted for the requested programme",
     )
 
-
-class FloorPlanParamsSnapshot(BaseModel):
-    building_typology: str
-    floors: int
-    ground_coverage_ratio: float
-    plot_width_m: float
-    plot_depth_m: float
-    required_rooms: List[str] = Field(default_factory=list)
-    vastu_strictness: str = "high"
-    built_up_area_sqft: Optional[float] = None
-    client_notes: Optional[str] = None
-    ai_provider: Optional[str] = None
-    shape_type: Optional[str] = "rectangle"
-    plot_polygon: Optional[PlotPolygonModel] = None
-

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Iterable, List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from app.services.floorplan.ontology import ONTOLOGY
 
@@ -403,18 +403,6 @@ def minimum_width_for_room(space_id: Optional[str], room_id: str, depth: float) 
     if not items:
         return 0.0
     return minimum_width_for_set(tuple(items), depth)
-
-
-def minimum_depth_for_set(item_types: Sequence[str], width: float) -> Optional[float]:
-    if not item_types:
-        return 0.0
-    w = round(float(width), 2)
-    d = 1.00
-    while d <= 8.00 + 1e-9:
-        if layout_room(w, round(d, 2), item_types).satisfied:
-            return round(d, 2)
-        d += 0.05
-    return None
 
 
 def repair_room_envelopes_for_furniture(rooms: Sequence[object]) -> List[str]:

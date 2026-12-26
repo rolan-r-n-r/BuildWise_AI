@@ -10,7 +10,7 @@ All constants use the canonical SI conversion 1 sq ft = 0.09290304 m².
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Literal, Optional, Sequence
+from typing import Any, List, Literal, Optional, Sequence
 
 from pydantic import BaseModel, Field
 

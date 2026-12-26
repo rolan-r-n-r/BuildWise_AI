@@ -280,10 +280,6 @@ def identity_zone_category(room_or_raw: Any) -> str:
     return str(_value(room_or_raw, "zone_category", "") or "public")
 
 
-def identity_area_basis(room_or_raw: Any) -> str:
-    return str(identity_dict(room_or_raw).get("clear_area_basis") or "gross")
-
-
 def summarize_identities(rooms: Iterable[Any]) -> Dict[str, Any]:
     """Coverage + duplicate-name audit for provenance (no name dedupe)."""
     total = 0

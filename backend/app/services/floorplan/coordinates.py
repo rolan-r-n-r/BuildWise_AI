@@ -46,16 +46,6 @@ def enu_to_model_y(y_enu: float, depth_m: float, env_depth_m: float) -> float:
     return round(float(env_depth_m) - (float(y_enu) + float(depth_m)), 4)
 
 
-def model_point_to_enu_y(y_model: float, env_depth_m: float) -> float:
-    """Convert a point Y coordinate from model Y-down to ENU Y-up."""
-    return round(float(env_depth_m) - float(y_model), 4)
-
-
-def enu_point_to_model_y(y_enu: float, env_depth_m: float) -> float:
-    """Convert a point Y coordinate from ENU Y-up to model Y-down."""
-    return round(float(env_depth_m) - float(y_enu), 4)
-
-
 def model_rect_to_enu(
     x: float,
     y_model: float,
@@ -153,18 +143,6 @@ def frontage_edge_cardinal_enu(
     nx, ny = dy, -dx
     azimuth = (math.degrees(math.atan2(nx, ny)) + 360.0) % 360.0
     return bearing_to_cardinal_side(azimuth), round(azimuth, 1)
-
-
-def boundary_y_of_cardinal_edge(
-    side: CardinalSide,
-    env_depth_m: float,
-    frame: CoordinateFrame = "model_y_down",
-) -> float:
-    """Return the Y coordinate of a North or South envelope edge in the chosen frame."""
-    if frame == "enu_y_up":
-        return float(env_depth_m) if side == "N" else 0.0
-    # model_y_down
-    return 0.0 if side == "N" else float(env_depth_m)
 
 
 def verify_room_zone_enu_alignment(

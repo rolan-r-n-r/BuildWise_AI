@@ -364,18 +364,12 @@ def find_largest_inscribed_rectangle(
             continue
 
         shapely.prepare(rot_poly)
-        grid = np.zeros((rows, cols), dtype=bool)
-
         x_centers = minx + (np.arange(cols) + 0.5) * grid_step
         y_centers = miny + (np.arange(rows) + 0.5) * grid_step
-
-        for r in range(rows):
-            yc = float(y_centers[r])
-            for c in range(cols):
-                xc = float(x_centers[c])
-                cell_box = box(xc - grid_step * 0.49, yc - grid_step * 0.49, xc + grid_step * 0.49, yc + grid_step * 0.49)
-                if rot_poly.contains(cell_box):
-                    grid[r, c] = True
+        xc_grid, yc_grid = np.meshgrid(x_centers, y_centers)
+        half = grid_step * 0.49
+        cell_boxes = shapely.box(xc_grid - half, yc_grid - half, xc_grid + half, yc_grid + half)
+        grid = shapely.contains(rot_poly, cell_boxes)
 
         heights = np.zeros(cols, dtype=int)
         for r in range(rows):
