@@ -23,6 +23,7 @@
  */
 const puppeteer = require('puppeteer-core');
 const fs = require('fs');
+const { gotoAuthenticated } = require('./e2e_auth.cjs');
 
 const URL =
   process.env.E2E_URL ||
@@ -119,7 +120,7 @@ async function main() {
   page.on('pageerror', (err) => consoleErrors.push(String((err && err.message) || err)));
 
   try {
-    await page.goto(URL, { waitUntil: 'networkidle2', timeout: 60000 });
+    await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2', timeout: 60000 });
     await page.waitForSelector('button[aria-label="Reset the site analysis"]', { timeout: 20000 });
     // A unit preference is seeded before the reset: it must SURVIVE (it is a
     // preference, not session data).
@@ -208,6 +209,8 @@ async function main() {
       return true;
     });
     check(generated, 'generate button clicked');
+    // Authoritative verdict must be visible immediately after generation without
+    // clicking a secondary tab.
     await page.waitForSelector('[data-testid="plan-verdict"]', { timeout: 180000 });
     check(true, 'plan generated (verdict rendered)');
 

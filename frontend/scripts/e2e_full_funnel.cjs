@@ -22,6 +22,7 @@ const puppeteer = require('puppeteer-core');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { gotoAuthenticated } = require('./e2e_auth.cjs');
 
 const URL = process.env.E2E_URL || 'http://localhost:5173/app';
 const CHROME_CANDIDATES = [
@@ -177,7 +178,7 @@ async function main() {
 
   try {
     console.log(`- loading ${URL}`);
-    await page.goto(URL, { waitUntil: 'networkidle2', timeout: 30000 });
+    await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2', timeout: 30000 });
     await sleep(2000);
     check(true, 'app loaded');
 
@@ -1023,7 +1024,7 @@ async function main() {
     //    pin, and committing one locates the site at the pin it was traced
     //    around (never at the wizard's fallback point).
     console.log('- unlocated-trace guard');
-    await page.goto(URL, { waitUntil: 'networkidle2', timeout: 30000 });
+    await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2', timeout: 30000 });
     await sleep(2000);
     const clearedPin = await page.evaluate(() => {
       const b = document.querySelector('button[title="Clear coordinates"]');
@@ -1162,7 +1163,7 @@ async function main() {
       }
     });
     await mobilePage.setViewport({ width: 412, height: 823, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-    await mobilePage.goto(URL, { waitUntil: 'networkidle2', timeout: 30000 });
+    await gotoAuthenticated(mobilePage, URL, { waitUntil: 'networkidle2', timeout: 30000 });
     await mobilePage.waitForSelector('[data-testid="map-placeholder"]', { timeout: 15000 });
     await sleep(1200);
     const mobileBefore = await mobilePage.evaluate(() => {
@@ -1203,32 +1204,48 @@ async function main() {
         }),
       { timeout: 25000 },
     );
-    // `load` can fire just before a style re-settle (a resize or a source
-    // reconciliation flips isStyleLoaded() false for a frame). Poll the map's
-    // own settled predicate before reading the final state; the assertion below
-    // is unchanged and still fails if the style never becomes ready.
-    const styleSettled = await mobilePage
+    // `load` can fire just before a style re-settle (resize or tile fetch flips
+    // isStyleLoaded() false transiently in MapLibre). Capture the settled style
+    // snapshot ATOMICALLY inside the wait predicate to avoid a TOCTOU race
+    // across separate CDP round-trips; still fails if the style never settles.
+    const settledSnapshot = await mobilePage
       .waitForFunction(
         () => {
           const m = window.__maplibreMap;
-          return Boolean(m && m.isStyleLoaded() && (m.getStyle().layers || []).length > 0);
+          const style = m && m.getStyle && m.getStyle();
+          const layers = (style && style.layers) || [];
+          const canvas = Boolean(document.querySelector('.maplibregl-canvas'));
+          const placeholder = Boolean(document.querySelector('[data-testid="map-placeholder"]'));
+          if (!(m && m.isStyleLoaded() && layers.length > 0 && canvas && !placeholder)) {
+            return false;
+          }
+          const section = document.getElementById('center-map-section');
+          const r = section ? section.getBoundingClientRect() : null;
+          return {
+            canvas,
+            styleLoaded: true,
+            layers: layers.length,
+            placeholder,
+            box: r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : null,
+          };
         },
         { timeout: 10000 }
       )
-      .then(() => true)
-      .catch(() => false);
-    const mobileAfter = await mobilePage.evaluate(() => {
+      .then((h) => h.jsonValue())
+      .catch(() => null);
+    const mobileAfter = settledSnapshot || (await mobilePage.evaluate(() => {
       const m = window.__maplibreMap;
       const section = document.getElementById('center-map-section');
       const r = section ? section.getBoundingClientRect() : null;
       return {
         canvas: Boolean(document.querySelector('.maplibregl-canvas')),
-        styleLoaded: m.isStyleLoaded(),
-        layers: (m.getStyle().layers || []).length,
+        styleLoaded: Boolean(m && m.isStyleLoaded()),
+        layers: m && m.getStyle ? ((m.getStyle().layers || []).length) : 0,
         placeholder: Boolean(document.querySelector('[data-testid="map-placeholder"]')),
         box: r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : null,
       };
-    });
+    }));
+    const styleSettled = Boolean(settledSnapshot);
     check(
       mobileEngineRequests.length > 0 && mobileAfter.canvas && !mobileAfter.placeholder,
       'mobile: a trusted tap loads the engine and swaps the placeholder out',

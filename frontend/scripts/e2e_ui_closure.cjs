@@ -25,6 +25,7 @@
 const puppeteer = require('puppeteer-core');
 const fs = require('fs');
 const path = require('path');
+const { gotoAuthenticated } = require('./e2e_auth.cjs');
 
 const URL = process.env.E2E_URL || 'http://localhost:5173/app';
 const SHOTS = path.resolve(__dirname, '../../docs_ignore/ui-closure');
@@ -112,7 +113,7 @@ async function main() {
   });
 
   try {
-    await page.goto(URL, { waitUntil: 'networkidle2', timeout: 30000 });
+    await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2', timeout: 30000 });
     await sleep(1500);
 
     const liveProvider = await page.evaluate(() => {
@@ -488,17 +489,20 @@ async function main() {
         req.respond({
           status: 200,
           contentType: 'application/json',
-          // The app fetches the API cross-origin; a synthetic CDP response must
-          // carry the CORS header itself or fetch() rejects and the badge would
-          // (correctly) read Offline for the wrong reason.
-          headers: { 'Access-Control-Allow-Origin': '*' },
+          // The app fetches /api/status with credentials: 'include'; Chrome rejects
+          // wildcard Access-Control-Allow-Origin on credentialed requests, which
+          // would turn a synthetic 200 into a network error (Offline badge).
+          headers: {
+            'Access-Control-Allow-Origin': req.headers().origin || 'http://localhost:5173',
+            'Access-Control-Allow-Credentials': 'true',
+          },
           body: JSON.stringify({ status: 'online', groq: false, gemini: false }),
         }).catch(() => {});
         return;
       }
       req.continue().catch(() => {});
     });
-    await badgePage.goto(URL, { waitUntil: 'networkidle2', timeout: 30000 });
+    await gotoAuthenticated(badgePage, URL, { waitUntil: 'networkidle2', timeout: 30000 });
     await sleep(1200);
     const deterministicBadge = await badgePage.evaluate(() => {
       const b = document.querySelector('[data-testid="engine-state"]');

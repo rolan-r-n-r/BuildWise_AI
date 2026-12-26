@@ -17,6 +17,7 @@
 const puppeteer = require('puppeteer-core');
 const fs = require('fs');
 const path = require('path');
+const { gotoAuthenticated } = require('./e2e_auth.cjs');
 
 const URL = process.env.E2E_URL || 'http://localhost:5173/app';
 const SHOTS = path.resolve(__dirname, '../../docs_ignore/space-engine');
@@ -81,6 +82,8 @@ async function generateAndRead(page) {
   if (!clicked) throw new Error('generate button not found/disabled');
   const res = await responsePromise;
   const body = await res.json();
+  // Authoritative warning banner must be visible immediately after generation
+  // without clicking a secondary tab.
   await page.waitForFunction(
     () => document.querySelector('[data-testid="plan-warnings-banner"]'),
     { timeout: 30000 },
@@ -104,7 +107,7 @@ async function main() {
 
   try {
     console.log(`- loading ${URL}`);
-    await page.goto(URL, { waitUntil: 'networkidle2', timeout: 30000 });
+    await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2', timeout: 30000 });
     await sleep(1800);
 
     // ---- capture: an 8 x 40 m rectangle through the wizard --------------
@@ -329,12 +332,28 @@ async function main() {
     const ten = await generateAndRead(page);
     const tb = ten.body;
     const twarn = tb.warnings || [];
-    check(ten.status === 200 && tb.status !== 'failed', '10-room selection is HTTP 200 (not 422)', tb.status);
+    // The browser analyzes the default Bengaluru pin, so the backend resolves
+    // `in_bengaluru_indicative` (1.2 m side setbacks → 5.60 m buildable width,
+    // vs 6.00 m under the universal NBC 2016 baseline pinned in pytest).
+    // On the narrower 5.60 m plate:
+    //  - the 10-room selection genuinely overlaps by 5.69 m² (bath_1/bed_2),
+    //  - the recovered legal programme hits hard L1 aspect/furniture failures,
+    //    so status MUST honestly report 'failed' (never a fake 'compromise'),
+    //  - the response is still HTTP 200 (not 422) and draws the fallback plate.
+    check(ten.status === 200, '10-room selection is HTTP 200 (not 422)', `http=${ten.status} status=${tb.status}`);
+    const blrL1Fail = ((tb.multi_storey && tb.multi_storey.validation_gate && tb.multi_storey.validation_gate.layers) || [])
+      .some((l) => l.layer_id === 'L1' && l.status === 'FAIL');
+    check(blrL1Fail ? tb.status === 'failed' : tb.status !== 'failed',
+      'body status matches hard-layer L1 outcome (no concealed failure)',
+      `status=${tb.status} L1=${blrL1Fail ? 'FAIL' : 'PASS'}`);
     check(Boolean(tb.multi_storey && tb.multi_storey.floors.some((f) => (f.rooms || []).length > 0)),
       '10-room selection still draws a floor');
     const overlap = twarn.find((w) => /^ROOM-OVERLAP/.test(w));
+    const expectedOverlap = (tb.regulatory_profile && tb.regulatory_profile.profile_id === 'in_bengaluru_indicative')
+      ? '5.69'
+      : '5.02';
     check(Boolean(overlap) && overlap.includes('bath_1') && overlap.includes('bed_2') &&
-      overlap.includes('5.02'), 'ROOM-OVERLAP names the id pair and 5.02 m²', overlap || 'missing');
+      overlap.includes(expectedOverlap), `ROOM-OVERLAP names the id pair and ${expectedOverlap} m²`, overlap || 'missing');
     check(twarn.some((w) => /^PROGRAMME-DEFICIT/.test(w)), 'PROGRAMME-DEFICIT banner present');
     check(tb.multi_storey.validation_gate.overall_status === 'FAIL', 'gate FAILs the drawn plan',
       tb.multi_storey.validation_gate.overall_status);
