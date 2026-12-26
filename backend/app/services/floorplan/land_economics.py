@@ -194,6 +194,9 @@ def repair_interior_dead_corners(
     plate = plate_polygon if plate_polygon is not None and not plate_polygon.is_empty else box(0.0, 0.0, env_w, env_d)
     plate_bounds = plate.buffer(0.01)
 
+    from app.services.floorplan.ontology import ONTOLOGY
+    from app.services.floorplan.identity import space_type_of
+
     logs: List[str] = []
     for _pass in range(max_passes):
         active = [r for r in rooms if r.zone_category != "terrace"]
@@ -221,7 +224,6 @@ def repair_interior_dead_corners(
             if abs(_safe_area(gap) - (maxx - minx) * (maxy - miny)) > 0.05:
                 continue  # concave gap: do not guess a room shape
 
-            from app.services.floorplan.ontology import ONTOLOGY
             best = None
             for room in active:
                 if room.is_vertical_core:
@@ -232,7 +234,6 @@ def repair_interior_dead_corners(
                 in_x = room.x >= minx - 0.02 and rx2 <= maxx + 0.02
                 # Aspect limits come from the room's SPACE TYPE, not its solver
                 # handle, which resolves to nothing for most generated rooms.
-                from app.services.floorplan.identity import space_type_of
                 spec = ONTOLOGY.get_space(space_type_of(room) or room.room_id)
                 # Hard ontology bands only.  The old 1.30 tolerance let a repair
                 # push a room past its declared aspect band, so the certificate

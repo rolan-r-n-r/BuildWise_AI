@@ -9,6 +9,8 @@ explicit intermediate architectural representation:
 """
 from __future__ import annotations
 
+import re
+from functools import lru_cache
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 
 from pydantic import BaseModel, Field
@@ -385,14 +387,17 @@ def build_spatial_graph_and_zoning(
     )
 
 
+_FLOOR_SUFFIX_RE = re.compile(r"_f\d+$")
+_UNIT_PREFIXES = ("t2_unita_", "t2_unitb_", "t1_", "t2_", "t3_", "t4_")
+
+
+@lru_cache(maxsize=512)
 def _node_token(node_id: str) -> str:
     """Strip floor/unit prefixes into canonical matching token."""
-    tok = str(node_id or "").lower()
-    import re
-    tok = re.sub(r"_f\d+$", "", tok)
-    for pfx in ("t2_unita_", "t2_unitb_", "t1_", "t2_", "t3_", "t4_"):
+    tok = _FLOOR_SUFFIX_RE.sub("", str(node_id or "").lower())
+    for pfx in _UNIT_PREFIXES:
         if tok.startswith(pfx):
-            tok = tok[len(pfx):]
+            return tok[len(pfx):]
     return tok
 
 

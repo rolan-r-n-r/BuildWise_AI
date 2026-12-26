@@ -1,18 +1,5 @@
-from typing import Dict, Optional, Any
+from typing import Optional, Any
 
-# Professional architectural pastel fills (15% opacity is applied in SVG rendering)
-PASTEL_COLORS: Dict[str, str] = {
-    "master_bed": "#38BDF8",  # Sky / Blue
-    "living": "#34D399",      # Emerald
-    "kitchen": "#FBBF24",     # Amber
-    "puja": "#FACC15",        # Gold / Yellow
-    "bath_1": "#38BDF8",      # Cyan
-    "bath_2": "#38BDF8",      # Cyan
-    "bed_2": "#818CF8",       # Indigo
-    "dining": "#F472B6",      # Pink
-    "stairs": "#A78BFA",      # Purple
-    "corridor": "#94A3B8"     # Slate
-}
 
 def generate_multi_floor_blueprint_svg(
     floor_index: int,

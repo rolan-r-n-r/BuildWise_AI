@@ -306,35 +306,6 @@ def page1_plan_warnings(warnings: Any) -> List[str]:
     return out
 
 
-def _truth_label_sections(labels: Dict[str, Any]) -> List[tuple]:
-    """The three page-1 groups under their canonical headings.
-
-    Group rows are printed in full and in order: certificate failures verbatim
-    from the certificate, listed deviations with the verbatim page-1 disclosure
-    row (plus the room and rule the certificate lists), and the unresolved
-    breaches a FAIL stamp actually rests on.
-    """
-
-    def deviation_line(d: Dict[str, Any]) -> str:
-        room = str(d.get("room_id") or "").strip()
-        rule = str(d.get("rule_id") or "").strip()
-        chip = " · ".join(part for part in (room, rule) if part)
-        row = str(d.get("page1_row") or "").strip()
-        if row:
-            return f"{row} [{chip}]" if chip else row
-        reason = str(d.get("reason") or "").strip()
-        return f"{chip} · {reason}" if chip else reason
-
-    return [
-        (labels["headings"]["certificate_failures"], list(labels["certificate_failures"])),
-        (
-            labels["headings"]["listed_deviations"],
-            [deviation_line(d) for d in labels["listed_deviations"]],
-        ),
-        (labels["headings"]["unresolved_breaches"], list(labels["unresolved_breaches"])),
-    ]
-
-
 def _deviation_line(deviation: Dict[str, Any]) -> str:
     """One listed-deviation row, in the order every surface prints it."""
     room = str(deviation.get("room_id") or "").strip()

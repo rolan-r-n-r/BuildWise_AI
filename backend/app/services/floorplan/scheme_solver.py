@@ -36,7 +36,6 @@ from app.services.floorplan.constrained_solver import (
     PlateContext,
     ProgramRoom,
     build_plate_context,
-    expand_program,
     finalize_floor,
     solve_rectangular_plate,
     _doors_connected,

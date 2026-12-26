@@ -39,6 +39,7 @@ Clearance Constants & Statutory Citations:
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 from typing import List, Dict, Tuple, Optional, Any, Set
 from shapely.geometry import Polygon, box as shp_box
@@ -231,65 +232,73 @@ def audit_and_enforce_zoning_separation(
 # 2. DOOR-SWING COLLISION ENGINE
 # =============================================================================
 
-def compute_door_swing_polygon(door: MultiFloorDoorGeometry, segments: int = 12) -> Polygon:
-    """
-    Constructs a precise 90° circular sector polygon for the door leaf swing arc.
-    Origin is hinge (hx, hy), radius is width_m.
-    """
-    hx = door.hinge_x
-    hy = door.hinge_y
-    w = max(0.60, door.width_m)
-
-    # In sliding doors, swing polygon has zero area
-    if door.door_type in ("sliding", "dock_shutter"):
+@lru_cache(maxsize=512)
+def _door_swing_polygon_cached(
+    hx: float,
+    hy: float,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    width_m: float,
+    door_type: str,
+    swing_direction: str,
+    wall_edge: str,
+    segments: int,
+) -> Polygon:
+    w = max(0.60, width_m)
+    if door_type in ("sliding", "dock_shutter"):
         return Polygon([(hx, hy), (hx + 0.01, hy), (hx + 0.01, hy + 0.01), (hx, hy)])
 
-    # Determine closed angle from door endpoints
-    dx = (door.x2 if abs(door.x1 - hx) < 0.01 else door.x1) - hx
-    dy = (door.y2 if abs(door.y1 - hy) < 0.01 else door.y1) - hy
+    dx = (x2 if abs(x1 - hx) < 0.01 else x1) - hx
+    dy = (y2 if abs(y1 - hy) < 0.01 else y1) - hy
     if abs(dx) < 1e-4 and abs(dy) < 1e-4:
-        # Fallback based on wall edge
-        if door.wall_edge in ("north", "south", "horizontal"):
-            dx = w
-            dy = 0.0
+        if wall_edge in ("north", "south", "horizontal"):
+            dx, dy = w, 0.0
         else:
-            dx = 0.0
-            dy = w
+            dx, dy = 0.0, w
 
     theta_closed = math.atan2(dy, dx)
-
-    # 90° swing arc based on swing_direction.
-    # Swing side convention (single source of truth, shared with the SVG/PDF
-    # renderer in drawing_ir): the leaf leaves the hinge normal to the wall, on the
-    # negative axis side for "inward_left" and the positive side for
-    # "inward_right". Vertical walls therefore sweep along x, horizontal walls
-    # along y - independent of which endpoint carries the hinge.
-    is_left = "left" in door.swing_direction
-    is_outward = "outward" in door.swing_direction
-
-    vertical_wall = door.wall_edge in ("vertical", "east", "west")
+    is_left = "left" in swing_direction
+    is_outward = "outward" in swing_direction
+    vertical_wall = wall_edge in ("vertical", "east", "west")
     leaf_dx, leaf_dy = (-w if is_left else w, 0.0) if vertical_wall else (0.0, -w if is_left else w)
     if is_outward:
         leaf_dx, leaf_dy = -leaf_dx, -leaf_dy
 
     theta_open = math.atan2(leaf_dy, leaf_dx)
-    # Sweep the short way round from the closed jamb direction to the open leaf.
     sweep = (theta_open - theta_closed + math.pi) % (2 * math.pi) - math.pi
 
-    # Generate arc vertices
     poly_pts = [(hx, hy)]
     for i in range(segments + 1):
-        frac = i / float(segments)
-        th = theta_closed + frac * sweep
-        px = hx + w * math.cos(th)
-        py = hy + w * math.sin(th)
-        poly_pts.append((round(px, 3), round(py, 3)))
+        th = theta_closed + (i / float(segments)) * sweep
+        poly_pts.append((round(hx + w * math.cos(th), 3), round(hy + w * math.sin(th), 3)))
     poly_pts.append((hx, hy))
 
     poly = Polygon(poly_pts)
     if not poly.is_valid:
         poly = poly.buffer(0)
     return poly
+
+
+def compute_door_swing_polygon(door: MultiFloorDoorGeometry, segments: int = 12) -> Polygon:
+    """
+    Constructs a precise 90° circular sector polygon for the door leaf swing arc.
+    Origin is hinge (hx, hy), radius is width_m. Cached by scalar geometry key.
+    """
+    return _door_swing_polygon_cached(
+        door.hinge_x,
+        door.hinge_y,
+        door.x1,
+        door.y1,
+        door.x2,
+        door.y2,
+        door.width_m,
+        door.door_type,
+        door.swing_direction,
+        door.wall_edge,
+        segments,
+    )
 
 
 # =============================================================================

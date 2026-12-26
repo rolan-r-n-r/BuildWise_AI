@@ -4925,28 +4925,29 @@ def build_site_drawing_ir(
         return (tp.x - w / 2.0, tp.y - h / 2.0, tp.x + w / 2.0, tp.y + h / 2.0)
 
     _text_prims = [p for p in primitives if isinstance(p, TextPrimitive)]
+    _boxes = [_pill_box(tp) for tp in _text_prims]
+    _eps = 0.05
     for _i in range(len(_text_prims)):
+        _tp_i = _text_prims[_i]
         for _step in range(16):
             _moved = False
-            _box_i = _pill_box(_text_prims[_i])
+            _box_i = _boxes[_i]
             for _j in range(len(_text_prims)):
                 if _j == _i:
                     continue
-                _box_j = _pill_box(_text_prims[_j])
+                _box_j = _boxes[_j]
                 # True-overlap test with a small epsilon: pills that merely
                 # sit close in adjacent lanes are fine (designed lanes keep
                 # them apart); only real box overlaps get nudged.
-                _eps = 0.05
-                _overlap_x = (_box_i[0] < _box_j[2] - _eps) and (_box_j[0] < _box_i[2] - _eps)
-                _overlap_y = (_box_i[1] < _box_j[3] - _eps) and (_box_j[1] < _box_i[3] - _eps)
-                if _overlap_x and _overlap_y:
+                if (_box_i[0] < _box_j[2] - _eps) and (_box_j[0] < _box_i[2] - _eps) and (_box_i[1] < _box_j[3] - _eps) and (_box_j[1] < _box_i[3] - _eps):
                     # Nudge the lower-priority (later) label AWAY from the
                     # obstacle (moving toward it caused an oscillation that
                     # netted zero displacement over the iterations).
-                    _dx = 0.9 if _text_prims[_i].x > _text_prims[_j].x else -0.9
-                    _text_prims[_i].x = round(_text_prims[_i].x + _dx, 2)
-                    _text_prims[_i].halo_w_m = max(1.0, _text_prims[_i].halo_w_m)
-                    _box_i = _pill_box(_text_prims[_i])
+                    _dx = 0.9 if _tp_i.x > _text_prims[_j].x else -0.9
+                    _tp_i.x = round(_tp_i.x + _dx, 2)
+                    _tp_i.halo_w_m = max(1.0, _tp_i.halo_w_m)
+                    _box_i = _pill_box(_tp_i)
+                    _boxes[_i] = _box_i
                     _moved = True
             if not _moved:
                 break

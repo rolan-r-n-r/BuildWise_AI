@@ -162,16 +162,6 @@ def _hard_layer_failed(plan: Dict[str, Any]) -> bool:
     return False
 
 
-def _is_listed_within_cap(w: Any) -> bool:
-    """True for a deviation printed on page 1 that is declared and inside cap."""
-    text = str(w or "").strip()
-    if not text:
-        return False
-    if _BEYOND_CAP.search(text) or _NOT_LISTED_ROW.search(text):
-        return False
-    return bool(_LISTED_ROW.search(text))
-
-
 def page1_plan_warnings(warnings: Optional[Iterable[Any]]) -> List[str]:
     """The page-1 rows: the only warnings that belong in a plan verdict."""
     out: List[str] = []

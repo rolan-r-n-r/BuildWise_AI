@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-from app.schemas.site_design_context import EnvironmentalContext, RegulatoryProfile
+from app.schemas.site_design_context import RegulatoryProfile
 
 # Indicative baseline profiles (NOT legally certified DCRs — always marked ASSUMED_NBC_BASELINE).
 _INDICATIVE_CITY_PROFILES = [
@@ -137,61 +137,6 @@ def classify_climate_zone(
     if temp_max_c >= 33.0:
         return "composite"
     return "temperate"
-
-
-def build_environmental_context(
-    *,
-    solar_axis_deg: Optional[float] = None,
-    prevailing_wind_deg: Optional[float] = None,
-    temperature_max_c: Optional[float] = None,
-    temperature_min_c: Optional[float] = None,
-    annual_precipitation_mm: Optional[float] = None,
-    wind_speed_kmh: Optional[float] = None,
-    elevation_m: Optional[float] = None,
-    slope_pct: Optional[float] = None,
-    seismic_zone: Optional[str] = None,
-    flood_pressure: Optional[str] = None,
-    climate_is_fallback: bool = True,
-    terrain_is_fallback: bool = True,
-    hazard_is_fallback: bool = True,
-) -> EnvironmentalContext:
-    zone = classify_climate_zone(temperature_max_c, temperature_min_c, annual_precipitation_mm)
-    return EnvironmentalContext(
-        temperature_max_c=temperature_max_c,
-        temperature_min_c=temperature_min_c,
-        annual_precipitation_mm=annual_precipitation_mm,
-        climate_zone=zone,  # type: ignore[arg-type]
-        prevailing_wind_deg=prevailing_wind_deg,
-        solar_axis_deg=solar_axis_deg,
-        wind_speed_kmh=wind_speed_kmh,
-        elevation_m=elevation_m,
-        slope_pct=slope_pct,
-        seismic_zone=seismic_zone,
-        flood_pressure=flood_pressure if flood_pressure in ("low", "moderate", "high") else None,  # type: ignore[arg-type]
-        climate_confidence=(
-            "unavailable"
-            if all(
-                v is None
-                for v in (
-                    temperature_max_c,
-                    temperature_min_c,
-                    annual_precipitation_mm,
-                    prevailing_wind_deg,
-                    wind_speed_kmh,
-                    solar_axis_deg,
-                )
-            )
-            else ("assumed" if climate_is_fallback else "measured")
-        ),
-        terrain_confidence=(
-            "unavailable" if elevation_m is None and slope_pct is None
-            else ("assumed" if terrain_is_fallback else "measured")
-        ),
-        hazard_confidence=(
-            "unavailable" if seismic_zone is None and flood_pressure is None
-            else ("assumed" if hazard_is_fallback else "measured")
-        ),
-    )
 
 
 def resolve_regulatory_profile(
