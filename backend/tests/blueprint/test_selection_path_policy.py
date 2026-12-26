@@ -174,3 +174,81 @@ def test_impossible_selection_is_a_named_failure_not_a_422():
     assert payload["status"] == "failed"
     assert any(w.startswith("PROGRAMME-DEFICIT") for w in payload["warnings"])
     assert payload["unmet_requirements"]
+
+
+def test_bengaluru_8x40_browser_payload_fails_l1_honestly_with_569_overlap():
+    """Browser E2E analyzes Ashokanagar, Bengaluru -> in_bengaluru_indicative (1.2 m sides).
+
+    On the resulting 5.60 m buildable width (0.40 m narrower than the 6.00 m
+    universal NBC 2016 baseline), the 10-room selection overlaps by 5.69 m²
+    (bath_1/bed_2) and the recovered 8-room legal programme hits hard L1
+    aspect-ratio/furniture failures. It must remain HTTP 200 (not 422), draw
+    the fallback plate, and honestly report status="failed" (never a fake
+    "compromise" concealing L1).
+    """
+    req = FloorPlanRequest(
+        plot_width_m=8.0,
+        plot_depth_m=40.0,
+        required_rooms=TEN,
+        building_typology="residential_single",
+        floors=1,
+        ground_coverage_ratio=0.6,
+        built_up_area_sqft=2000,
+        program_aware_footprint=False,
+        site_design_context={
+            "latitude": 12.9716,
+            "longitude": 77.5946,
+            "formatted_address": "Ashokanagar, Bengaluru",
+        },
+        include_scheme_alternatives=True,
+    )
+    resp = generate_floor_plan(req)
+    rp_id = (
+        resp.regulatory_profile.get("profile_id")
+        if isinstance(resp.regulatory_profile, dict)
+        else getattr(resp.regulatory_profile, "profile_id", None)
+    )
+    assert rp_id == "in_bengaluru_indicative"
+    assert resp.multi_storey is not None and resp.multi_storey.floors
+    overlap = next((w for w in resp.warnings if w.startswith("ROOM-OVERLAP")), None)
+    assert overlap is not None, resp.warnings[:6]
+    assert "bath_1" in overlap and "bed_2" in overlap and "5.69" in overlap, overlap
+    l1 = next(
+        l for l in (resp.multi_storey.validation_gate.get("layers") or [])
+        if l.get("layer_id") == "L1"
+    )
+    assert l1.get("status") == "FAIL", l1
+    assert resp.status == "failed", resp.status
+    assert resp.multi_storey.validation_gate["overall_status"] == "FAIL"
+    assert (resp.params_snapshot or {}).get("selection_path") == "fallback_legal_programme"
+
+
+def test_neighboring_9x40_plates_recover_without_hard_l1_failure():
+    """Widening the 8x40 plate by 1 m reduces overlap monotonically and passes L1."""
+    for addr, expected_profile, expected_overlap in (
+        (None, "nbc_2016_baseline", "1.67"),
+        ("Ashokanagar, Bengaluru", "in_bengaluru_indicative", "3.01"),
+    ):
+        resp = generate_floor_plan(
+            FloorPlanRequest(
+                plot_width_m=9.0,
+                plot_depth_m=40.0,
+                required_rooms=TEN,
+                building_typology="residential_single",
+                floors=1,
+                site_design_context={
+                    "latitude": 12.9716,
+                    "longitude": 77.5946,
+                    "formatted_address": addr,
+                },
+            )
+        )
+        rp_id = (
+            resp.regulatory_profile.get("profile_id")
+            if isinstance(resp.regulatory_profile, dict)
+            else getattr(resp.regulatory_profile, "profile_id", None)
+        )
+        assert rp_id == expected_profile
+        overlap = next((w for w in resp.warnings if w.startswith("ROOM-OVERLAP")), "")
+        assert expected_overlap in overlap, (expected_profile, overlap)
+        assert resp.status == "compromise", (expected_profile, resp.status)

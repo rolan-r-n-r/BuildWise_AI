@@ -667,3 +667,44 @@ def test_golden_courtyard_topology():
     text_labels = [p.text for p in ir.primitives if hasattr(p, "text")]
     assert any("CENTRAL COURTYARD" in t for t in text_labels)
 
+
+# ==============================================================================
+# 7. CORR-ENG-01: NARROW CONCAVE WING A L-PLOT OVERLAP REGRESSION
+# ==============================================================================
+
+@pytest.mark.parametrize("floors", [1, 2])
+def test_narrow_wing_a_l_plot_has_no_negative_widths_or_overlaps(floors):
+    """Regression test for CORR-ENG-01: narrow Wing A (w_a_w - core_w < 3.0 m)
+    previously clamped east_bay_w >= 3.00 m, producing negative living width and
+    overlapping core_staircase_primary_F0 with kitchen_F0 by 0.96 sqm."""
+    from shapely.geometry import box
+
+    req = FloorPlanRequest(
+        building_typology="residential_single",
+        floors=floors,
+        ground_coverage_ratio=0.60,
+        plot_width_m=16.0,
+        plot_depth_m=18.0,
+        built_up_area_sqft=2200,
+        shape_type="polygon",
+        plot_polygon=PlotPolygonModel(
+            vertices=[(0.0, 0.0), (16.0, 0.0), (16.0, 9.0), (9.0, 9.0), (9.0, 18.0), (0.0, 18.0)],
+            shape_type="l_shape",
+            is_regular_rectangle=False,
+        ),
+    )
+    res = generate_floor_plan(req)
+    assert res.multi_storey is not None
+    assert len(res.multi_storey.floors) == floors
+    for fl in res.multi_storey.floors:
+        assert len(fl.rooms) >= 5
+        polys = []
+        for r in fl.rooms:
+            assert r.width_m > 0.0, f"{r.room_id} has non-positive width {r.width_m}"
+            assert r.depth_m > 0.0, f"{r.room_id} has non-positive depth {r.depth_m}"
+            polys.append((r.room_id, box(r.x, r.y, r.x + r.width_m, r.y + r.depth_m)))
+        for i in range(len(polys)):
+            for j in range(i + 1, len(polys)):
+                ov = polys[i][1].intersection(polys[j][1]).area
+                assert ov <= 0.02, f"F{fl.floor_index} overlap: {polys[i][0]} vs {polys[j][0]} = {ov:.2f} sqm"
+

@@ -587,12 +587,12 @@ def test_report_endpoint_rejects_invalid_payload(mock_external_http):
 
 def test_rate_limiter_prunes_idle_ips():
     """Idle IP buckets are removed so the history map cannot grow unboundedly."""
-    from app.main import check_rate_limit, _client_request_history, _LAST_HISTORY_PRUNE
+    from app.main import check_rate_limit, _client_request_history, _analysis_limiter
 
     target_ip = "98.76.54.32"
     idle_ip = "11.22.33.44"
     # Reset the prune gate so this test's call definitely sweeps
-    _LAST_HISTORY_PRUNE[0] = 0.0
+    _analysis_limiter._last_prune = 0.0
     # Age both buckets beyond the window
     _client_request_history[target_ip] = [time.time() - 3600.0]
     _client_request_history[idle_ip] = [time.time() - 3600.0]
