@@ -52,6 +52,7 @@ export const PLAN_FOCUS_PHASES = [
 ] as const;
 
 const BASE_VIEWBOX_ATTR = 'data-bw-base-viewbox';
+const PLAN_VIEWBOX_ATTR = 'data-bw-plan-viewbox';
 const BASE_WIDTH_ATTR = 'data-bw-base-width';
 const BASE_HEIGHT_ATTR = 'data-bw-base-height';
 const VIEW_MODE_ATTR = 'data-bw-view';
@@ -192,15 +193,24 @@ export function applyBlueprintViewMode(
 
   setBaseAttributes(svg, base);
 
-  const boxes: ViewBoxRect[] = [];
-  for (const phase of PLAN_FOCUS_PHASES) {
-    const group = svg.querySelector(`[data-bw-phase="${phase}"]`);
-    if (!group) continue;
-    const box = getBBox(group);
-    if (box) boxes.push(box);
+  const cachedPlan = parseViewBox(svg.getAttribute(PLAN_VIEWBOX_ATTR));
+  let planRect = cachedPlan;
+  let planAvailable = cachedPlan !== null;
+  if (!planRect) {
+    const boxes: ViewBoxRect[] = [];
+    for (const phase of PLAN_FOCUS_PHASES) {
+      const group = svg.querySelector(`[data-bw-phase="${phase}"]`);
+      if (!group) continue;
+      const box = getBBox(group);
+      if (box) boxes.push(box);
+    }
+    planAvailable = boxes.length > 0;
+    if (planAvailable) {
+      planRect = planFocusRect(base, boxes);
+      svg.setAttribute(PLAN_VIEWBOX_ATTR, formatViewBox(planRect));
+    }
   }
-  const planAvailable = boxes.length > 0;
-  const focused = mode === 'plan' && planAvailable ? planFocusRect(base, boxes) : base;
+  const focused = mode === 'plan' && planAvailable && planRect ? planRect : base;
 
   svg.setAttribute('viewBox', formatViewBox(focused));
   svg.setAttribute(VIEW_MODE_ATTR, mode);

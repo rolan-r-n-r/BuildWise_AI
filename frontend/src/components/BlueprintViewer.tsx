@@ -1057,14 +1057,14 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
             aria-pressed={viewTab === 'site'}
             onClick={() => setViewTab('site')}
             className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-[5px] text-[11px] sm:text-[12px] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${viewTab === 'site'
-                ? 'bg-[var(--accent)] text-white shadow-xs font-semibold'
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs font-semibold'
                 : 'bg-[var(--fill)] text-[var(--text-1)] hover:text-[var(--text-1)] hover:bg-[var(--fill-hover)] font-medium'
               }`}
           >
             <Icon name="compass" size={13} />
             <span>Site Plan</span>
             <span
-              className={`text-[9px] px-1.5 py-0.2 rounded-[3px] font-bold uppercase tracking-wider ${viewTab === 'site' ? 'bg-black/20 text-white' : 'bg-[var(--accent-tint)] text-[var(--accent-ink)]'
+              className={`text-[9px] px-1.5 py-0.2 rounded-[3px] font-bold uppercase tracking-wider ${viewTab === 'site' ? 'bg-[var(--accent-badge-bg)] text-[var(--accent-fg)]' : 'bg-[var(--accent-tint)] text-[var(--accent-ink)]'
                 }`}
             >
               10.SP
@@ -1093,13 +1093,13 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                 setActiveFloorIndex(idx);
               }}
               className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-[5px] text-[11px] sm:text-[12px] transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${isActive
-                  ? 'bg-[var(--accent)] text-white shadow-xs font-semibold'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs font-semibold'
                   : 'bg-[var(--fill)] text-[var(--text-2)] hover:text-[var(--text-1)] hover:bg-[var(--fill-hover)] font-medium'
                 }`}
             >
               <span>{tabLabel}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-[3px] font-mono ${isActive ? 'bg-black/20 text-white' : 'bg-black/5 dark:bg-white/10 text-[var(--text-1)]'
+                className={`text-[10px] px-1.5 py-0.2 rounded-[3px] font-mono ${isActive ? 'bg-[var(--accent-badge-bg)] text-[var(--accent-fg)]' : 'bg-black/5 dark:bg-white/10 text-[var(--text-1)]'
                   }`}
               >
                 +{elevation}m
@@ -2017,7 +2017,7 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                     }
                     className={`h-7 sm:h-8 px-2.5 sm:px-3.5 rounded-[8px] sm:rounded-[9px] text-[11px] sm:text-[12px] font-semibold flex items-center gap-1 sm:gap-1.5 transition-colors duration-150 ease-out select-none mr-1 sm:mr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60 ${isStale
                         ? 'opacity-40 cursor-not-allowed bg-[var(--fill)] text-[var(--text-3)] border border-[var(--hairline)]'
-                        : 'bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] active:scale-[0.97] cursor-pointer shadow-[0_1px_3px_rgba(0,113,227,0.35)]'
+                        : 'bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] active:scale-[0.97] cursor-pointer shadow-[0_1px_3px_rgba(0,113,227,0.35)]'
                       }`}
                   >
                     <Icon name="download" size={13} />
