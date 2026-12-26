@@ -26,7 +26,8 @@ const path = require('path');
 const puppeteer = require('puppeteer-core');
 
 const ROOT = path.resolve(__dirname, '..');
-const URL = process.env.E2E_URL || 'http://127.0.0.1:5173/app';
+const URL = process.env.E2E_URL || 'http://localhost:5173/app';
+const { gotoAuthenticated } = require('./e2e_auth.cjs');
 const OUT = path.resolve(ROOT, '..', 'docs_ignore', 'qa-audit', 'assets-blueprint');
 const CHROME = [
   process.env.CHROME_PATH,
@@ -204,7 +205,7 @@ async function testFraming(browser, evidence) {
   console.log('\n[1] Card framing — real geometry, one node');
   const page = await browser.newPage();
   await page.setViewport({ width: 1400, height: 950, deviceScaleFactor: 1 });
-  await page.goto(URL, { waitUntil: 'networkidle2' });
+  await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2' });
   await mount(page, 'multi');
   await waitInjected(page);
   await waitRevealDone(page);
@@ -362,7 +363,7 @@ async function testModal(browser, evidence) {
   console.log('\n[2] Fullscreen dialog framing');
   const page = await browser.newPage();
   await page.setViewport({ width: 1400, height: 950, deviceScaleFactor: 1 });
-  await page.goto(URL, { waitUntil: 'networkidle2' });
+  await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2' });
   await mount(page, 'multi');
   await waitInjected(page);
   await waitRevealDone(page);
@@ -447,7 +448,7 @@ async function testFailStamp(browser, evidence) {
   console.log('\n[3] Fail-stamped plan — verdict survives every crop');
   const page = await browser.newPage();
   await page.setViewport({ width: 1400, height: 950, deviceScaleFactor: 1 });
-  await page.goto(URL, { waitUntil: 'networkidle2' });
+  await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2' });
   await mount(page, 'fail');
   await waitInjected(page);
   await waitRevealDone(page);
@@ -500,7 +501,7 @@ async function testDenseFloors(browser, evidence) {
   console.log('\n[4] Dense multi-storey — recrop per floor without replay');
   const page = await browser.newPage();
   await page.setViewport({ width: 1400, height: 950, deviceScaleFactor: 1 });
-  await page.goto(URL, { waitUntil: 'networkidle2' });
+  await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2' });
   await mount(page, 'dense');
   await waitInjected(page);
   await waitRevealDone(page);
@@ -545,7 +546,7 @@ async function testMobile(browser, evidence) {
   console.log('\n[5] 390 px framing + reduced motion');
   const page = await browser.newPage();
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
-  await page.goto(URL, { waitUntil: 'networkidle2' });
+  await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2' });
   await mount(page, 'multi');
   await waitInjected(page);
   await waitRevealDone(page);

@@ -38,8 +38,8 @@ const https = require('https');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const APP_URL = process.env.E2E_URL || 'http://127.0.0.1:5173/app';
-const API_URL = process.env.E2E_API_URL || 'http://127.0.0.1:8000/api/health';
+const APP_URL = process.env.E2E_URL || 'http://localhost:5173/app';
+const API_URL = process.env.E2E_API_URL || 'http://localhost:8000/api/health';
 const RESET_URL = process.env.E2E_RESET_URL || '';
 
 const SUITES = [

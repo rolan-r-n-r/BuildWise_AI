@@ -28,6 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 const puppeteer = require('puppeteer-core');
+const { gotoAuthenticated } = require('./e2e_auth.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const URL = process.env.E2E_URL || 'http://localhost:5173/app';
@@ -189,7 +190,7 @@ async function testMulti(browser, perf) {
   const page = await browser.newPage();
   await page.setViewport({ width: 1600, height: 1000, deviceScaleFactor: 1 });
   await installProbe(page);
-  await page.goto(URL, { waitUntil: 'networkidle2' });
+  await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2' });
   const mountMs = await mount(page, 'multi');
   const first = await readSheet(page);
   perf.mountMs = mountMs;
@@ -474,7 +475,7 @@ async function testFail(browser, perf) {
   const page = await browser.newPage();
   await page.setViewport({ width: 1600, height: 1000, deviceScaleFactor: 1 });
   await installProbe(page);
-  await page.goto(URL, { waitUntil: 'networkidle2' });
+  await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2' });
   const mountMs = await mount(page, 'fail');
   const first = await readSheet(page);
   perf.failMountMs = mountMs;
@@ -546,7 +547,7 @@ async function testDense(browser, perf) {
   console.log('\n[7c] Dense 8 × 40 m, 3-storey plate');
   const page = await browser.newPage();
   await page.setViewport({ width: 1600, height: 1000, deviceScaleFactor: 1 });
-  await page.goto(URL, { waitUntil: 'networkidle2' });
+  await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2' });
   const mountMs = await mount(page, 'dense');
   await waitRevealDone(page);
   const state = await readSheet(page);
@@ -585,7 +586,7 @@ async function testMobile(browser) {
   console.log('\n[8] 390 px layout');
   const page = await browser.newPage();
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  await page.goto(URL, { waitUntil: 'networkidle2' });
+  await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2' });
   await mount(page, 'multi');
   await waitRevealDone(page);
   const layout = await page.evaluate(() => {
@@ -623,7 +624,7 @@ async function testReducedMotion(browser) {
   const page = await browser.newPage();
   await page.setViewport({ width: 1400, height: 900, deviceScaleFactor: 1 });
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  await page.goto(URL, { waitUntil: 'networkidle2' });
+  await gotoAuthenticated(page, URL, { waitUntil: 'networkidle2' });
   await mount(page, 'multi');
   await sleep(120);
   const state = await readSheet(page);
