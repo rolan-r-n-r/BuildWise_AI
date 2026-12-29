@@ -219,7 +219,12 @@ def test_cross_user_isolation_versions_executions_and_ai_config(isolated_two_use
     assert client.post(f"/api/projects/{proj_id}/versions/{ver_id}/restore", headers=hdr_b).status_code == 404
     assert client.get(f"/api/projects/{proj_id}/executions", headers=hdr_b).status_code == 404
 
-    # User B (and anonymous) cannot persist a recommendation onto User A's project
+    # User B (and anonymous) cannot persist a recommendation onto User A's project.
+    # Reset the shared per-IP limiter bucket for "testclient" so earlier tests in
+    # full-suite CI runs don't trigger 429 before auth/IDOR checks execute.
+    from app.main import _client_request_history
+    _client_request_history.pop("testclient", None)
+
     rec_payload = {
         "rec_id": "rec_test",
         "strategy_id": "noop",
