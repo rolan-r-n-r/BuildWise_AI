@@ -44,7 +44,7 @@ BuildWise AI uses a restrained, architectural-instrument design system defined i
 | `--surface` / `--card-bg` | `#171F2C` / `#111722` | Elevated surface and card fill |
 | `--panel` | `rgba(17, 23, 34, 0.80)` | Translucent dark chrome |
 | `--hairline` | `#273142` | Hairline border |
-| `--text-1` / `--text-2` / `--text-3` | `#F2F4F7` / `#A2ACBA` / `#7E8B9B` | Primary, secondary, muted inks |
+| `--text-1` / `--text-2` / `--text-3` | `#F2F4F7` / `#A2ACBA` / `#94A3B8` | Primary, secondary, muted inks |
 | `--accent` | `#6594F5` | Primary interactive accent |
 | `--semantic-green` / `-amber` / `-red` | `#36A86E` / `#E59B2C` / `#E5534B` | Status colors |
 | `--blueprint-bg` | `#0B132B` | CAD blueprint canvas |

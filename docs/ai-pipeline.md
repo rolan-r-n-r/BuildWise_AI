@@ -11,7 +11,6 @@ Architecture of the BuildWise AI reasoning layer (`backend/app/ai/`, `backend/ap
 - [Prompts & Narrative Boundary](#prompts--narrative-boundary)
 - [Spatial & Planning AI Modules](#spatial--planning-ai-modules)
 - [Fallback Matrix](#fallback-matrix)
-- [Next Steps](#next-steps)
 
 ---
 
@@ -45,7 +44,7 @@ All adapters extend `BaseExplanationAdapter` (`backend/app/ai/base_adapter.py`) 
 | :--- | :--- | :--- | :--- |
 | `mock` / `deterministic` | `MockExplanationAdapter` (`mock_adapter.py`) | `built-in-rules` | Local deterministic rules, zero API keys, zero network. |
 | `groq` | `GroqExplanationAdapter` (`groq_adapter.py`) | `settings.GROQ_MODEL` (`openai/gpt-oss-120b` in `config.py`; `llama-3.3-70b-versatile` in `.env.example` / adapter default) | `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, `llama-3.1-70b-versatile`, `mixtral-8x7b-32768` (also prioritizes live discovered models). |
-| `gemini` | `GeminiExplanationAdapter` (`gemini_adapter.py`) | `gemini-2.5-flash` | `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.0-flash`, `gemini-2.5-pro`, `gemini-flash-latest`. Converts Pydantic schema to Gemini `responseSchema`. |
+| `gemini` | `GeminiExplanationAdapter` (`gemini_adapter.py`) | `gemini-2.5-flash` | Validation catalog (`SUPPORTED_GEMINI_MODELS`): `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.0-flash`, `gemini-2.5-pro`. Runtime fallback loop also tries `gemini-flash-latest`. Converts Pydantic schema to Gemini `responseSchema`. |
 | `openai` | `OpenAIExplanationAdapter` (`openai_adapter.py`) | `gpt-4o-mini` | `gpt-4o-mini`, `gpt-4o`, `gpt-4-turbo`, `gpt-3.5-turbo` (plus live `gpt-4*`/`gpt-3.5*`/`o1*`/`o3*`). |
 | `anthropic` | `AnthropicExplanationAdapter` (`anthropic_adapter.py`) | `claude-3-5-haiku-20241022` | `claude-3-5-haiku-20241022`, `claude-3-5-sonnet-20241022`, `claude-3-haiku-20240307`. |
 | `ollama` | `OllamaExplanationAdapter` (`ollama_adapter.py`) | Configured / discovered | `llama3:latest`, `mistral:latest`, `qwen2.5:latest`, `phi3:latest` (calls `{base_url}/api/tags` and generation endpoint). |
@@ -76,7 +75,7 @@ All adapters extend `BaseExplanationAdapter` (`backend/app/ai/base_adapter.py`) 
 | `ai/requirements_parser.py` | Parses free-text client notes into `ExtractedClientConstraints` (`POST /api/parse-requirements`). | Strips geometry fields; deterministic regex fallback (`parse_client_requirements_fallback`). |
 | `ai/placement_reasoner.py` | Optional pre-solver placement reasoning (`temperature=0`) mapping room types to depth bands and zones. | Never trusted raw — validated and repaired by `app/placement/validator.py`. |
 | `ai/layout_critic.py` | Post-solve architectural sanity review checking central wet rooms, strip rooms (< 2.4 m), exterior walls, and private through-traffic. | Thread-safe LRU cache (`max=256`, TTL `3600s`) keyed on SHA-256 of rounded layout geometry. |
-| `ai/floorplan_advisor.py` | Writes plain-language `advisory_non_certified` text explaining why a plan failed and what measured remediation options change (`POST /api/floorplan/advisory`). | Thread-safe LRU cache (`max=64`), `7.0s` timeout; strips digits, storey labels, and outcome promises. |
+| `ai/floorplan_advisor.py` | Writes plain-language `advisory_non_certified` text explaining why a plan failed and what measured remediation options change (`POST /api/floorplan/advisory`). Supports optional `GROQ_ADVISOR_MODEL` override. | Thread-safe LRU cache (`max=64`), `7.0s` timeout; strips digits, storey labels, and outcome promises. |
 | `services/blueprint_ai_advisor.py` | Categorizes blueprint warnings into 7 categories (`Critical Issues`, `Structural & Engineering`, `Building Code & Compliance`, `Architectural & Layout`, `Space & Dimension`, `Circulation & Accessibility`, `Optimization Opportunities`), groups root causes, and outputs prioritized actions (`POST /api/floorplan/ai-analysis`). | Thread-safe LRU cache (`max=128`, TTL `3600s`); instant `DeterministicWarningAnalyzer` fallback. |
 
 ---

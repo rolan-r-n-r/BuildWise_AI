@@ -100,7 +100,7 @@ Reference values from `backend/.env.example` and `backend/app/config.py`:
 | `ENVIRONMENT` | No | `development` | `development` or `production` (also checks `ENV`). |
 | `HOST` | No | `127.0.0.1` (`0.0.0.0` in prod/Render) | Bind interface for `run_backend.py`. |
 | `PORT` | No | `8000` | HTTP port. |
-| `CORS_ORIGINS` | Prod | `http://localhost:5173,http://127.0.0.1:5173,...` | Allowed browser origins. Accepts comma-separated values or a JSON array. |
+| `CORS_ORIGINS` | Prod | `http://localhost:5173,http://127.0.0.1:5173,https://buildwise-studio.vercel.app,https://buildwise.vercel.app` (`.env.example` sets localhost-only) | Allowed browser origins. Accepts comma-separated values or a JSON array. |
 | `CORS_ORIGIN_REGEX` | No | `^https://(buildwise-studio[a-zA-Z0-9-]*\|buildwise[a-zA-Z0-9-]*)\.vercel\.app$` | Optional regex for preview deployments. |
 | `COOKIE_SAMESITE` | Prod | `lax` (`none` in prod) | Session cookie `SameSite` policy. Use `none` for cross-site HTTPS (Vercel → Render). |
 | `COOKIE_SECURE` | Prod | `false` (`true` in prod) | Set `true` in production HTTPS environments. |
@@ -117,6 +117,7 @@ Reference values from `backend/.env.example` and `backend/app/config.py`:
 | `ENABLE_DEV_OTP_BYPASS` | No | `false` | Local-only opt-in allowing OTP `123456` when `ENVIRONMENT != production` and `BREVO_API_KEY` is unset. Ignored in production. |
 | `GROQ_API_KEY` | No | *(empty)* | Optional dev/server-side key for Groq Cloud. |
 | `GROQ_MODEL` | No | `openai/gpt-oss-120b` (`llama-3.3-70b-versatile` in `.env.example`) | Default Groq model override. |
+| `GROQ_ADVISOR_MODEL` | No | *(empty)* | Optional Groq model override used specifically by `backend/app/ai/floorplan_advisor.py`. |
 | `GEMINI_API_KEY` | No | *(empty)* | Optional dev/server-side key for Google Gemini. |
 | `OLLAMA_BASE_URL` | No | `http://localhost:11434` | Default Ollama host URL when `ollama` is selected. |
 | `ENABLE_SEGFORMER` | No | `false` | Enables CPU SegFormer-B0 segmentation in `/api/site-vision`. Keep `false` on 512 MB hosts. |

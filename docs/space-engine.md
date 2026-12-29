@@ -227,7 +227,7 @@ register, which is why they are counted individually rather than collapsed into 
 
 Stated plainly, because a certificate nobody audits is decoration:
 
-- The backend suite currently collects **1,621 tests across 86 test modules** (`python -m pytest tests/ --collect-only -q`), including the standing sweep tests, cross-process determinism matrix, auth/DB isolation suites, and BYOK AI contract suites.
+- The backend suite currently collects **1,651 tests across 90 test modules** (`python -m pytest tests/ --collect-only -q`), including the standing sweep tests, cross-process determinism matrix, auth/DB/RLS isolation suites, and BYOK AI contract suites.
 - Historical baseline figures recorded from the engine's 56-case market-mix matrix (rect and near-rect plates, 12 × 15 to 40 × 60 m, typology-default programmes, 1–3 storeys): **30 of 49 plausible cases (61.2%)** certified (T1 14/14, T2 10/14, T3 2/13, T4 4/8), with all 7 implausible briefs declined with named reasons. (Re-run `python scripts/qa_invariant_sweep.py` to refresh against any solver changes.)
 - The invariant sweep reports **0 true failures**; its 2,000 disclosed entries are
   occurrence-level relaxations carried in the payload, not gate failures.

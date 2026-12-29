@@ -43,7 +43,7 @@ Optional AI reasoning (with Bring Your Own Key support) acts strictly as an anal
 
 ```text
 React 19 + Vite 8 + TypeScript 6 + MapLibre GL 6
-  ├── Landing & Auth Routes (/, /sign-in, /sign-up, /verify-email)
+  ├── Landing & Auth Routes (/, /sign-in, /sign-up, /verify-email, /forgot-password, /reset-password)
   └── Protected Workspace (/app)
         ├── Plot Capture, Boundary Tracing & Hybrid Basemaps
         ├── ReportSheet Dossier (Overview · Hazards · Ecology · Cost & Plan)
@@ -53,7 +53,7 @@ React 19 + Vite 8 + TypeScript 6 + MapLibre GL 6
 FastAPI Backend (Pydantic v2)
   ├── Gateway Layer (CORS, CSRF Origin Guard, Security Headers, Rate Limits)
   ├── Auth & BYOK (/api/auth/*, /api/ai/* — AES-256-GCM encrypted credentials)
-  ├── Dual-Dialect Persistence (SQLite locally · PostgreSQL/Supabase in prod)
+  ├── Dual-Dialect Persistence (SQLite locally · RLS-hardened PostgreSQL/Supabase in prod)
   ├── 8-Upstream Telemetry (Nominatim, Overpass, Open-Meteo, USGS, GloFAS, ERA5, Sentinel-2)
   ├── Deterministic Civil Core (MCDA, IS 1893, CPWD, Orientation, Land Value, Vastu)
   ├── SoleGeometryEngine (T1–T4 · 60 Space Types · L1–L16 Gate · Remediation)

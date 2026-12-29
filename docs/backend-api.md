@@ -28,7 +28,7 @@ Configured in `backend/app/main.py` using `settings.CORS_ORIGINS` (accepts comma
 For mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) carrying a session cookie (`better-auth.session_token` or `__Secure-better-auth.session_token`), `csrf_origin_protection` validates `Origin` or `Referer` against trusted origins (`ALLOWED_ORIGINS`, `BETTER_AUTH_URL`, request base URL, and `CORS_ORIGIN_REGEX`). Explicit `Sec-Fetch-Site: cross-site` is rejected in all environments; missing `Origin`/`Referer` on cookie mutations is rejected in production (except public credential/OTP auth endpoints). Failures return `403`.
 
 ### HTTP Security Headers & Body Size Limit
-- Every response sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`, plus `Strict-Transport-Security` in production.
+- Every response sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`, plus `Strict-Transport-Security: max-age=31536000; includeSubDomains` in production (Vercel adds `; preload` on frontend responses).
 - Request bodies are capped at **10 MB** (`413 Payload Too Large`), enforced for both `Content-Length` and chunked/streaming transfers.
 - Non-finite floats (`NaN`/`Infinity`) in JSON validation errors are sanitized to return structured `422` responses instead of `500`.
 
@@ -40,7 +40,7 @@ Sliding-window in-memory limiters key off client IP resolved via `TRUSTED_PROXIE
 | Core analysis & recommendation execution (`/api/analyze`, `/api/floorplan/recommendations/execute`) | 30 req / IP | 60s |
 | Map proxy endpoints (`/api/nearest-road`, `/api/geocode/reverse`) | 60 req / IP | 60s |
 | Wake-up probe (`/api/wake-up`) | 45 req / IP | 60s |
-| BYOK validation & connection (`/api/ai/validate`, `POST /api/ai/providers`) | 20 req / user | 60s |
+| BYOK validation & connection (`/api/ai/validate`, `POST /api/ai/providers`) | 20 req / user (bounded 2,048-user LRU) | 60s |
 | Auth `sign-in`, `sign-up`, `reset-password` | 5 req / IP (dual IP+email on sign-in) | 60s |
 | Auth `send-verification-otp` | 3 req / IP+email | 60s |
 | Auth `verify-email` | 10 req / IP & email | 60s |
@@ -142,7 +142,7 @@ Response (`SiteVisionResponse`): `mode` (`"index-only" | "segformer" | "unavaila
 
 ### `POST /api/report`
 
-Compiles and streams a ReportLab vector PDF feasibility dossier (`application/pdf`, `X-Buildwise-Report-Cache: hit|miss`). Runs PDF synthesis in a worker thread (`asyncio.to_thread`).
+Compiles and streams a ReportLab vector PDF feasibility dossier (`application/pdf`, `X-Buildwise-Report-Cache: hit|miss`). Runs PDF synthesis in a worker thread (`asyncio.to_thread`) with a bounded content-addressed LRU cache (`REPORT_CACHE_MAX_ENTRIES = 8`).
 
 Request (`ReportRequest`): `analysis_data` (required JSON object), optional `site_vision`, optional `floor_plan`. Returns `422` for malformed coordinates or non-numeric `overall_suitability_score`.
 
@@ -152,8 +152,8 @@ Request (`ReportRequest`): `analysis_data` (required JSON object), optional `sit
 
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
-| `POST` | `/api/generate-floorplan` (`?format=json\|pdf`) | Optional | Runs `SoleGeometryEngine` via `solve_with_escalation()` under a concurrency semaphore (`35s` solver timeout, `45s` total; `504` on timeout). JSON responses use a 5-minute LRU cache (`max=32`) and in-flight request coalescing unless `bypass_cache=true`. Setting `format=pdf` streams a dossier PDF (and can export a pre-generated `exported_plan` or `multi_storey` without re-solving). Returns `422` on `DesignInfeasibleError` or hard constraint violation. |
-| `POST` | `/api/floorplan/remediation` | Public | Deterministic dry-run remediation options (`RemediationIn`), each re-solved with only its validated input patch changed (`30s` budget, `35s` timeout). |
+| `POST` | `/api/generate-floorplan` (`?format=json\|pdf`) | Optional | Runs `SoleGeometryEngine` via `solve_with_escalation()` under a shared concurrency semaphore (`asyncio.Semaphore(1)`, `35s` solver timeout, `45s` total; `504` on timeout). JSON responses use a 5-minute LRU cache (`max=32`) and in-flight request coalescing unless `bypass_cache=true`. Setting `format=pdf` streams a dossier PDF (and can export a pre-generated `exported_plan` or `multi_storey` without re-solving). Returns `422` on `DesignInfeasibleError` or hard constraint violation. |
+| `POST` | `/api/floorplan/remediation` | Public | Deterministic dry-run remediation options (`RemediationIn`), each re-solved with only its validated input patch changed (`30s` endpoint budget override over module default `28.0s`, `max_workers=2`, `35s` timeout, `45s` total under shared semaphore). |
 | `POST` | `/api/floorplan/recommendations/execute` | Optional* | Transactionally executes an engine-verified recommendation (`RecommendationExecuteIn`) and returns an `ExecutionReceipt`. Rate-limited at `30/min`. *Authentication and project ownership are required (`401`/`404`) when `project_id` is supplied.* |
 | `POST` | `/api/floorplan/advisory` | Optional | Generates `advisory_non_certified` narrative wording over the engine's blocking reasons and measured remediation options (`AdvisoryIn` → `AdvisoryOut`). Never blocks the plan; falls back to `narrative: null`. |
 | `POST` | `/api/floorplan/ai-analysis` | Optional | Categorizes blueprint warnings into 7 architectural categories with root-cause grouping and prioritized actions (`BlueprintAIAnalysisRequest` → `BlueprintAIAnalysisResponse`). |
@@ -169,7 +169,7 @@ Implemented in `backend/app/auth/routes.py` for compatibility with the Better Au
 | :--- | :--- | :---: | :--- |
 | `GET` | `/api/auth/ok` | Public | Returns `{"ok": true}`. |
 | `POST` | `/api/auth/sign-up/email` | Public | Registers account (`password` ≥ 8 chars), creates unverified user + scrypt hash, dispatches 6-digit OTP via Brevo. Does **not** set a session cookie until verified. |
-| `POST` | `/api/auth/sign-in/email` | Public | Verifies credentials (constant-time dummy scrypt check on missing users). Returns `403 EMAIL_NOT_VERIFIED` and sends a fresh OTP if unverified. Sets session cookie on success (`rememberMe` toggles 7-day vs 1-day TTL). |
+| `POST` | `/api/auth/sign-in/email` | Public | Verifies credentials (constant-time dummy scrypt check on missing users). Returns `403 EMAIL_NOT_VERIFIED` and sends a fresh OTP if unverified. Sets session cookie on success (`rememberMe` defaults to `false` → 1-day TTL; `true` → 7-day TTL). |
 | `POST` | `/api/auth/sign-out` | Session/Cookie | Deletes session record, invalidates session cache, clears cookies. |
 | `GET` | `/api/auth/get-session` | Session/Cookie | Returns `{ session, user }` for valid, unexpired, verified sessions; otherwise `null`. |
 | `GET` | `/api/auth/me` | Required | Returns authenticated user profile (`id`, `name`, `email`, `email_verified`, `image`). |

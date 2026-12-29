@@ -153,7 +153,8 @@ Implemented in `backend/app/db/database.py` with automatic schema initialization
 
 - **Local Development:** SQLite (`WAL` mode, foreign keys enabled, `busy_timeout = 5000ms`) at `backend/data/buildwise.db` (override via `DATABASE_PATH`).
 - **Production:** PostgreSQL (Supabase) via `psycopg` 3 with a thread-safe connection pool (`max_size=5`, `connect_timeout=10`, SSL enforced for remote hosts) whenever `DATABASE_URL` starts with `postgres://` or `postgresql://`. A compatibility wrapper (`PgConnectionWrapper` / `PgCursorWrapper`) translates `?` placeholders and wraps rows as `PgRow`.
-- **Supabase SQL migration** is checked in at `backend/app/db/supabase_migration.sql` (matching `POSTGRES_SCHEMA_SQL` in `database.py`).
+- **Supabase SQL migration & RLS lockdown:** Checked in at `backend/app/db/supabase_migration.sql` (matching `POSTGRES_SCHEMA_SQL` in `database.py`), with an idempotent remediation migration for existing databases at `backend/app/db/migrations/001_enable_rls_and_lockdown_public.sql`. Because BuildWise connects exclusively via FastAPI using direct `psycopg` owner/`BYPASSRLS` access (not Supabase Auth or PostgREST), all 9 `public` tables enable Row Level Security (RLS), attach `AS RESTRICTIVE` default-deny policies (`deny_anon_access`, `deny_authenticated_access`), and revoke privileges from `PUBLIC`, `anon`, and `authenticated`. `FORCE ROW LEVEL SECURITY` is intentionally omitted so backend access continues working.
+- **SQLite legacy verification migration:** `init_db()` tracks `PRAGMA user_version` (`< 2`) to grandfather pre-verification accounts with `emailVerified = 1`.
 
 | Table | Purpose |
 | :--- | :--- |
@@ -187,7 +188,9 @@ backend/app/
 │   ├── database.py                # SQLite + PostgreSQL pool & schema init
 │   ├── project_repository.py      # ProjectRepository & BlueprintVersionRepository
 │   ├── ai_credential_repository.py# AICredentialRepository
-│   └── supabase_migration.sql     # PostgreSQL complete schema
+│   ├── supabase_migration.sql     # PostgreSQL complete schema + RLS lockdown
+│   └── migrations/
+│       └── 001_enable_rls_and_lockdown_public.sql  # Idempotent RLS remediation
 ├── ai/
 │   ├── __init__.py                # get_ai_adapter() factory
 │   ├── routes.py                  # /api/ai/* BYOK configuration router
@@ -247,9 +250,15 @@ backend/app/
 ├── assets/
 │   ├── brand/                     # Raster brand marks embedded in PDFs
 │   └── fonts/                     # Inter TTF fonts for ReportLab subsetting
-backend/scripts/assign_legacy_projects.py
 └── utils/                         # cache_utils.py, geo_utils.py
 ```
+
+### Backend Scripts (`backend/scripts/`)
+
+- `qa_gates.py`, `qa_invariant_sweep.py`, `qa_circulation_determinism.py` — automated gate runner, invariant sweep, and cross-process determinism matrix
+- `space_engine_baseline.py`, `space_proportion_baseline.py` — read-only engine baseline scripts
+- `capture_landing_generation.py`, `capture_warning_fixture.py` — deterministic fixture generators
+- `assign_legacy_projects.py` — one-time helper for assigning legacy unowned projects
 
 ### Frontend (`frontend/src/`)
 

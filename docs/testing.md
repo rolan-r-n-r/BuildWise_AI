@@ -34,8 +34,8 @@ BuildWise AI employs a multi-tiered verification hierarchy ensuring that zero in
 │                        Continuous Quality Gates                        │
 ├──────────────────────────────────┬─────────────────────────────────────┤
 │        Backend Verification      │        Frontend Verification        │
-│  • 1,621 Collected Pytest Cases  │  • Oxlint Fast Static Analysis      │
-│    across 86 test modules        │  • TypeScript Strict Typing (tsc)   │
+│  • 1,651 Collected Pytest Cases  │  • Oxlint Fast Static Analysis      │
+│    across 90 test modules        │  • TypeScript Strict Typing (tsc)   │
 │  • 145 Placement Regression Test │  • Vite Production Bundling         │
 │  • Vastu / Topological Invariant │  • 13 Node Unit/Contract Gates      │
 │  • Auth, DB & BYOK AI Suites     │  • Puppeteer 9-Viewport Audit       │
@@ -114,16 +114,19 @@ TEST_TYPOLOGIES = [
 - **`site/test_site_vision.py`:** Tests Copernicus Sentinel-2 multispectral vegetation index calculation (NDVI) and tree preservation clustering.
 - **`site/test_cost_and_landvalue.py`:** Tests CPWD Plinth Area Rate formulas, floor height adjustments, and circle-rate land valuation.
 - **`site/test_orientation_and_vastu.py`:** Tests solar/wind axis calculations, 8-directional cardinal analysis, and entrance scoring.
+- **`site/test_geocode.py` / `site/test_recommendations.py` / `site/test_risk_service.py`:** Tests Nominatim/Photon geocoding proxy, traceable IS-code recommendations, and site risk synthesis.
 - **`site/test_phase2_site_intelligence.py` / `site/test_site_intelligence.py`:** Tests site intelligence context, frontage provenance, and preview overlays.
 
-### Auth, Database, Versioning & AI Suites (`auth_db/` & `ai/`)
+### Auth, Database, RLS, Versioning & AI Suites (`auth_db/` & `ai/`)
 - **`auth_db/test_auth_and_isolation.py`:** Better Auth-compatible sign-up, OTP verification, session cookies, CSRF guards, password reset session revocation, and per-user data isolation.
 - **`auth_db/test_database_dialect.py`:** SQLite and PostgreSQL parameter translation and row-wrapper compatibility.
+- **`auth_db/test_rls_security.py`:** Verifies PostgreSQL Row Level Security (RLS) enablement, restrictive default-deny policies for `anon`/`authenticated`, and revoked `PUBLIC` privileges across all 9 tables.
 - **`auth_db/test_projects.py` / `auth_db/test_phase4_versioned_persistence.py`:** Saved project CRUD, per-user name uniqueness, immutable blueprint versions, restore-by-append, and execution audit logs.
 - **`ai/test_ai_crypto.py` / `ai/test_ai_byok_api.py`:** AES-256-GCM BYOK encryption/decryption, key masking, SSRF URL guards, and `/api/ai/*` endpoints.
 - **`ai/test_hybrid_execution.py` / `ai/test_ai_narrative_boundary.py`:** `ExecutionResolver` routing, fallback classification, and numeric claim redaction.
 - **`ai/test_blueprint_ai_analysis.py` / `ai/test_floorplan_advisor.py` / `ai/test_site_ai_contracts.py`:** 7-category blueprint warning analyzer, remediation advisor wording guards, and AI schema contracts.
-- **Additional blueprint regression suites:** `blueprint/test_phase1_context_and_coords.py`, `blueprint/test_phase3_originality_and_cache.py`, `blueprint/test_phase5_recommendations.py`, `blueprint/test_t2_remediation_regression.py`, and `blueprint/test_topology_redesign_12_scenarios.py`.
+- **Additional API & report regression suites:** `api/test_data_source_provenance.py`, `api/test_input_validation_guards.py`, `api/test_perf_and_reliability_audit.py`, `reports/test_bw003_pdf_export_fidelity.py`, `reports/test_constructibility.py`, `reports/test_sheet_hygiene_baseline.py`, `reports/test_svg_legibility.py`.
+- **Additional blueprint regression suites:** `blueprint/test_phase1_context_and_coords.py`, `blueprint/test_phase3_originality_and_cache.py`, `blueprint/test_phase5_recommendations.py`, `blueprint/test_t2_remediation_regression.py`, `blueprint/test_topology_redesign_12_scenarios.py`, `blueprint/test_duplex_contracts.py`, `blueprint/test_duplex_layout.py`, `blueprint/test_strategy_escalation.py`.
 
 ---
 
