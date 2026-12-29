@@ -185,9 +185,109 @@ CREATE INDEX IF NOT EXISTS idx_rec_exec_rec_id ON public.recommendation_executio
 -- -----------------------------------------------------------------------------
 
 CREATE OR REPLACE FUNCTION public.handle_updated_at()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
 BEGIN
-    NEW.updated_at = timezone('utc'::text, now())::text;
+    NEW.updated_at = pg_catalog.timezone('utc'::text, pg_catalog.now())::text;
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 6. Row Level Security (RLS) & PostgREST Client Role Lockdown
+--    BuildWise accesses PostgreSQL exclusively via the FastAPI backend
+--    (direct psycopg owner/BYPASSRLS connection) and does NOT use Supabase
+--    Auth or PostgREST. Lock down all `public` tables for PUBLIC/anon/authenticated.
+--    Do NOT enable FORCE ROW LEVEL SECURITY so the backend owner role keeps access.
+-- -----------------------------------------------------------------------------
+
+DO $$
+DECLARE
+    tbl TEXT;
+    target_tables TEXT[] := ARRAY[
+        'user',
+        'session',
+        'account',
+        'verification',
+        'projects',
+        'user_ai_credentials',
+        'user_ai_preferences',
+        'blueprint_versions',
+        'recommendation_executions'
+    ];
+    has_anon BOOLEAN := EXISTS (
+        SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'anon'
+    );
+    has_authenticated BOOLEAN := EXISTS (
+        SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated'
+    );
+    qualified_name TEXT;
+BEGIN
+    FOREACH tbl IN ARRAY target_tables LOOP
+        qualified_name := pg_catalog.format('public.%I', tbl);
+        IF pg_catalog.to_regclass(qualified_name) IS NULL THEN
+            CONTINUE;
+        END IF;
+
+        EXECUTE pg_catalog.format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', qualified_name);
+        EXECUTE pg_catalog.format('REVOKE ALL ON TABLE %s FROM PUBLIC', qualified_name);
+
+        IF has_anon THEN
+            EXECUTE pg_catalog.format('REVOKE ALL ON TABLE %s FROM anon', qualified_name);
+            IF NOT EXISTS (
+                SELECT 1
+                FROM pg_catalog.pg_policies
+                WHERE schemaname = 'public'
+                  AND tablename = tbl
+                  AND policyname = 'deny_anon_access'
+            ) THEN
+                EXECUTE pg_catalog.format(
+                    'CREATE POLICY deny_anon_access ON %s AS RESTRICTIVE FOR ALL TO anon USING (false) WITH CHECK (false)',
+                    qualified_name
+                );
+            END IF;
+        END IF;
+
+        IF has_authenticated THEN
+            EXECUTE pg_catalog.format('REVOKE ALL ON TABLE %s FROM authenticated', qualified_name);
+            IF NOT EXISTS (
+                SELECT 1
+                FROM pg_catalog.pg_policies
+                WHERE schemaname = 'public'
+                  AND tablename = tbl
+                  AND policyname = 'deny_authenticated_access'
+            ) THEN
+                EXECUTE pg_catalog.format(
+                    'CREATE POLICY deny_authenticated_access ON %s AS RESTRICTIVE FOR ALL TO authenticated USING (false) WITH CHECK (false)',
+                    qualified_name
+                );
+            END IF;
+        END IF;
+    END LOOP;
+
+    IF has_anon THEN
+        EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon';
+        EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon';
+        EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon';
+    END IF;
+
+    IF has_authenticated THEN
+        EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM authenticated';
+        EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM authenticated';
+        EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM authenticated';
+    END IF;
+
+    IF pg_catalog.to_regprocedure('public.handle_updated_at()') IS NOT NULL THEN
+        EXECUTE 'REVOKE ALL ON FUNCTION public.handle_updated_at() FROM PUBLIC';
+        IF has_anon THEN
+            EXECUTE 'REVOKE ALL ON FUNCTION public.handle_updated_at() FROM anon';
+        END IF;
+        IF has_authenticated THEN
+            EXECUTE 'REVOKE ALL ON FUNCTION public.handle_updated_at() FROM authenticated';
+        END IF;
+    END IF;
+END;
+$$;
