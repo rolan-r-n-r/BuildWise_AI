@@ -255,7 +255,7 @@ def test_three_storey_pdf_says_g_plus_2():
 def test_slope_is_its_own_labelled_cell_not_a_coverage_parenthetical():
     text = _pdf_text(_plan([], cert_valid=True, gate="PASS"), storeys=1)
     assert "Terrain Slope 12.1%" in text
-    assert "Ground Coverage 60.0% Terrain Slope" in text
+    assert "Ground Coverage Unavailable Terrain Slope" in text
     assert "% Slope)" not in text
 
 

@@ -1,4 +1,5 @@
 import io
+import math
 import os
 import html
 import re
@@ -2045,8 +2046,24 @@ def generate_pdf_report(
         ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
     ]))
 
+    _has_coords = (
+        isinstance(coords, dict)
+        and isinstance(coords.get("latitude"), (int, float))
+        and not isinstance(coords.get("latitude"), bool)
+        and math.isfinite(float(coords.get("latitude")))
+        and isinstance(coords.get("longitude"), (int, float))
+        and not isinstance(coords.get("longitude"), bool)
+        and math.isfinite(float(coords.get("longitude")))
+    )
+    if _has_coords:
+        _lat_hem = "N" if lat >= 0 else "S"
+        _lon_hem = "E" if lon >= 0 else "W"
+        _coords_pair = f"{abs(lat):.5f}° {_lat_hem}, {abs(lon):.5f}° {_lon_hem}"
+    else:
+        _coords_pair = "Unavailable"
+
     right_meta_p = Paragraph(
-        f'<font color="{COLOR_TEXT_SECONDARY.hexval()}" size="8">Issued: {html.escape(timestamp_str[:19])}<br/>WGS84: {lat:.5f}° N, {lon:.5f}° E</font>',
+        f'<font color="{COLOR_TEXT_SECONDARY.hexval()}" size="8">Issued: {html.escape(timestamp_str[:19])}<br/>WGS84: {_coords_pair}</font>',
         ParagraphStyle('RightMeta', fontName=FONT_REGULAR, leading=11, alignment=2)
     )
     meta_box = Table([[ref_chip], [Spacer(1, 3)], [right_meta_p]], colWidths=[180])
@@ -2325,10 +2342,27 @@ def generate_pdf_report(
         slope_val = next((f.get('raw_value') for f in (data.get('factors') or []) if f.get('factor_id') == 'slope' and f.get('raw_value') is not None), 0)
         slope_str = f"{_safe_float(slope_val):.1f}%" if slope_val is not None else "0%"
 
+        _land_val = data.get("land_value") if isinstance(data.get("land_value"), dict) else {}
+        _raw_cov = _land_val.get("ground_coverage_ratio_applied")
+        if _raw_cov is None:
+            _raw_cov = data.get("ground_coverage_ratio")
+        if _raw_cov is None and isinstance(_plan_params, dict):
+            _raw_cov = _plan_params.get("ground_coverage_ratio")
+        if (
+            isinstance(_raw_cov, (int, float))
+            and not isinstance(_raw_cov, bool)
+            and math.isfinite(float(_raw_cov))
+            and float(_raw_cov) > 0
+        ):
+            _cov_pct = float(_raw_cov) * 100.0 if float(_raw_cov) <= 1.0 else float(_raw_cov)
+            cov_str = f"{_cov_pct:.1f}%"
+        else:
+            cov_str = "Unavailable"
+
         c_area = Paragraph(f'<font color="{COLOR_TEXT_SECONDARY.hexval()}" size="7.5">Built-up Area</font><br/><font color="{COLOR_TEXT_PRIMARY.hexval()}" size="10"><b>{built_area:,.0f} sq ft</b></font>', kv_style)
         c_grade = Paragraph(f'<font color="{COLOR_TEXT_SECONDARY.hexval()}" size="7.5">Specification Grade</font><br/><font color="{COLOR_TEXT_PRIMARY.hexval()}" size="10"><b>{html.escape(quality_grade.capitalize())} Grade</b></font>', kv_style)
         c_storeys = Paragraph(f'<font color="{COLOR_TEXT_SECONDARY.hexval()}" size="7.5">Storeys</font><br/><font color="{COLOR_TEXT_PRIMARY.hexval()}" size="10"><b>{html.escape(storeys_str)}</b></font>', kv_style)
-        c_cov = Paragraph(f'<font color="{COLOR_TEXT_SECONDARY.hexval()}" size="7.5">Ground Coverage</font><br/><font color="{COLOR_TEXT_PRIMARY.hexval()}" size="10"><b>60.0%</b></font>', kv_style)
+        c_cov = Paragraph(f'<font color="{COLOR_TEXT_SECONDARY.hexval()}" size="7.5">Ground Coverage</font><br/><font color="{COLOR_TEXT_PRIMARY.hexval()}" size="10"><b>{html.escape(cov_str)}</b></font>', kv_style)
         # Terrain slope is its own labelled cell, not a parenthetical attached
         # to the coverage value.  Two measurements, two labels.
         c_slope = Paragraph(
@@ -2365,7 +2399,41 @@ def generate_pdf_report(
 
         # Below hero: site address 10pt/500 + WGS84 coordinate row mono 8.5pt
         address_p = Paragraph(f"<b>Site Address:</b> {html.escape(address)}", ParagraphStyle('SiteAddr', fontName=FONT_MEDIUM, fontSize=10.0, leading=13.0, textColor=COLOR_TEXT_PRIMARY, alignment=0))
-        coords_p = Paragraph(f"WGS84 Reference: {lat:.5f}° N, {lon:.5f}° E • Elevation: ~920m AMSL • Survey Benchmark CPWD/NBC Aligned", ParagraphStyle('SiteCoords', fontName=FONT_REGULAR, fontSize=8.5, leading=11.0, textColor=COLOR_TEXT_SECONDARY, alignment=0))
+        _coords_text = f"WGS84 Reference: {_coords_pair}"
+
+        _hp_dict = data.get("hazard_profile") if isinstance(data.get("hazard_profile"), dict) else {}
+        _hp_flood = _hp_dict.get("flood") if isinstance(_hp_dict.get("flood"), dict) else {}
+        _elev_val = _hp_flood.get("elevation_amsl_m")
+        if not (
+            isinstance(_elev_val, (int, float))
+            and not isinstance(_elev_val, bool)
+            and math.isfinite(float(_elev_val))
+        ):
+            _elev_factor = next(
+                (
+                    f for f in (data.get("factors") or [])
+                    if isinstance(f, dict)
+                    and f.get("factor_id") == "flood_risk"
+                    and isinstance(f.get("raw_value"), (int, float))
+                    and not isinstance(f.get("raw_value"), bool)
+                    and math.isfinite(float(f.get("raw_value")))
+                    and "amsl" in str(f.get("unit") or "").lower()
+                ),
+                None,
+            )
+            _elev_val = _elev_factor.get("raw_value") if _elev_factor else None
+
+        _elev_text = (
+            f"Elevation: {float(_elev_val):.1f}m AMSL"
+            if isinstance(_elev_val, (int, float))
+            and not isinstance(_elev_val, bool)
+            and math.isfinite(float(_elev_val))
+            else "Elevation: Unavailable"
+        )
+        coords_p = Paragraph(
+            f"{_coords_text} • {_elev_text} • Survey Benchmark CPWD/NBC Aligned",
+            ParagraphStyle('SiteCoords', fontName=FONT_REGULAR, fontSize=8.5, leading=11.0, textColor=COLOR_TEXT_SECONDARY, alignment=0),
+        )
         story.append(address_p)
         story.append(Spacer(1, 2))
         story.append(coords_p)
