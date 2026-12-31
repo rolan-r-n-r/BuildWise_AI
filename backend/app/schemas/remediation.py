@@ -177,6 +177,7 @@ class ExecutionReceipt(BaseModel):
     diff: Dict[str, Any] = Field(default_factory=dict)
     applied_patch: Dict[str, Any] = Field(default_factory=dict)
     resulting_version_id: Optional[str] = None
+    persistence_warning: Optional[str] = None
     floor_plan: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
     duration_ms: float = 0.0

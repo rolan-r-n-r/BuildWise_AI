@@ -183,7 +183,7 @@ async def analyze_site_vision(
     4. Optional SegFormer semantic segmentation on CPU.
     5. Mask fusion & vectorization.
     6. Preservation planning against proposed footprint.
-    7. Multi-tier graceful degradation and 20s budget enforcement.
+    7. Multi-tier graceful degradation and 40s budget enforcement.
     """
     start_time = time.time()
     timing: Dict[str, float] = {}
@@ -411,7 +411,7 @@ async def analyze_site_vision(
 
     timing["total_ms"] = round((time.time() - start_time) * 1000.0, 1)
 
-    # Server-side 20s budget check
+    # Server-side 40s budget check
     if timing["total_ms"] > (SERVER_BUDGET_SECONDS * 1000.0):
         warnings.append(f"Server-side execution time ({timing['total_ms']:.0f}ms) approached latency budget.")
 

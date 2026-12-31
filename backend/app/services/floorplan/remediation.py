@@ -1050,6 +1050,7 @@ def execute_recommendation(
         applied_patch["plot_depth_m"] = patched.plot_depth_m
 
     version_id: Optional[str] = None
+    persistence_warning: Optional[str] = None
     _can_persist = False
     if payload.project_id:
         try:
@@ -1059,8 +1060,9 @@ def execute_recommendation(
                 payload.project_id, user_id=user_id, db_path=db_path
             ) if user_id else None
             _can_persist = _owned is not None
-        except Exception:
+        except Exception as exc:
             _can_persist = False
+            persistence_warning = f"Could not verify project ownership for version persistence: {type(exc).__name__}."
 
     if payload.project_id and _can_persist:
         try:
@@ -1074,8 +1076,15 @@ def execute_recommendation(
                 db_path=db_path,
             )
             version_id = ver.id
-        except Exception:
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).exception(
+                "Failed to persist blueprint version for project %s (rec=%s)", payload.project_id, payload.rec_id
+            )
             version_id = None
+            persistence_warning = (
+                f"Recommendation was applied in-memory, but saving the new blueprint version failed ({type(exc).__name__})."
+            )
 
     if _can_persist:
         _record_audit(
@@ -1084,6 +1093,7 @@ def execute_recommendation(
             after_s=after_summary,
             hash_after=hash_after,
             version_id=version_id,
+            error=persistence_warning,
         )
 
     return ExecutionReceipt(
@@ -1101,6 +1111,7 @@ def execute_recommendation(
         diff=diff,
         applied_patch=applied_patch,
         resulting_version_id=version_id,
+        persistence_warning=persistence_warning,
         floor_plan=dump,
         duration_ms=round((time.perf_counter() - started) * 1000.0, 1),
     )
