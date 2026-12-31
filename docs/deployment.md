@@ -39,7 +39,7 @@ The repository ships infrastructure configuration for split managed hosting:
 | `HOST` | `0.0.0.0` | Required for container/PaaS ingress (`PORT` injected by Render). |
 | `PYTHONUNBUFFERED` | `1` | Flushes logs immediately (`render.yaml`). |
 | `CORS_ORIGINS` | `https://your-app.vercel.app` | Exact frontend origin(s), no trailing slash. Accepts comma-separated values or a JSON array. |
-| `CORS_ORIGIN_REGEX` | `^https://(buildwise-studio[a-zA-Z0-9-]*\|buildwise[a-zA-Z0-9-]*)\.vercel\.app$` | Allows matching Vercel preview deployments. |
+| `CORS_ORIGIN_REGEX` | *(empty / unset)* | Disabled by default. Leave blank in production and use explicit `CORS_ORIGINS`; if previews are required, scope the regex strictly to your own Vercel team/project hash. |
 | `COOKIE_SAMESITE` | `none` | Required for cross-site cookies (Vercel → Render). |
 | `COOKIE_SECURE` | `true` | Required when `COOKIE_SAMESITE=none`. |
 | `DATABASE_URL` | Supabase pooler URL | `postgresql://...?sslmode=require`. Do **not** leave empty in production (SQLite on ephemeral free-tier disks is non-persistent). |
@@ -51,7 +51,7 @@ The repository ships infrastructure configuration for split managed hosting:
 | `ENABLE_SEGFORMER` | `false` | Required on 512 MB free-tier instances to avoid OOM crashes during `/api/site-vision`. |
 | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | Brevo account values | Required for account verification and password reset OTP delivery. |
 | `GROQ_API_KEY`, `GEMINI_API_KEY` | *(optional)* | Server-side fallback keys; leave empty for pure BYOK + deterministic operation. |
-| `TRUSTED_PROXIES` | *(adjust to proxy peer)* | Comma-separated peers allowed to supply `X-Forwarded-For`. |
+| `TRUSTED_PROXIES` | *(set explicitly on Render)* | Comma-separated proxy peers allowed to supply `X-Forwarded-For` (`sync: false` in `render.yaml`). Verify Render's ingress peer IP/CIDR in staging logs before configuring; leaving loopback-only collapses all users behind a proxy into one IP rate-limit bucket. |
 
 > [!CAUTION]
 > Never set `ENABLE_DEV_OTP_BYPASS=true` in production (runtime guard ignores it and logs a `SECURITY CRITICAL` warning). Never place backend secrets or LLM keys in frontend `VITE_*` variables.
@@ -80,7 +80,7 @@ The repository ships infrastructure configuration for split managed hosting:
 - **Encrypted BYOK Storage:** User-supplied provider keys are encrypted with AES-256-GCM bound to `(user_id, provider)` before storage and are never returned in plaintext.
 - **CSRF & Cookies:** Production uses `__Secure-better-auth.session_token` (`HttpOnly`, `Secure`, `SameSite=None`) paired with server-side `Origin`/`Referer` and `Sec-Fetch-Site` validation on cookie-authenticated mutations.
 - **Database Isolation & RLS Lockdown:** All 9 `public` tables enable Row Level Security with restrictive default-deny policies blocking `anon`/`authenticated` PostgREST access while preserving FastAPI's backend connection (`backend/tests/auth_db/test_rls_security.py`).
-- **Request Limits & Headers:** 10 MB body limit (including streaming transfers), security headers on every response (API HSTS omits `; preload`; Vercel frontend HSTS includes `; preload`), constant-time dummy scrypt checks on unknown sign-in emails, and SSRF validation on custom Ollama URLs.
+- **Request Limits & Headers:** 10 MB body limit (including streaming transfers), security headers on every response (API HSTS omits `; preload`; Vercel frontend HSTS includes `; preload`), constant-time dummy scrypt checks on unknown sign-in emails, and SSRF validation with IP-pinned transports (`follow_redirects=False`) on custom Ollama URLs.
 - **Single-Worker Note:** Rate limiters and short-lived LRU caches (`floorplan`, `layout_critic`, `floorplan_advisor`, `blueprint_ai_advisor`) are per-process in memory. Horizontally scaled multi-worker deployments should back rate limiting and shared caches with an external store (e.g., Redis).
 
 ---

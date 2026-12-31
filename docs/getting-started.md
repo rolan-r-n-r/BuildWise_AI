@@ -101,7 +101,7 @@ Reference values from `backend/.env.example` and `backend/app/config.py`:
 | `HOST` | No | `127.0.0.1` (`0.0.0.0` in prod/Render) | Bind interface for `run_backend.py`. |
 | `PORT` | No | `8000` | HTTP port. |
 | `CORS_ORIGINS` | Prod | `http://localhost:5173,http://127.0.0.1:5173,https://buildwise-studio.vercel.app,https://buildwise.vercel.app` (`.env.example` sets localhost-only) | Allowed browser origins. Accepts comma-separated values or a JSON array. |
-| `CORS_ORIGIN_REGEX` | No | `^https://(buildwise-studio[a-zA-Z0-9-]*\|buildwise[a-zA-Z0-9-]*)\.vercel\.app$` | Optional regex for preview deployments. |
+| `CORS_ORIGIN_REGEX` | No | *(empty / `None`)* | Optional regex for preview deployments (disabled by default; prefer explicit `CORS_ORIGINS`). |
 | `COOKIE_SAMESITE` | Prod | `lax` (`none` in prod) | Session cookie `SameSite` policy. Use `none` for cross-site HTTPS (Vercel → Render). |
 | `COOKIE_SECURE` | Prod | `false` (`true` in prod) | Set `true` in production HTTPS environments. |
 | `TRUSTED_PROXIES` | No | `127.0.0.1,::1,testclient,localhost` | Direct peers trusted to supply `X-Forwarded-For` for rate limiting. |

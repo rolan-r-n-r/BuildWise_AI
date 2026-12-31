@@ -19,13 +19,13 @@ REST API reference for the BuildWise AI FastAPI backend (`backend/app/main.py`, 
 ## Middleware & Security Controls
 
 ### CORS
-Configured in `backend/app/main.py` using `settings.CORS_ORIGINS` (accepts comma-separated list or JSON array) and optional `settings.CORS_ORIGIN_REGEX`.
+Configured in `backend/app/main.py` using `settings.CORS_ORIGINS` (accepts comma-separated list or JSON array) and optional `settings.CORS_ORIGIN_REGEX` (disabled / empty by default so untrusted lookalike Vercel subdomains are never matched).
 - In **development**, `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, and `http://127.0.0.1:4173` are always included.
-- In **production**, only explicit origins from `CORS_ORIGINS` (excluding `*`) and matches of `CORS_ORIGIN_REGEX` are permitted.
+- In **production**, only explicit origins from `CORS_ORIGINS` (excluding `*`) and full matches of an explicitly configured `CORS_ORIGIN_REGEX` are permitted.
 - Exposes header `X-Buildwise-Report-Cache` (`hit` or `miss`).
 
 ### CSRF Origin Protection
-For mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) carrying a session cookie (`better-auth.session_token` or `__Secure-better-auth.session_token`), `csrf_origin_protection` validates `Origin` or `Referer` against trusted origins (`ALLOWED_ORIGINS`, `BETTER_AUTH_URL`, request base URL, and `CORS_ORIGIN_REGEX`). Explicit `Sec-Fetch-Site: cross-site` is rejected in all environments; missing `Origin`/`Referer` on cookie mutations is rejected in production (except public credential/OTP auth endpoints). Failures return `403`.
+For mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) carrying a session cookie (`better-auth.session_token` or `__Secure-better-auth.session_token`), `csrf_origin_protection` validates `Origin` or `Referer` against trusted origins (`ALLOWED_ORIGINS`, `BETTER_AUTH_URL`, request base URL, and `fullmatch` against an explicitly configured `CORS_ORIGIN_REGEX`). Explicit `Sec-Fetch-Site: cross-site` is rejected in all environments; missing `Origin`/`Referer` on cookie mutations is rejected in production (except public credential/OTP auth endpoints). Failures return `403`.
 
 ### HTTP Security Headers & Body Size Limit
 - Every response sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=(self)`, plus `Strict-Transport-Security: max-age=31536000; includeSubDomains` in production (Vercel adds `; preload` on frontend responses).
@@ -33,11 +33,15 @@ For mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) carrying a session cook
 - Non-finite floats (`NaN`/`Infinity`) in JSON validation errors are sanitized to return structured `422` responses instead of `500`.
 
 ### Rate Limiting
-Sliding-window in-memory limiters key off client IP resolved via `TRUSTED_PROXIES` (`X-Forwarded-For` is trusted only from configured proxy peers). Exceeding a budget returns `429 Too Many Requests`.
+Sliding-window in-memory limiters key off client IP resolved via `TRUSTED_PROXIES` (`X-Forwarded-For` is trusted only from configured proxy peers) — and scope compute/AI limiters by verified user ID when authenticated. Exceeding a budget returns `429 Too Many Requests` with a `Retry-After` header (in seconds).
 
 | Scope | Limit | Window |
 | :--- | :---: | :---: |
 | Core analysis & recommendation execution (`/api/analyze`, `/api/floorplan/recommendations/execute`) | 30 req / IP | 60s |
+| Floor plan solver & remediation (`/api/generate-floorplan`, `/api/floorplan/remediation`) | 20 req / user or IP | 60s |
+| PDF report compilation (`/api/report`) | 20 req / user or IP | 60s |
+| Satellite vision (`/api/site-vision`) | 15 req / user or IP | 60s |
+| AI assistant (`/api/floorplan/advisory`, `/api/floorplan/ai-analysis`, `/api/parse-requirements`) | 30 req / user or IP | 60s |
 | Map proxy endpoints (`/api/nearest-road`, `/api/geocode/reverse`) | 60 req / IP | 60s |
 | Wake-up probe (`/api/wake-up`) | 45 req / IP | 60s |
 | BYOK validation & connection (`/api/ai/validate`, `POST /api/ai/providers`) | 20 req / user (bounded 2,048-user LRU) | 60s |
@@ -157,7 +161,7 @@ Request (`ReportRequest`): `analysis_data` (required JSON object), optional `sit
 | `POST` | `/api/floorplan/recommendations/execute` | Optional* | Transactionally executes an engine-verified recommendation (`RecommendationExecuteIn`) and returns an `ExecutionReceipt`. Rate-limited at `30/min`. *Authentication and project ownership are required (`401`/`404`) when `project_id` is supplied.* |
 | `POST` | `/api/floorplan/advisory` | Optional | Generates `advisory_non_certified` narrative wording over the engine's blocking reasons and measured remediation options (`AdvisoryIn` → `AdvisoryOut`). Never blocks the plan; falls back to `narrative: null`. |
 | `POST` | `/api/floorplan/ai-analysis` | Optional | Categorizes blueprint warnings into 7 architectural categories with root-cause grouping and prioritized actions (`BlueprintAIAnalysisRequest` → `BlueprintAIAnalysisResponse`). |
-| `POST` | `/api/parse-requirements` | Optional | Extracts `ExtractedClientConstraints` from free-text `requirements_text` using BYOK provider or deterministic fallback parser. |
+| `POST` | `/api/parse-requirements` | Optional | Extracts `ExtractedClientConstraints` from free-text `requirements_text` using the caller's requested or preferred BYOK provider (defaults to `ai_provider: null`, resolving user preference or deterministic fallback parser). |
 
 ---
 
