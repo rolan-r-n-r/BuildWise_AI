@@ -8,7 +8,7 @@ from typing import Dict, List, Tuple, Any, Optional
 
 import httpx
 from app.ai.execution_resolver import ExecutionResolver
-from app.ai.ssrf import validate_outbound_url
+from app.ai.ssrf import create_ssrf_safe_sync_client
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -261,8 +261,11 @@ def evaluate_layout_critic(
 
     elif target_provider == "ollama":
         try:
-            validated_base = validate_outbound_url((target_base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/"))
-            with httpx.Client(timeout=6.0) as client:
+            validated_base, client_ctx = create_ssrf_safe_sync_client(
+                (target_base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/"),
+                timeout=6.0,
+            )
+            with client_ctx as client:
                 body = {
                     "model": target_model or "llama3:latest",
                     "format": "json",

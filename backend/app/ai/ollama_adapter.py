@@ -4,7 +4,7 @@ import httpx
 from typing import Dict, List, Tuple, Any, Optional
 from app.ai.base_adapter import BaseExplanationAdapter
 from app.ai.mock_adapter import MockExplanationAdapter
-from app.ai.ssrf import validate_outbound_url, SSRFValidationError
+from app.ai.ssrf import create_ssrf_safe_async_client, SSRFValidationError
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -24,13 +24,13 @@ async def validate_ollama_endpoint(base_url: Optional[str] = None) -> Tuple[bool
     """
     target_url = (base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
     try:
-        validated_url = validate_outbound_url(target_url)
+        validated_url, client_ctx = create_ssrf_safe_async_client(target_url, timeout=5.0)
     except SSRFValidationError as ssrf_err:
         return False, str(ssrf_err), []
 
     tags_endpoint = f"{validated_url}/api/tags"
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with client_ctx as client:
             resp = await client.get(tags_endpoint)
             if resp.status_code == 200:
                 data = resp.json()
@@ -56,9 +56,9 @@ class OllamaExplanationAdapter(BaseExplanationAdapter):
         self,
         analysis_data: Dict[str, Any]
     ) -> Tuple[str, List[str], Dict[str, str]]:
-        # SSRF validation before outbound request
+        # SSRF validation + pinned-IP transport before outbound request
         try:
-            validated_url = validate_outbound_url(self.base_url)
+            validated_url, client_ctx = create_ssrf_safe_async_client(self.base_url, timeout=5.0)
         except SSRFValidationError as ssrf_err:
             summary, recs, meta = await self.mock.generate_explanation(analysis_data)
             meta["provider_requested"] = "ollama"
@@ -82,7 +82,7 @@ class OllamaExplanationAdapter(BaseExplanationAdapter):
         target_model = self.model or "llama3:latest"
         last_error = "Local Ollama daemon is unreachable or timed out"
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
+            async with client_ctx as client:
                 payload = {
                     "model": target_model,
                     "prompt": prompt,

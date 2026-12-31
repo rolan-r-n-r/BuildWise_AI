@@ -11,7 +11,7 @@ from typing import Dict, List, Any, Optional
 
 import httpx
 from app.ai.execution_resolver import ExecutionResolver
-from app.ai.ssrf import validate_outbound_url
+from app.ai.ssrf import create_ssrf_safe_sync_client
 from app.config import settings
 from app.placement.kb import get_kb_default_placement
 from app.placement.validator import validate_and_repair_placement, ValidatedPlacementResult
@@ -197,8 +197,11 @@ def reason_placement_sync(
 
     elif target_provider == "ollama":
         try:
-            validated_base = validate_outbound_url((target_base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/"))
-            with httpx.Client(timeout=12.0) as client:
+            validated_base, client_ctx = create_ssrf_safe_sync_client(
+                (target_base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/"),
+                timeout=12.0,
+            )
+            with client_ctx as client:
                 resp = client.post(
                     f"{validated_base}/api/chat",
                     json={

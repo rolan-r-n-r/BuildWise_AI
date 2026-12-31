@@ -378,12 +378,12 @@ async def parse_client_requirements(
     # 5. Attempt Ollama (local / private-tunnel endpoint)
     elif provider == "ollama":
         try:
-            from app.ai.ssrf import validate_outbound_url
+            from app.ai.ssrf import create_ssrf_safe_async_client
 
             target_base = (base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
-            validated_base = validate_outbound_url(target_base)
+            validated_base, client_ctx = create_ssrf_safe_async_client(target_base, timeout=8.0)
             target_model = model or "llama3:latest"
-            async with httpx.AsyncClient(timeout=8.0) as client:
+            async with client_ctx as client:
                 payload = {
                     "model": target_model,
                     "format": "json",
