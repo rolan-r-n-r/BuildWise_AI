@@ -931,8 +931,8 @@ def reset_password(
     cursor.execute("DELETE FROM verification WHERE id = ?", (verif_id,))
     db.commit()
 
-    from app.auth.dependencies import invalidate_session_cache
-    invalidate_session_cache()
+    from app.auth.dependencies import invalidate_user_sessions
+    invalidate_user_sessions(user_id)
 
     logger.info("[Auth] Password successfully reset for: %s. All previous sessions revoked.", _mask_email(email_clean))
     return {"success": True}

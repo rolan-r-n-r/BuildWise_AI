@@ -13,6 +13,21 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
+def _mask_email_for_log(email: str) -> str:
+    """Mask recipient emails in production logs to prevent PII exposure."""
+    if not settings.is_production:
+        return email
+    if not email or "@" not in email:
+        return "[redacted]"
+    user_part, domain_part = email.split("@", 1)
+    masked_user = (user_part[0] + "***") if len(user_part) <= 2 else (user_part[0] + "***" + user_part[-1])
+    if "." in domain_part:
+        d_name, d_tld = domain_part.rsplit(".", 1)
+        masked_d = (d_name[0] + "***") if len(d_name) <= 2 else (d_name[0] + "***" + d_name[-1])
+        return f"{masked_user}@{masked_d}.{d_tld}"
+    return f"{masked_user}@***"
+
+
 def render_otp_html(otp: str, event_type: str = "forget-password") -> str:
     if event_type == "email-verification":
         heading = "Verify Your Email Address"
@@ -182,12 +197,16 @@ async def send_brevo_otp_email(
             )
 
         if resp.status_code >= 400:
-            error_text = resp.text
+            masked_email = _mask_email_for_log(email)
+            error_text = resp.text or ""
+            if settings.is_production and email.strip():
+                import re
+                error_text = re.sub(re.escape(email.strip()), masked_email, error_text, flags=re.IGNORECASE)
             logger.error(
                 "[Brevo API Error] HTTP %s from Brevo for recipient %s: %s",
                 resp.status_code,
-                email,
-                error_text,
+                masked_email,
+                error_text[:200],
             )
             return False
 

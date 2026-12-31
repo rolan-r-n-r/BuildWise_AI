@@ -26,6 +26,18 @@ def invalidate_session_cache(token: Optional[str] = None) -> None:
             _SESSION_CACHE.clear()
 
 
+def invalidate_user_sessions(user_id: str) -> int:
+    """Invalidate all cached sessions belonging to a single user without affecting others."""
+    clean_uid = (user_id or "").strip()
+    if not clean_uid:
+        return 0
+    with _SESSION_CACHE_LOCK:
+        doomed = [tok for tok, (_, usr) in _SESSION_CACHE.items() if usr.id == clean_uid]
+        for tok in doomed:
+            _SESSION_CACHE.pop(tok, None)
+        return len(doomed)
+
+
 def _get_cached_session(token: str) -> Optional[AuthenticatedUser]:
     now = datetime.now(timezone.utc).timestamp()
     with _SESSION_CACHE_LOCK:
