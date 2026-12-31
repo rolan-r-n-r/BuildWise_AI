@@ -1,0 +1,51 @@
+name: Update Sitemap
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "frontend/**"
+      - "!frontend/public/sitemap.xml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-sitemap
+  cancel-in-progress: false
+
+jobs:
+  update-sitemap:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Update sitemap lastmod from commit date
+        shell: bash
+        run: |
+          set -euo pipefail
+          LASTMOD="$(git log -1 --format=%cs)"
+          if [[ ! "$LASTMOD" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "Invalid commit date: $LASTMOD" >&2
+            exit 1
+          fi
+          LASTMOD="$LASTMOD" node -e '
+            const fs = require("node:fs");
+            const path = "frontend/public/sitemap.xml";
+            const date = process.env.LASTMOD;
+            const xml = fs.readFileSync(path, "utf8");
+            const updated = xml.replace(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g, `<lastmod>${date}</lastmod>`);
+            if (updated !== xml) fs.writeFileSync(path, updated);
+          '
+          if git diff --quiet frontend/public/sitemap.xml; then
+            echo "sitemap.xml already up to date ($LASTMOD)."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/public/sitemap.xml
+          git commit -m "chore(seo): update sitemap lastmod to ${LASTMOD} [skip ci]"
+          git push

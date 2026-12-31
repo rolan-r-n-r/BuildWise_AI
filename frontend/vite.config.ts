@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import fs from 'node:fs'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { firstScreenCss, firstScreenHtml } from './src/landing/heroCopy.ts'
 
@@ -250,8 +251,43 @@ function landingBoot(): Plugin {
   }
 }
 
+/**
+ * Stamps `dist/sitemap.xml` `<lastmod>` with the latest frontend commit date
+ * during build so deployed output matches the pushed commit immediately
+ * (paired with `.github/workflows/update-sitemap.yml`, which keeps
+ * `frontend/public/sitemap.xml` in sync in Git).
+ */
+function sitemapLastmod(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'bw-sitemap-lastmod',
+    apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir
+    },
+    closeBundle() {
+      const file = path.resolve(outDir, 'sitemap.xml')
+      if (!fs.existsSync(file)) return
+      let date = ''
+      try {
+        date = execFileSync(
+          'git',
+          ['log', '-1', '--format=%cs', '--', '.', ':!public/sitemap.xml'],
+          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+        ).trim()
+      } catch {
+        return
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
+      const xml = fs.readFileSync(file, 'utf8')
+      const updated = xml.replace(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g, `<lastmod>${date}</lastmod>`)
+      if (updated !== xml) fs.writeFileSync(file, updated)
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), mapLibreWorker(), appRoutePreload(), landingBoot()],
+  plugins: [react(), mapLibreWorker(), appRoutePreload(), landingBoot(), sitemapLastmod()],
   server: {
     proxy: {
       '/api': {
