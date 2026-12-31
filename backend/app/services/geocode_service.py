@@ -337,6 +337,10 @@ async def reverse_geocode_probe(lat: float, lon: float) -> Dict[str, Any]:
         "cached": False,
     }
     _cache.set(key, {**result})
+    addr_details = payload.get("address")
+    if isinstance(addr_details, dict):
+        # Cached under a separate internal key so /api/geocode/reverse JSON stays unchanged.
+        _cache.set(f"rev_details:{lat:.4f}:{lon:.4f}", dict(addr_details))
     return result
 
 

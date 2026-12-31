@@ -1,8 +1,9 @@
 import asyncio
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional, Sequence, Tuple
 
 import httpx
 
@@ -144,6 +145,8 @@ async def fetch_open_meteo_flood_data(lat: float, lon: float) -> Tuple[Optional[
     """
     cached = hazard_cache.get(lat, lon, "open_meteo_flood", precision=1)
     if cached is not None:
+        if isinstance(cached, dict) and "ratio" in cached:
+            return cached["ratio"], False
         return cached, False
 
     url = (
@@ -165,11 +168,11 @@ async def fetch_open_meteo_flood_data(lat: float, lon: float) -> Tuple[Optional[
                         peak_discharge = max(discharges)
                         ratio = round(peak_discharge / mean_discharge, 1)
                         clamped_ratio = min(20.0, ratio)
-                        hazard_cache.set(lat, lon, "open_meteo_flood", clamped_ratio, precision=1)
+                        hazard_cache.set(lat, lon, "open_meteo_flood", {"ratio": clamped_ratio}, precision=1)
                         return clamped_ratio, False
                     else:
                         # Negligible flow / dry channel guard (Amendment 3)
-                        hazard_cache.set(lat, lon, "open_meteo_flood", None, precision=1)
+                        hazard_cache.set(lat, lon, "open_meteo_flood", {"ratio": None}, precision=1)
                         return None, False
     except Exception:
         pass
@@ -246,7 +249,85 @@ async def fetch_era5_storm_data(lat: float, lon: float) -> Tuple[float, float, b
     return fallback_gust, fallback_ext_days, True
 
 
-def match_seismic_zone(address: str, lat: float, lon: float) -> Tuple[Optional[str], Optional[float], str, str, Optional[str]]:
+_ROAD_TOKEN_RE = re.compile(
+    r"\b(?:road|rd|street|st|avenue|ave|lane|ln|marg|boulevard|blvd|highway|hwy|"
+    r"bypass|expressway|nh|sh|chowk|circle|cross|gali|flyover|junction|jn)\b",
+    re.IGNORECASE,
+)
+_ADMIN_CITY_DISTRICT_KEYS = (
+    "city",
+    "town",
+    "village",
+    "municipality",
+    "city_district",
+    "county",
+    "state_district",
+    "district",
+    "suburb",
+)
+_ADMIN_STATE_KEYS = ("state", "region")
+
+
+def _normalize_place_text(text: str) -> str:
+    """Lowercase, strip punctuation, and collapse whitespace for safe administrative matching."""
+    cleaned = re.sub(r"[^\w\s]", " ", (text or "").lower())
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _extract_admin_candidates(
+    address: str,
+    address_details: Optional[Dict[str, Any]] = None,
+) -> Tuple[List[str], List[str]]:
+    """Return (city_district_candidates, state_candidates) excluding road/street names."""
+    city_district: List[str] = []
+    states: List[str] = []
+
+    if isinstance(address_details, dict) and address_details:
+        for key in _ADMIN_CITY_DISTRICT_KEYS:
+            val = address_details.get(key)
+            if isinstance(val, str) and val.strip():
+                norm = _normalize_place_text(val)
+                if norm:
+                    city_district.append(norm)
+        for key in _ADMIN_STATE_KEYS:
+            val = address_details.get(key)
+            if isinstance(val, str) and val.strip():
+                norm = _normalize_place_text(val)
+                if norm:
+                    states.append(norm)
+        if city_district or states:
+            return city_district, states
+
+    # Fallback when only a formatted address string is available: split on commas
+    # and discard segments containing road/street tokens.
+    for raw_seg in (address or "").split(","):
+        seg = raw_seg.strip()
+        if not seg:
+            continue
+        if _ROAD_TOKEN_RE.search(seg):
+            continue
+        norm = _normalize_place_text(seg)
+        if norm:
+            city_district.append(norm)
+            states.append(norm)
+    return city_district, states
+
+
+def _token_phrase_in(key: str, candidates: Sequence[str]) -> bool:
+    """Exact normalized or word-bounded phrase match (never substring-inside-word)."""
+    norm_key = _normalize_place_text(key)
+    if not norm_key:
+        return False
+    pattern = re.compile(rf"(?<!\w){re.escape(norm_key)}(?!\w)")
+    return any(pattern.search(cand) is not None for cand in candidates)
+
+
+def match_seismic_zone(
+    address: str,
+    lat: float,
+    lon: float,
+    address_details: Optional[Dict[str, Any]] = None,
+) -> Tuple[Optional[str], Optional[float], str, str, Optional[str]]:
     """
     Matches district/city/state against BIS IS 1893:2016 static catalog.
     Returns (zone, zone_factor, standard, district_name, confidence_warning).
@@ -271,16 +352,16 @@ def match_seismic_zone(address: str, lat: float, lon: float) -> Tuple[Optional[s
     fallback_zone = table["_meta"].get("default_fallback_zone", "Zone III")
     fallback_factor = table["_meta"].get("default_fallback_factor", 0.16)
 
-    addr_lower = address.lower()
+    city_candidates, state_candidates = _extract_admin_candidates(address, address_details)
 
-    # 1. Match city/district override
-    for key, val in city_overrides.items():
-        if key in addr_lower:
+    # 1. Match city/district override (longest key first so e.g. 'navi mumbai' beats 'mumbai')
+    for key, val in sorted(city_overrides.items(), key=lambda kv: len(kv[0]), reverse=True):
+        if _token_phrase_in(key, city_candidates):
             return val["zone"], val["factor"], "BIS IS 1893:2016", key.title(), None
 
-    # 2. Match state baseline
-    for st_key, st_val in state_baselines.items():
-        if st_key in addr_lower:
+    # 2. Match state baseline (longest key first)
+    for st_key, st_val in sorted(state_baselines.items(), key=lambda kv: len(kv[0]), reverse=True):
+        if _token_phrase_in(st_key, state_candidates):
             return st_val["zone"], st_val["factor"], "BIS IS 1893:2016", st_key.title(), None
 
     # 3. Known regional coordinate clusters (moderate confidence only)
@@ -305,16 +386,27 @@ def match_seismic_zone(address: str, lat: float, lon: float) -> Tuple[Optional[s
     return fallback_zone, fallback_factor, "BIS IS 1893:2016", "Uncataloged District", warning
 
 
-def check_ndma_flags(address: str) -> Tuple[bool, bool]:
+def check_ndma_flags(
+    address: str,
+    address_details: Optional[Dict[str, Any]] = None,
+) -> Tuple[bool, bool]:
     """
-    Checks static NDMA flood-prone and cyclone-prone district flags.
+    Checks static NDMA flood-prone and cyclone-prone district flags using
+    structured administrative fields (or non-road comma segments) with
+    word-bounded normalized matching.
     Returns (is_flood_prone, is_cyclone_prone).
     """
     table = _load_ndma_table()
-    addr_lower = address.lower()
+    city_candidates, _ = _extract_admin_candidates(address, address_details)
 
-    flood_prone = any(item["name"] in addr_lower for item in table.get("flood_prone_districts", []))
-    cyclone_prone = any(item["name"] in addr_lower for item in table.get("cyclone_prone_districts", []))
+    flood_prone = any(
+        _token_phrase_in(item["name"], city_candidates)
+        for item in table.get("flood_prone_districts", [])
+    )
+    cyclone_prone = any(
+        _token_phrase_in(item["name"], city_candidates)
+        for item in table.get("cyclone_prone_districts", [])
+    )
     return flood_prone, cyclone_prone
 
 
@@ -357,6 +449,7 @@ async def evaluate_hazard_profile(
     elevation_m: float,
     address: str,
     raw_telemetry: Optional[Tuple[Any, Any, Any]] = None,
+    address_details: Optional[Dict[str, Any]] = None,
 ) -> Tuple[HazardProfile, List[str]]:
     """
     Evaluates comprehensive hazard history and climate stress profile.
@@ -388,7 +481,9 @@ async def evaluate_hazard_profile(
     if s_fallback:
         warnings.append("USGS earthquake catalog unreachable. Regional seismic baseline applied.")
 
-    zone, z_factor, std_cit, district_name, z_warn = match_seismic_zone(address, lat, lon)
+    zone, z_factor, std_cit, district_name, z_warn = match_seismic_zone(
+        address, lat, lon, address_details=address_details
+    )
     if z_warn:
         warnings.append(z_warn)
 
@@ -429,7 +524,9 @@ async def evaluate_hazard_profile(
         flood_prone_ndma = False
         cyclone_prone_ndma = False
     else:
-        flood_prone_ndma, cyclone_prone_ndma = check_ndma_flags(address)
+        flood_prone_ndma, cyclone_prone_ndma = check_ndma_flags(
+            address, address_details=address_details
+        )
     ratio = flood_ratio
 
     f_warning: Optional[str] = None

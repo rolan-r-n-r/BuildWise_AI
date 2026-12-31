@@ -29,6 +29,9 @@ async def fetch_reverse_geocode(lat: float, lon: float) -> Tuple[str, bool]:
             parts = [p.strip() for p in display_name.split(",")]
             shortened = ", ".join(parts[:4]) if len(parts) > 4 else display_name
             cache.set(lat, lon, "geocode", shortened)
+            probe_details = probe_cache.get(f"rev_details:{lat:.4f}:{lon:.4f}")
+            if isinstance(probe_details, dict):
+                cache.set(lat, lon, "geocode_details", dict(probe_details))
             return shortened, False
     except Exception:
         pass
@@ -53,6 +56,9 @@ async def fetch_reverse_geocode(lat: float, lon: float) -> Tuple[str, bool]:
                         parts = [p.strip() for p in display_name.split(",")]
                         shortened = ", ".join(parts[:4]) if len(parts) > 4 else display_name
                         cache.set(lat, lon, "geocode", shortened)
+                        addr_details = data.get("address")
+                        if isinstance(addr_details, dict):
+                            cache.set(lat, lon, "geocode_details", dict(addr_details))
                         try:
                             from app.services.geocode_service import _cache as probe_cache
                             probe_cache.set(f"rev:{lat:.4f}:{lon:.4f}", {
@@ -62,6 +68,8 @@ async def fetch_reverse_geocode(lat: float, lon: float) -> Tuple[str, bool]:
                                 "is_fallback": False,
                                 "cached": False,
                             })
+                            if isinstance(addr_details, dict):
+                                probe_cache.set(f"rev_details:{lat:.4f}:{lon:.4f}", dict(addr_details))
                         except Exception:
                             pass
                         return shortened, False
