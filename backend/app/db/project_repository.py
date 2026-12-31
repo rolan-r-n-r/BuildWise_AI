@@ -1,5 +1,6 @@
 import json
 import logging
+import sqlite3
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -15,6 +16,16 @@ from app.schemas.project import (
     ProjectUpdate,
     RecommendationExecutionSummary,
 )
+
+
+def _is_unique_violation(exc: BaseException) -> bool:
+    """Detect SQLite IntegrityError or PostgreSQL UniqueViolation across dialects."""
+    if isinstance(exc, sqlite3.IntegrityError):
+        return "unique" in str(exc).lower()
+    if type(exc).__name__ == "UniqueViolation":
+        return True
+    msg = str(exc).lower()
+    return "unique constraint" in msg or "duplicate key value violates unique constraint" in msg
 
 
 def strip_redundant_alternative_svgs(floor_plan_data: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -167,52 +178,60 @@ class ProjectRepository:
                 or cost_est.get("total_cost_inr")
             )
 
-        with get_connection(db_path) as conn:
-            conn.execute(
-                """
-                INSERT INTO projects (
-                    id, user_id, name, description, latitude, longitude, formatted_address,
-                    building_typology, floors, built_up_area_sqft, composite_score,
-                    total_cost_inr, is_bookmarked, boundary_json, parameters_json,
-                    analysis_summary_json, analysis_result_json, floor_plan_json,
-                    site_vision_json, created_at, updated_at
-                ) VALUES (
-                    ?, ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?,
-                    ?, ?, ?
+        try:
+            with get_connection(db_path) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO projects (
+                        id, user_id, name, description, latitude, longitude, formatted_address,
+                        building_typology, floors, built_up_area_sqft, composite_score,
+                        total_cost_inr, is_bookmarked, boundary_json, parameters_json,
+                        analysis_summary_json, analysis_result_json, floor_plan_json,
+                        site_vision_json, created_at, updated_at
+                    ) VALUES (
+                        ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?,
+                        ?, ?, ?, ?,
+                        ?, ?, ?,
+                        ?, ?, ?
+                    )
+                    """,
+                    (
+                        proj_id,
+                        user_id,
+                        project.name.strip(),
+                        project.description.strip() if project.description else None,
+                        project.latitude,
+                        project.longitude,
+                        project.formatted_address,
+                        typology,
+                        floors,
+                        built_up_area,
+                        composite_score,
+                        total_cost_inr,
+                        1 if project.is_bookmarked else 0,
+                        _serialize_json(project.boundary),
+                        _serialize_json(project.parameters),
+                        _serialize_json(project.analysis_summary),
+                        _serialize_json(project.analysis_data),
+                        _serialize_json(strip_redundant_alternative_svgs(project.floor_plan_data)),
+                        _serialize_json(project.site_vision_data),
+                        now,
+                        now,
+                    ),
                 )
-                """,
-                (
-                    proj_id,
-                    user_id,
-                    project.name.strip(),
-                    project.description.strip() if project.description else None,
-                    project.latitude,
-                    project.longitude,
-                    project.formatted_address,
-                    typology,
-                    floors,
-                    built_up_area,
-                    composite_score,
-                    total_cost_inr,
-                    1 if project.is_bookmarked else 0,
-                    _serialize_json(project.boundary),
-                    _serialize_json(project.parameters),
-                    _serialize_json(project.analysis_summary),
-                    _serialize_json(project.analysis_data),
-                    _serialize_json(strip_redundant_alternative_svgs(project.floor_plan_data)),
-                    _serialize_json(project.site_vision_data),
-                    now,
-                    now,
-                ),
-            )
-            conn.commit()
+                conn.commit()
 
-            cursor = conn.execute("SELECT * FROM projects WHERE id = ?", (proj_id,))
-            row = cursor.fetchone()
-            detail = _row_to_detail(row)
+                cursor = conn.execute("SELECT * FROM projects WHERE id = ?", (proj_id,))
+                row = cursor.fetchone()
+                detail = _row_to_detail(row)
+        except Exception as exc:
+            if _is_unique_violation(exc):
+                conflict = ProjectRepository.get_by_name(project.name, user_id=user_id, db_path=db_path)
+                conflict_id = conflict.id if conflict else "existing"
+                conflict_name = conflict.name if conflict else project.name.strip()
+                raise ValueError(f"PROJECT_EXISTS:{conflict_id}:{conflict_name}") from exc
+            raise
         if detail.floor_plan_data:
             try:
                 BlueprintVersionRepository.create_version(
@@ -314,15 +333,23 @@ class ProjectRepository:
             {where_clause}
         """
 
-        with get_connection(db_path) as conn:
-            cursor = conn.execute(update_sql, params)
-            if cursor.rowcount == 0:
-                return None
-            conn.commit()
+        try:
+            with get_connection(db_path) as conn:
+                cursor = conn.execute(update_sql, params)
+                if cursor.rowcount == 0:
+                    return None
+                conn.commit()
 
-            cursor = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,))
-            row = cursor.fetchone()
-            detail = _row_to_detail(row) if row else None
+                cursor = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,))
+                row = cursor.fetchone()
+                detail = _row_to_detail(row) if row else None
+        except Exception as exc:
+            if _is_unique_violation(exc):
+                conflict = ProjectRepository.get_by_name(project.name, user_id=user_id, db_path=db_path)
+                conflict_id = conflict.id if conflict else "existing"
+                conflict_name = conflict.name if conflict else project.name.strip()
+                raise ValueError(f"PROJECT_EXISTS:{conflict_id}:{conflict_name}") from exc
+            raise
         if detail and detail.floor_plan_data:
             try:
                 BlueprintVersionRepository.create_version(
@@ -454,13 +481,21 @@ class ProjectRepository:
 
         update_sql = f"UPDATE projects SET {', '.join(updates)} {where_clause}"
 
-        with get_connection(db_path) as conn:
-            cursor = conn.execute(update_sql, params)
-            if cursor.rowcount == 0:
-                return None
-            conn.commit()
+        try:
+            with get_connection(db_path) as conn:
+                cursor = conn.execute(update_sql, params)
+                if cursor.rowcount == 0:
+                    return None
+                conn.commit()
 
-            return ProjectRepository.get_by_id(project_id, user_id=user_id, db_path=db_path)
+                return ProjectRepository.get_by_id(project_id, user_id=user_id, db_path=db_path)
+        except Exception as exc:
+            if patch.name is not None and _is_unique_violation(exc):
+                conflict = ProjectRepository.get_by_name(patch.name, user_id=user_id, db_path=db_path)
+                conflict_id = conflict.id if conflict else "existing"
+                conflict_name = conflict.name if conflict else patch.name.strip()
+                raise ValueError(f"PROJECT_EXISTS:{conflict_id}:{conflict_name}") from exc
+            raise
 
     @staticmethod
     def delete(
