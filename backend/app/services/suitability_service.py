@@ -1,4 +1,3 @@
-import math
 from typing import Any, List, Optional, Tuple
 from app.schemas.response import FactorScore
 from app.services.methodology import slope_band_for, slope_score_for
@@ -164,8 +163,9 @@ def calculate_facility_score(
     Computes proximity to municipal utilities and civic services (0-100).
 
     When facility_count is measured via OpenStreetMap, scores based on verified
-    amenity density within 1.5 km. When unmeasured, falls back to an honest proxy
-    index with mandatory verification disclosure.
+    amenity density within 1.5 km. When unmeasured (Overpass unavailable),
+    returns an honest neutral 'unknown' state (50.0) matching road_access —
+    never a synthetic coordinate proxy.
     """
     if facility_count is not None:
         if facility_count >= 15:
@@ -200,30 +200,12 @@ def calculate_facility_score(
             )
         return score, status, details
 
-    utility_factor = (math.sin(lat * 0.8 + 1.2) ** 2 + math.cos(lon * 0.8 - 0.4) ** 2) / 2.0
-    score = round(60.0 + utility_factor * 35.0, 1)
-
-    proxy_prefix = "Modelled proxy index (not a measured survey): "
-    if score >= 80.0:
-        status = "optimal"
-        details = proxy_prefix + (
-            "Locality model suggests municipal electrical grid, water supply mains, and civic services are likely proximate. "
-            "Verify with the local authority."
-        )
-    elif score >= 60.0:
-        status = "acceptable"
-        details = proxy_prefix + (
-            "Locality model suggests a suburban infrastructure zone; utility lines likely available but on-site stormwater "
-            "soakway and septic connection may be required. Verify with the local authority."
-        )
-    else:
-        status = "critical"
-        details = proxy_prefix + (
-            "Locality model suggests a developing peripheral zone; independent borewell, rainwater harvesting, and off-grid "
-            "power provisions may be required. Verify with the local authority."
-        )
-
-    return score, status, details
+    return (
+        50.0,
+        "unknown",
+        "Facility proximity not measured (OpenStreetMap Overpass unavailable). "
+        "Neutral score applied with no proxy estimate fabricated; verify civic amenities manually with the local authority.",
+    )
 
 
 def evaluate_land_suitability(
@@ -297,16 +279,16 @@ def evaluate_land_suitability(
         details=e_details
     )
 
-    # 5. Facility Proximity (OpenStreetMap amenities or modelled proxy)
+    # 5. Facility Proximity (OpenStreetMap amenities or honest unknown)
     p_score, p_status, p_details = calculate_facility_score(lat, lon, facility_count=facility_count)
     if facility_count is not None:
         facility_name = "Proximity to Facilities (OpenStreetMap)"
         facility_unit = "mapped facilities (1.5 km)"
-        facility_raw = float(facility_count)
+        facility_raw: Optional[float] = float(facility_count)
     else:
-        facility_name = "Proximity to Facilities (Modelled Proxy)"
-        facility_unit = "modelled index (0-100)"
-        facility_raw = p_score
+        facility_name = "Proximity to Facilities"
+        facility_unit = "not measured"
+        facility_raw = None
 
     factor_facility = FactorScore(
         factor_id="facility_proximity",
