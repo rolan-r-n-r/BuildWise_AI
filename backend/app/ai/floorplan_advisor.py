@@ -28,8 +28,9 @@ from app.config import settings
 from app.schemas.remediation import AdvisoryIn, AdvisoryMeta, AdvisoryOut
 from app.services.ai_narrative import sanitize_narrative
 
-CACHE: "OrderedDict[str, Tuple[Optional[str], Dict[str, str], AdvisoryMeta]]" = OrderedDict()
+CACHE: "OrderedDict[str, Tuple[float, Optional[str], Dict[str, str], AdvisoryMeta]]" = OrderedDict()
 CACHE_MAX = 64
+CACHE_TTL_SECONDS = 3600.0
 ADVISOR_TIMEOUT_S = 7.0
 
 SYSTEM_PROMPT = (
@@ -239,8 +240,11 @@ def _cache_get(key: str) -> Optional[Tuple[Optional[str], Dict[str, str], Adviso
     hit = CACHE.get(key)
     if hit is None:
         return None
+    cached_at, narrative, notes, meta = hit
+    if time.monotonic() - cached_at >= CACHE_TTL_SECONDS:
+        CACHE.pop(key, None)
+        return None
     CACHE.move_to_end(key)
-    narrative, notes, meta = hit
     return narrative, notes, meta.model_copy(update={"cached": True})
 
 
@@ -250,7 +254,7 @@ def _cache_put(
     notes: Dict[str, str],
     meta: AdvisoryMeta,
 ) -> None:
-    CACHE[key] = (narrative, notes, meta)
+    CACHE[key] = (time.monotonic(), narrative, notes, meta)
     CACHE.move_to_end(key)
     while len(CACHE) > CACHE_MAX:
         CACHE.popitem(last=False)
@@ -504,16 +508,16 @@ async def _ask_ollama(
     base_url: Optional[str] = None,
     model: Optional[str] = None,
 ) -> Tuple[Optional[str], str, Optional[str]]:
-    from app.ai.ssrf import SSRFValidationError, validate_outbound_url
+    from app.ai.ssrf import SSRFValidationError, create_ssrf_safe_async_client
 
     target_url = (base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
     try:
-        validated = validate_outbound_url(target_url)
+        validated, client_ctx = create_ssrf_safe_async_client(target_url, timeout=ADVISOR_TIMEOUT_S)
     except SSRFValidationError as exc:
         return None, "unavailable", f"SSRF blocked: {exc}"
     target_model = model or "llama3:latest"
     try:
-        async with httpx.AsyncClient(timeout=ADVISOR_TIMEOUT_S) as client:
+        async with client_ctx as client:
             resp = await client.post(
                 f"{validated}/api/chat",
                 json={
@@ -561,7 +565,6 @@ async def advise(
     if execution_mode == "deterministic" or active_provider in ("mock", "deterministic", "none"):
         reason = fallback_reason or "Advisor disabled (deterministic summary only)"
         meta = _fallback_meta(reason, provider_requested=active_provider)
-        _cache_put(cache_key, None, {}, meta)
         return AdvisoryOut(narrative=None, meta=meta)
 
     if active_provider == "groq":
@@ -571,7 +574,6 @@ async def advise(
                 "GROQ_API_KEY (or AI provider key) is not configured. Using deterministic summary only.",
                 provider_requested="groq",
             )
-            _cache_put(cache_key, None, {}, meta)
             return AdvisoryOut(narrative=None, meta=meta)
         try:
             if active_model:
@@ -587,7 +589,6 @@ async def advise(
                 "GEMINI_API_KEY (or AI provider key) is not configured. Using deterministic summary only.",
                 provider_requested="gemini",
             )
-            _cache_put(cache_key, None, {}, meta)
             return AdvisoryOut(narrative=None, meta=meta)
         raw, used, error = await _ask_gemini(payload, effective_api_key, model=active_model)
     elif active_provider == "openai":
@@ -597,7 +598,6 @@ async def advise(
                 "OpenAI API key is not configured. Using deterministic summary only.",
                 provider_requested="openai",
             )
-            _cache_put(cache_key, None, {}, meta)
             return AdvisoryOut(narrative=None, meta=meta)
         raw, used, error = await _ask_openai(payload, effective_api_key, model=active_model)
     elif active_provider == "anthropic":
@@ -607,7 +607,6 @@ async def advise(
                 "Anthropic API key is not configured. Using deterministic summary only.",
                 provider_requested="anthropic",
             )
-            _cache_put(cache_key, None, {}, meta)
             return AdvisoryOut(narrative=None, meta=meta)
         raw, used, error = await _ask_anthropic(payload, effective_api_key, model=active_model)
     elif active_provider == "ollama":
@@ -617,7 +616,6 @@ async def advise(
             f"Unsupported AI provider '{active_provider}'. Using deterministic summary only.",
             provider_requested=active_provider,
         )
-        _cache_put(cache_key, None, {}, meta)
         return AdvisoryOut(narrative=None, meta=meta)
 
     if raw is None:
@@ -625,7 +623,6 @@ async def advise(
             error or f"{active_provider.title()} advisor unavailable",
             provider_requested=active_provider,
         )
-        _cache_put(cache_key, None, {}, meta)
         return AdvisoryOut(narrative=None, meta=meta)
 
     why_raw, notes_raw = split_sections(raw, [o.id for o in payload.options])

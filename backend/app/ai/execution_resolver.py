@@ -149,7 +149,12 @@ class ExecutionResolver:
                 fallback_reason=f"Failed to decrypt credentials for {clean_target.title()}. Re-saving the key may resolve this."
             )
 
-        selected_model = requested_model or cred.selected_model or pref.preferred_model
+        pref_matches_provider = (pref.preferred_provider or "").strip().lower() == clean_target
+        selected_model = (
+            requested_model
+            or cred.selected_model
+            or (pref.preferred_model if pref_matches_provider else None)
+        )
         return ExecutionPlan(
             execution_mode="byok_ai",
             provider=clean_target,

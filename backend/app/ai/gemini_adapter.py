@@ -257,6 +257,8 @@ class GeminiExplanationAdapter(BaseExplanationAdapter):
             )
 
         start_time = time.time()
+        deadline = time.monotonic() + 25.0
+        max_dynamic_models = 3
         user_prompt = build_rich_site_analysis_prompt(analysis_data)
         gemini_schema = to_gemini_schema(get_analysis_schema_dict())
 
@@ -272,15 +274,22 @@ class GeminiExplanationAdapter(BaseExplanationAdapter):
         last_status_code: Optional[int] = None
         last_exc: Optional[Exception] = None
         dynamic_discovery_performed = False
+        idx = 0
 
-        for target_model in candidate_models:
+        while idx < len(candidate_models):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.5:
+                last_error = f"Gemini deadline exceeded after {round(time.time() - start_time, 1)}s"
+                break
+            target_model = candidate_models[idx]
+            idx += 1
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{target_model}:generateContent"
             headers = {
                 "x-goog-api-key": self.api_key,
                 "Content-Type": "application/json",
             }
             try:
-                async with httpx.AsyncClient(timeout=15.0) as client:
+                async with httpx.AsyncClient(timeout=min(15.0, remaining)) as client:
                     payload = {
                         "systemInstruction": {"parts": [{"text": CIVIL_ENGINEER_SYSTEM_PROMPT}]},
                         "contents": [{"parts": [{"text": user_prompt}]}],
@@ -311,9 +320,13 @@ class GeminiExplanationAdapter(BaseExplanationAdapter):
                         if not dynamic_discovery_performed:
                             dynamic_discovery_performed = True
                             _, _, live_models = await validate_gemini_key(self.api_key)
+                            added = 0
                             for live_m in live_models:
                                 if live_m not in candidate_models:
                                     candidate_models.append(live_m)
+                                    added += 1
+                                    if added >= max_dynamic_models:
+                                        break
                     else:
                         last_status_code = resp.status_code
                         last_exc = None

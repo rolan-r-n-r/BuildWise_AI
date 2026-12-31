@@ -591,14 +591,23 @@ async def generate_room_program(
                 seen_m = set()
                 candidate_models = [m for m in candidate_models if not (m in seen_m or seen_m.add(m))]
                 discovered_dynamic = False
+                deadline = time.monotonic() + 20.0
+                max_dynamic_models = 3
+                idx = 0
 
-                for target_model in candidate_models:
+                while idx < len(candidate_models):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0.5:
+                        logger.warning("Gemini room program deadline exceeded; using fallback.")
+                        break
+                    target_model = candidate_models[idx]
+                    idx += 1
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{target_model}:generateContent"
                     headers = {
                         "x-goog-api-key": target_key,
                         "Content-Type": "application/json",
                     }
-                    async with httpx.AsyncClient(timeout=12.0) as client:
+                    async with httpx.AsyncClient(timeout=min(12.0, remaining)) as client:
                         payload = {
                             "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
                             "contents": [{"parts": [{"text": user_prompt}]}],
@@ -622,9 +631,13 @@ async def generate_room_program(
                             discovered_dynamic = True
                             from app.ai.gemini_adapter import validate_gemini_key
                             _, _, live_models = await validate_gemini_key(target_key)
+                            added = 0
                             for lm in live_models:
                                 if lm not in candidate_models:
                                     candidate_models.append(lm)
+                                    added += 1
+                                    if added >= max_dynamic_models:
+                                        break
             except Exception as e:
                 logger.warning(f"Gemini room program generation failed: {e}")
 
@@ -689,12 +702,12 @@ async def generate_room_program(
 
     elif selected_provider == "ollama":
         try:
-            from app.ai.ssrf import validate_outbound_url
+            from app.ai.ssrf import create_ssrf_safe_async_client
 
             target_base = (base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
-            validated_base = validate_outbound_url(target_base)
+            validated_base, client_ctx = create_ssrf_safe_async_client(target_base, timeout=20.0)
             target_model = model or "llama3:latest"
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with client_ctx as client:
                 payload = {
                     "model": target_model,
                     "format": "json",

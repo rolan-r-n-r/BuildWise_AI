@@ -29,7 +29,7 @@ from app.schemas.blueprint_ai import (
 from app.config import settings
 from app.ai.execution_resolver import ExecutionResolver
 from app.ai.errors import ProviderErrorCode, ProviderHTTPStatusError, classify_provider_error
-from app.ai.ssrf import validate_outbound_url
+from app.ai.ssrf import create_ssrf_safe_async_client
 
 logger = logging.getLogger(__name__)
 
@@ -616,7 +616,7 @@ class BlueprintAIAdvisorService:
             fallback_resp.meta["error_code"] = err_info.code
             fallback_resp.meta["is_credential_failure"] = err_info.is_credential_failure
 
-            self._save_cache(cache_key, fallback_resp)
+            # Do not cache transient upstream failures/fallbacks as successful results
             return fallback_resp
 
     async def _execute_ai_analysis(
@@ -770,7 +770,7 @@ class BlueprintAIAdvisorService:
 
         elif plan.provider == "ollama":
             target_base = (plan.base_url or settings.OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
-            validated_base = validate_outbound_url(target_base)
+            validated_base, client_ctx = create_ssrf_safe_async_client(target_base, timeout=20.0)
             url = f"{validated_base}/api/chat"
             schema_str = json.dumps(BlueprintAIAnalysisResponse.model_json_schema(), indent=2)
             payload = {
@@ -783,7 +783,7 @@ class BlueprintAIAdvisorService:
                 ],
                 "options": {"temperature": 0.2},
             }
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with client_ctx as client:
                 resp = await client.post(url, json=payload)
                 if resp.status_code != 200:
                     raise ProviderHTTPStatusError(
