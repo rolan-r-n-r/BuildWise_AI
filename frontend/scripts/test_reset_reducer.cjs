@@ -174,7 +174,7 @@ function makeWindow() {
     sessionEpoch: 4,
   };
   const frozen = JSON.stringify(dirty);
-  const reset = sessionDataReducer(dirty, { type: 'reset', provider: 'groq' });
+  const reset = sessionDataReducer(dirty, { type: 'reset', provider: 'deterministic' });
 
   check(JSON.stringify(dirty) === frozen, 'the input state is not mutated (purity)');
   check(
@@ -219,7 +219,7 @@ function makeWindow() {
   console.log('\n[3] Reset is a rebuild (no stale keys), idempotent modulo epoch');
   const keySet = (s) => Object.keys(s).sort().join(',');
   check(keySet(reset) === keySet(firstRun), 'reset has exactly the first-run key set');
-  const twice = sessionDataReducer(reset, { type: 'reset', provider: 'groq' });
+  const twice = sessionDataReducer(reset, { type: 'reset', provider: 'deterministic' });
   check(
     JSON.stringify({ ...twice, sessionEpoch: 0 }) ===
       JSON.stringify({ ...reset, sessionEpoch: 0 }),

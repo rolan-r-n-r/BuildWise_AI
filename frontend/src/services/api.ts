@@ -376,20 +376,19 @@ export async function downloadPdfReport(
 
 export async function parseRequirements(
   requirementsText: string,
-  aiProvider: string = 'groq',
+  aiProvider?: string,
   signal?: AbortSignal
 ): Promise<ExtractedClientConstraints> {
   try {
+    const body: Record<string, string> = { requirements_text: requirementsText };
+    if (aiProvider) body.ai_provider = aiProvider;
     const resp = await fetch(`${API_BASE_URL}/api/parse-requirements`, {
       method: 'POST',
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        requirements_text: requirementsText,
-        ai_provider: aiProvider,
-      }),
+      body: JSON.stringify(body),
       signal,
     });
 

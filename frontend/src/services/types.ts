@@ -1410,6 +1410,7 @@ export interface ExecutionReceipt {
   diff: Record<string, any>;
   applied_patch: Record<string, any>;
   resulting_version_id?: string | null;
+  persistence_warning?: string | null;
   floor_plan?: FloorPlanResponse | null;
   error?: string | null;
   duration_ms: number;

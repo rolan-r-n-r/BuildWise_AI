@@ -1009,10 +1009,17 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
       setLocalFloorPlan(updatedPlan);
       setLastRequest({ ...baseReq, ...appliedPatch });
       onFloorPlanGenerated?.(updatedPlan);
-      pushToast({
-        message: `Applied "${option.title}" (${receipt.status}). Verdict: ${receipt.after_summary?.verdict ?? 'updated'}.`,
-        tone: 'success',
-      });
+      if (receipt.persistence_warning) {
+        pushToast({
+          message: `Applied "${option.title}" (${receipt.status}), but version history was not saved: ${receipt.persistence_warning}`,
+          tone: 'warning',
+        });
+      } else {
+        pushToast({
+          message: `Applied "${option.title}" (${receipt.status}). Verdict: ${receipt.after_summary?.verdict ?? 'updated'}.`,
+          tone: 'success',
+        });
+      }
     } catch (err: any) {
       const msg = err?.message || 'Recommendation execution failed; previous blueprint preserved.';
       setErrorMessage(msg);

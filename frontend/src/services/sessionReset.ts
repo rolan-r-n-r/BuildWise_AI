@@ -49,11 +49,11 @@ export const PRISTINE_REQUEST: AnalysisParams = {
   quality_grade: 'standard',
   building_typology: 'residential_single',
   floors: 1,
-  ai_provider: 'groq',
+  ai_provider: 'deterministic',
   ground_coverage_ratio: 0.6,
 };
 
-export type AiProvider = 'groq' | 'gemini' | 'mock';
+export type AiProvider = 'deterministic' | 'groq' | 'gemini' | 'mock';
 
 /**
  * Every reset-critical datum the app holds. UI-only state (report tab, scroll
@@ -110,7 +110,7 @@ export type SessionDataAction =
  */
 export function createInitialSessionData(
   deepLinkSite: SiteLocation | null = null,
-  provider: AiProvider = 'groq',
+  provider: AiProvider = 'deterministic',
 ): SessionDataState {
   return {
     site: deepLinkSite ?? DEFAULT_SITE,
@@ -130,7 +130,7 @@ export function createInitialSessionData(
 }
 
 /** The pristine state a reset must produce. */
-export function pristineSessionData(provider: AiProvider = 'groq'): SessionDataState {
+export function pristineSessionData(provider: AiProvider = 'deterministic'): SessionDataState {
   return createInitialSessionData(null, provider);
 }
 
@@ -148,7 +148,7 @@ export function sessionDataReducer(
 ): SessionDataState {
   switch (action.type) {
     case 'reset': {
-      const pristine = pristineSessionData(action.provider ?? 'groq');
+      const pristine = pristineSessionData(action.provider ?? 'deterministic');
       return { ...pristine, sessionEpoch: state.sessionEpoch + 1 };
     }
     case 'site':
@@ -354,7 +354,7 @@ export function loadActiveSession(): Partial<SessionDataState> | null {
  */
 export function restoreSessionData(
   deepLinkSite: SiteLocation | null = null,
-  provider: AiProvider = 'groq',
+  provider: AiProvider = 'deterministic',
 ): SessionDataState {
   const pristine = createInitialSessionData(deepLinkSite, provider);
   if (typeof window === 'undefined') return pristine;
