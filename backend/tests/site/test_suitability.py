@@ -90,11 +90,26 @@ def test_road_access_score_uses_real_distance_not_trig_proxy():
     assert "not measured" in details_unknown.lower()
 
 
-def test_facility_score_is_labelled_proxy():
-    """Facility proximity must disclose that it is a modelled proxy."""
-    _, _, details = calculate_facility_score(12.97, 77.59)
-    assert "proxy" in details.lower()
+def test_facility_score_is_honest_unknown_when_unavailable():
+    """BW-AUD-12 regression: unavailable Overpass facility lookup returns neutral unknown, never a trig proxy."""
+    score, status, details = calculate_facility_score(12.97, 77.59)
+    assert score == 50.0
+    assert status == "unknown"
+    assert "not measured" in details.lower()
     assert "verify" in details.lower()
+    # Different coordinates must produce the exact same neutral score (no trig variance)
+    score_other, status_other, _ = calculate_facility_score(28.61, 77.20)
+    assert (score_other, status_other) == (50.0, "unknown")
+
+    # evaluate_land_suitability must also keep raw_value=None and status='unknown'
+    climate = {"temperature_max_c": 30.0, "temperature_min_c": 18.0, "wind_speed_kmh": 10.0, "annual_precipitation_mm": 800.0}
+    _, _, factors = evaluate_land_suitability(
+        lat=12.97, lon=77.59, elevation_m=900.0, slope_pct=2.0, climate=climate, facility_count=None
+    )
+    fac_factor = next(f for f in factors if f.factor_id == "facility_proximity")
+    assert fac_factor.status == "unknown"
+    assert fac_factor.raw_value is None
+    assert fac_factor.unit == "not measured"
 
 
 def test_facility_score_osm_measured():

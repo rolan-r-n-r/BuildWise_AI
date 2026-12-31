@@ -36,11 +36,25 @@ def pytest_runtest_setup(item):
 
 @pytest.fixture(autouse=True)
 def clear_caches_between_tests():
+    from app.main import (
+        _ai_assist_limiter,
+        _floorplan_limiter,
+        _report_limiter,
+        _vision_limiter,
+    )
     cache.clear()
     hazard_cache.clear()
+    _floorplan_limiter.clear()
+    _report_limiter.clear()
+    _vision_limiter.clear()
+    _ai_assist_limiter.clear()
     yield
     cache.clear()
     hazard_cache.clear()
+    _floorplan_limiter.clear()
+    _report_limiter.clear()
+    _vision_limiter.clear()
+    _ai_assist_limiter.clear()
 
 
 @pytest.fixture

@@ -1024,10 +1024,15 @@ def test_bw018_csrf_origin_referer_protection_on_cookie_mutations(multi_user_env
         r_prod_missing = client.put("/api/ai/preference", json=payload)
         assert r_prod_missing.status_code == 403
 
-        # 5. Production + legitimate Vercel origin & preview deployment -> ALLOWED (200)
+        # 5. Production + explicitly allowlisted origins -> ALLOWED (200)
+        #    while unallowlisted lookalike Vercel deployments -> REJECTED (403)
+        monkeypatch.setattr(
+            settings,
+            "CORS_ORIGINS",
+            ["https://buildwise-studio.vercel.app", "http://localhost:5173"],
+        )
         for trusted_origin in (
             "https://buildwise-studio.vercel.app",
-            "https://buildwise-studio-git-main-team.vercel.app",
             "http://localhost:5173",
         ):
             r_ok = client.put(
@@ -1036,6 +1041,14 @@ def test_bw018_csrf_origin_referer_protection_on_cookie_mutations(multi_user_env
                 headers={"Origin": trusted_origin},
             )
             assert r_ok.status_code == 200, (trusted_origin, r_ok.text)
+
+        # Lookalike Vercel subdomain must NOT be trusted without explicit regex/allowlist
+        r_lookalike = client.put(
+            "/api/ai/preference",
+            json=payload,
+            headers={"Origin": "https://buildwise-studio-git-main-team.vercel.app"},
+        )
+        assert r_lookalike.status_code == 403, r_lookalike.text
     finally:
         client.cookies.clear()
 

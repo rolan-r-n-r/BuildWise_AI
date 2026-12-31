@@ -638,9 +638,49 @@ def test_cors_origins_json_array_parsing():
 
 
 def test_cors_vercel_origin_allowed():
-    """Verify that Vercel origins are allowed by CORS policy."""
+    """Verify that explicitly allowlisted origins pass preflight with credentials."""
+    from fastapi import FastAPI
+    from fastapi.middleware.cors import CORSMiddleware
+    from app.config import Settings
+
+    # Default Settings.CORS_ORIGIN_REGEX must be disabled (no permissive Vercel wildcard).
+    # Evaluate config.py freshly with CORS_ORIGIN_REGEX unset so class-import caching cannot mask it.
+    import os
+    import runpy
+    from pathlib import Path
+    from unittest.mock import patch as _patch
+    with _patch.dict(os.environ, {}, clear=False):
+        os.environ.pop("CORS_ORIGIN_REGEX", None)
+        with _patch("dotenv.load_dotenv"):
+            fresh_cfg = runpy.run_path(str(Path(__file__).resolve().parents[2] / "app" / "config.py"))
+        assert fresh_cfg["Settings"].CORS_ORIGIN_REGEX is None
+
+    # Current app allows explicitly configured localhost origin
     c = TestClient(app)
-    resp = c.options(
+    resp_local = c.options(
+        "/api/floorplan/remediation",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert resp_local.status_code == 200
+    assert resp_local.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert resp_local.headers.get("access-control-allow-credentials") == "true"
+
+    # Explicit production origin works when listed in CORS_ORIGINS
+    mini = FastAPI()
+    mini.add_middleware(
+        CORSMiddleware,
+        allow_origins=["https://buildwise-studio.vercel.app"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    mini.post("/api/floorplan/remediation")(lambda: {"ok": True})
+    c_prod = TestClient(mini)
+    resp = c_prod.options(
         "/api/floorplan/remediation",
         headers={
             "Origin": "https://buildwise-studio.vercel.app",
@@ -650,6 +690,63 @@ def test_cors_vercel_origin_allowed():
     )
     assert resp.status_code == 200
     assert resp.headers.get("access-control-allow-origin") == "https://buildwise-studio.vercel.app"
+    assert resp.headers.get("access-control-allow-credentials") == "true"
+
+
+@pytest.mark.parametrize(
+    "evil_origin",
+    [
+        "https://buildwise-evil-attacker.vercel.app",
+        "https://buildwise-studio-phish.vercel.app",
+        "https://buildwise.vercel.app.evil.com",
+        "https://buildwise-studio.vercel.app:8443",
+        "null",
+        "not-a-url",
+    ],
+)
+def test_cors_and_csrf_reject_untrusted_origins(evil_origin):
+    """BW-AUD-01 regression: untrusted lookalike Vercel subdomains/origins must fail CORS and CSRF."""
+    c = TestClient(app)
+    # 1. Credentialed CORS preflight must NOT echo the untrusted origin
+    preflight = c.options(
+        "/api/projects",
+        headers={
+            "Origin": evil_origin,
+            "Access-Control-Request-Method": "DELETE",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert preflight.headers.get("access-control-allow-origin") != evil_origin
+
+    # 2. Cookie-authenticated mutation must be blocked with 403 by CSRF guard
+    c.cookies.set("better-auth.session_token", "fake-session-token")
+    try:
+        mut = c.post(
+            "/api/projects",
+            json={"name": "csrf"},
+            headers={"Origin": evil_origin},
+        )
+    finally:
+        c.cookies.clear()
+    assert mut.status_code == 403
+    assert "CSRF" in mut.json()["detail"]
+
+
+def test_csrf_regex_uses_fullmatch():
+    """BW-AUD-01 regression: an unanchored CORS_ORIGIN_REGEX must not match suffix lookalikes."""
+    import re
+    import app.main as main_mod
+    from unittest.mock import MagicMock
+
+    orig = main_mod._CORS_ORIGIN_REGEX_COMPILED
+    try:
+        main_mod._CORS_ORIGIN_REGEX_COMPILED = re.compile(r"^https://preview\.buildwise\.app")
+        req = MagicMock()
+        req.base_url = "https://api.buildwise.app/"
+        assert main_mod._is_trusted_csrf_origin("https://preview.buildwise.app", req) is True
+        assert main_mod._is_trusted_csrf_origin("https://preview.buildwise.app.evil.com", req) is False
+    finally:
+        main_mod._CORS_ORIGIN_REGEX_COMPILED = orig
 
 
 def test_request_body_size_limit_rejection():

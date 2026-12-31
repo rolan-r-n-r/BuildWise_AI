@@ -71,6 +71,84 @@ def test_ndma_flags():
     assert cyclone_blr is False
 
 
+def test_hazard_no_false_positive_substring_matches():
+    """BW-AUD-02 regression: road names and substrings inside unrelated names must never misfire."""
+    # Kutchery Road, Bengaluru must NOT match Kutch (Zone V / cyclone)
+    z, f, _, dist, warn = match_seismic_zone("Kutchery Road, Ulsoor, Bengaluru, Karnataka", 12.97, 77.62)
+    assert z == "Zone II"
+    assert f == 0.10
+    assert dist == "Bengaluru"
+    assert warn is None
+    assert check_ndma_flags("Kutchery Road, Ulsoor, Bengaluru, Karnataka") == (False, False)
+
+    # Delhi Road, Meerut must NOT match Delhi (Zone IV)
+    z, f, _, dist, _ = match_seismic_zone("Delhi Road, Meerut, Uttar Pradesh", 28.98, 77.70)
+    assert z == "Zone III"
+    assert f == 0.16
+    assert dist == "Uttar Pradesh"
+
+    # Puri Road, Bhubaneswar must NOT match Puri (NDMA flood/cyclone)
+    assert check_ndma_flags("Puri Road, Bhubaneswar, Odisha") == (False, False)
+
+    # Tripuri, Jabalpur must NOT match Puri (NDMA flood/cyclone)
+    z, f, _, dist, _ = match_seismic_zone("Tripuri, Jabalpur, Madhya Pradesh", 23.18, 79.90)
+    assert z == "Zone II"
+    assert f == 0.10
+    assert dist == "Madhya Pradesh"
+    assert check_ndma_flags("Tripuri, Jabalpur, Madhya Pradesh") == (False, False)
+
+    # Mathane, Palghar must NOT match Thane
+    z, f, _, dist, _ = match_seismic_zone("Mathane, Palghar, Maharashtra", 19.69, 72.76)
+    assert z == "Zone III"
+    assert dist == "Maharashtra"
+
+    # Structured Nominatim address_details ignores 'road' completely
+    details = {
+        "road": "Kutchery Road",
+        "suburb": "Ulsoor",
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "country": "India",
+    }
+    z_s, f_s, _, dist_s, warn_s = match_seismic_zone(
+        "Kutchery Road, Ulsoor, Bengaluru, Karnataka", 12.97, 77.62, address_details=details
+    )
+    assert (z_s, f_s, dist_s, warn_s) == ("Zone II", 0.10, "Bengaluru", None)
+    assert check_ndma_flags(
+        "Kutchery Road, Ulsoor, Bengaluru, Karnataka", address_details=details
+    ) == (False, False)
+
+    # Valid exact/case/punctuation/multi-word matches still work
+    z_nm, _, _, dist_nm, _ = match_seismic_zone("  Vashi ,  Navi-Mumbai , Maharashtra ", 19.07, 72.99)
+    assert z_nm == "Zone III"
+    assert dist_nm == "Navi Mumbai"
+
+    z_nd, _, _, dist_nd, _ = match_seismic_zone("Connaught Place, NEW DELHI, Delhi", 28.61, 77.20)
+    assert z_nd == "Zone IV"
+    assert dist_nd == "New Delhi"
+
+    # Structured road-only / empty fields fall back safely without throwing
+    assert check_ndma_flags("Kutchery Road", address_details={"road": "Kutchery Road"}) == (False, False)
+
+
+@pytest.mark.asyncio
+async def test_evaluate_hazard_profile_rejects_false_positive_street_names():
+    """BW-AUD-02 end-to-end: evaluate_hazard_profile uses structured address_details and clean output."""
+    with patch("httpx.AsyncClient.get", side_effect=Exception("Network error")):
+        profile, _ = await evaluate_hazard_profile(
+            12.97,
+            77.62,
+            920.0,
+            "Kutchery Road, Ulsoor, Bengaluru, Karnataka",
+            address_details={"road": "Kutchery Road", "city": "Bengaluru", "state": "Karnataka"},
+        )
+        assert profile.seismic.zone == "Zone II"
+        assert profile.seismic.zone_factor == 0.10
+        assert profile.seismic.district == "Bengaluru"
+        assert profile.storm_cyclone.ndma_cyclone_prone is False
+        assert profile.flood.ndma_flood_prone is False
+
+
 def test_overall_hazard_aggregation_rules():
     # Amendment 7 test matrix
     # 1. Base max(flood, storm)
