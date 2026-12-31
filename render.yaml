@@ -21,9 +21,11 @@ services:
       - key: HOST
         value: 0.0.0.0
       - key: CORS_ORIGINS
-        sync: false # Set in Render Dashboard to your Vercel URL (e.g. https://buildwise-studio.vercel.app)
+        sync: false # Set in Render Dashboard to exact trusted frontend URL(s) (e.g. https://buildwise-studio.vercel.app)
       - key: CORS_ORIGIN_REGEX
-        value: ^https://(buildwise-studio[a-zA-Z0-9-]*|buildwise[a-zA-Z0-9-]*)\.vercel\.app$
+        sync: false # Leave blank in prod (recommended). If preview URLs are needed, restrict strictly to your own Vercel team/project hash regex.
+      - key: TRUSTED_PROXIES
+        sync: false # Set explicitly to verified Render ingress proxy IP(s)/CIDR(s) once confirmed in staging logs; do not use '*' unless platform guarantees header stripping.
       - key: ENABLE_SEGFORMER
         value: "false"
       - key: COOKIE_SAMESITE
