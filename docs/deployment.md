@@ -152,6 +152,23 @@ If any font file is missing in a deployed image, ReportLab falls back to Helveti
 
 ---
 
+## Automatic Sitemap & SEO
+
+Public indexable routes and SEO validation are centralized in [`frontend/scripts/sitemap.cjs`](../frontend/scripts/sitemap.cjs) (zero external dependencies), anchored to `https://buildwise-studio.vercel.app` and cross-checked against `frontend/index.html`, `frontend/public/robots.txt`, and `frontend/src/RouterRoot.tsx`.
+
+- **Build-time generation:** `sitemapPlugin()` in [`frontend/vite.config.ts`](../frontend/vite.config.ts) runs `writeAndValidateSitemap()` during `npm run build`, emitting a validated `dist/sitemap.xml` immediately on every Vercel push/deploy (preserving the committed `<lastmod>` if a shallow clone has no commit matching a route's source paths).
+- **Repository sync (GitHub Actions):** [`.github/workflows/update-sitemap.yml`](../.github/workflows/update-sitemap.yml) triggers on pushes to `main`/`master` touching public-page or SEO files (`frontend/src/landing/**`, `frontend/src/RouterRoot.tsx`, `frontend/index.html`, `frontend/public/brand/**`, `frontend/public/robots.txt`, `frontend/public/sitemap.xml`, `frontend/scripts/sitemap.cjs`). It checks out full history (`fetch-depth: 0`), runs `--write` and `--check`, and commits `[skip ci]` only when `frontend/public/sitemap.xml` actually changed (preventing empty commits and CI loops).
+- **Meaningful `lastmod` only:** `<lastmod>` advances only when commits touch a route's listed `sources` (e.g., `frontend/src/landing`, `frontend/index.html`, `frontend/public/brand` for `/`). `<priority>` and `<changefreq>` are intentionally omitted.
+- **Local commands (from `frontend/`):**
+  ```bash
+  npm run sitemap:generate   # regenerate & validate public/sitemap.xml
+  npm run sitemap:check      # validate public/sitemap.xml without modifying
+  npm run test:sitemap       # run regression suite (included in npm run gates)
+  ```
+- **Required GitHub setting:** Enable **Settings → Actions → General → Workflow permissions → Read and write permissions** so the bot commit can push back to `main`.
+
+---
+
 ## CI Pipeline
 
 Defined in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) on pushes to `master`/`main` and pull requests:

@@ -268,6 +268,7 @@ built tree (`vite preview` on port 4173 for `audit:landing`) or the dev servers 
 | `npm run test:validation-guards` | Coordinate guards, typology programme floor, and abort/request validation |
 | `npm run test:blueprint-reveal` · `test:blueprint-view-mode` | Progressive SVG reveal groups, sanitization, and CAD/Paper view modes |
 | `npm run test:plot-camera` | Plot camera framing and bounds calculation |
+| `npm run test:sitemap` · `sitemap:check` | Route-driven `sitemap.xml` XML validity, canonical domain, `robots.txt`/`RouterRoot.tsx` parity, no private/duplicate URLs, meaningful `lastmod`, and no misleading `<priority>`/`<changefreq>` |
 | `npm run test:verify-email` | Email verification OTP redirect and `ProtectedApp` verified-session routing |
 | `npm run test:design` | Design-token grammar and interaction primitives |
 | `npm run test:interaction` | Focus, keyboard and pressed-state behaviour |

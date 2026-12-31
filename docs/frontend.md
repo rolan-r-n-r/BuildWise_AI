@@ -70,7 +70,7 @@ Motion and density tokens (`--motion-duration-*`, `--motion-ease-*`, `--density-
 | `/preview` | `PreviewTrace` | Dev / `VITE_PREVIEW_PROTOTYPES=1` | Trace stage prototype. |
 | `*` | `NotFoundPage` | Public | 404 fallback (`noindex, nofollow`). |
 
-`updateDocumentSEO()` manages `<title>`, `robots`, `googlebot`, `og:url`, and canonical links per route.
+`updateDocumentSEO()` manages `<title>`, `robots`, `googlebot`, `og:url`, and canonical links per route. Public indexable routes and `sitemap.xml` generation/validation are centralized in [`frontend/scripts/sitemap.cjs`](../frontend/scripts/sitemap.cjs) (see [`docs/deployment.md`](deployment.md#automatic-sitemap--seo)).
 
 ---
 

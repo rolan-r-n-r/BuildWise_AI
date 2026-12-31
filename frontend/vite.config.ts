@@ -2,7 +2,6 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { firstScreenCss, firstScreenHtml } from './src/landing/heroCopy.ts'
 
@@ -252,42 +251,28 @@ function landingBoot(): Plugin {
 }
 
 /**
- * Stamps `dist/sitemap.xml` `<lastmod>` with the latest frontend commit date
- * during build so deployed output matches the pushed commit immediately
- * (paired with `.github/workflows/update-sitemap.yml`, which keeps
- * `frontend/public/sitemap.xml` in sync in Git).
+ * Generates and validates `dist/sitemap.xml` via `scripts/sitemap.cjs` during
+ * build so deployed output always reflects the exact route config and meaningful
+ * `lastmod` date on the very first push (paired with `.github/workflows/update-sitemap.yml`
+ * which keeps `frontend/public/sitemap.xml` synchronized in Git).
  */
-function sitemapLastmod(): Plugin {
+function sitemapPlugin(): Plugin {
   let outDir = 'dist'
   return {
-    name: 'bw-sitemap-lastmod',
+    name: 'bw-sitemap-generator',
     apply: 'build',
     configResolved(config) {
       outDir = config.build.outDir
     },
     closeBundle() {
-      const file = path.resolve(outDir, 'sitemap.xml')
-      if (!fs.existsSync(file)) return
-      let date = ''
-      try {
-        date = execFileSync(
-          'git',
-          ['log', '-1', '--format=%cs', '--', '.', ':!public/sitemap.xml'],
-          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
-        ).trim()
-      } catch {
-        return
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
-      const xml = fs.readFileSync(file, 'utf8')
-      const updated = xml.replace(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g, `<lastmod>${date}</lastmod>`)
-      if (updated !== xml) fs.writeFileSync(file, updated)
+      const { writeAndValidateSitemap } = require('./scripts/sitemap.cjs')
+      writeAndValidateSitemap({ outPath: path.resolve(outDir, 'sitemap.xml') })
     },
   }
 }
 
 export default defineConfig({
-  plugins: [react(), mapLibreWorker(), appRoutePreload(), landingBoot(), sitemapLastmod()],
+  plugins: [react(), mapLibreWorker(), appRoutePreload(), landingBoot(), sitemapPlugin()],
   server: {
     proxy: {
       '/api': {
