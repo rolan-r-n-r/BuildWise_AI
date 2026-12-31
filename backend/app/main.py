@@ -238,7 +238,7 @@ def _is_trusted_csrf_origin(origin_norm: str, request: Request) -> bool:
 
     if origin_norm in allowed:
         return True
-    if _CORS_ORIGIN_REGEX_COMPILED and _CORS_ORIGIN_REGEX_COMPILED.match(origin_norm):
+    if _CORS_ORIGIN_REGEX_COMPILED and _CORS_ORIGIN_REGEX_COMPILED.fullmatch(origin_norm):
         return True
     return False
 
@@ -357,8 +357,17 @@ async def limit_request_body_size(request: Request, call_next):
 # Sliding window in-memory rate limiter: 30 requests per 60 seconds per IP
 RATE_LIMIT_WINDOW_SEC = 60.0
 RATE_LIMIT_MAX_REQUESTS = 30
+def _consume_future_exception(fut: asyncio.Future) -> None:
+    """Retrieve exceptions from abandoned coalesced futures to avoid noisy asyncio warnings."""
+    if not fut.cancelled():
+        try:
+            fut.exception()
+        except Exception:
+            pass
+
+
 class _SlidingWindowLimiter:
-    """In-memory per-IP sliding-window rate limiter (single-process)."""
+    """In-memory per-client sliding-window rate limiter (single-process)."""
 
     def __init__(self, max_requests: int, window_sec: float, detail: str):
         self.max_requests = max_requests
@@ -375,15 +384,24 @@ class _SlidingWindowLimiter:
         for ip in idle:
             self.history.pop(ip, None)
 
-    def check(self, client_ip: str) -> None:
+    def clear(self) -> None:
+        self.history.clear()
+        self._last_prune = 0.0
+
+    def check(self, client_key: str) -> None:
         now = time.time()
         self.prune(now)
-        timestamps = [t for t in self.history[client_ip] if now - t < self.window_sec]
+        timestamps = [t for t in self.history[client_key] if now - t < self.window_sec]
         if len(timestamps) >= self.max_requests:
-            self.history[client_ip] = timestamps
-            raise HTTPException(status_code=429, detail=self.detail)
+            self.history[client_key] = timestamps
+            retry_after = max(1, int(math.ceil(self.window_sec - (now - timestamps[0]))))
+            raise HTTPException(
+                status_code=429,
+                detail=self.detail,
+                headers={"Retry-After": str(retry_after)},
+            )
         timestamps.append(now)
-        self.history[client_ip] = timestamps
+        self.history[client_key] = timestamps
 
 
 # Preserve legacy dict aliases for tests/callers inspecting histories directly
@@ -406,6 +424,30 @@ _wakeup_limiter = _SlidingWindowLimiter(
     WAKEUP_RATE_LIMIT_WINDOW_SEC,
     "Too many wake-up attempts. Please wait before retrying.",
 )
+FLOORPLAN_RATE_LIMIT_MAX_REQUESTS = 20
+_floorplan_limiter = _SlidingWindowLimiter(
+    FLOORPLAN_RATE_LIMIT_MAX_REQUESTS,
+    60.0,
+    "Rate limit exceeded (maximum 20 requests per minute) for floor plan solver endpoints.",
+)
+REPORT_RATE_LIMIT_MAX_REQUESTS = 20
+_report_limiter = _SlidingWindowLimiter(
+    REPORT_RATE_LIMIT_MAX_REQUESTS,
+    60.0,
+    "Rate limit exceeded (maximum 20 requests per minute) for PDF report generation.",
+)
+VISION_RATE_LIMIT_MAX_REQUESTS = 15
+_vision_limiter = _SlidingWindowLimiter(
+    VISION_RATE_LIMIT_MAX_REQUESTS,
+    60.0,
+    "Rate limit exceeded (maximum 15 requests per minute) for satellite vision analysis.",
+)
+AI_ASSIST_RATE_LIMIT_MAX_REQUESTS = 30
+_ai_assist_limiter = _SlidingWindowLimiter(
+    AI_ASSIST_RATE_LIMIT_MAX_REQUESTS,
+    60.0,
+    "Rate limit exceeded (maximum 30 requests per minute) for AI assistant endpoints.",
+)
 
 _client_request_history = _analysis_limiter.history
 _proxy_request_history = _proxy_limiter.history
@@ -416,6 +458,17 @@ def _prune_rate_histories(now: float) -> None:
     _analysis_limiter.prune(now)
     _proxy_limiter.prune(now)
     _wakeup_limiter.prune(now)
+    _floorplan_limiter.prune(now)
+    _report_limiter.prune(now)
+    _vision_limiter.prune(now)
+    _ai_assist_limiter.prune(now)
+
+
+def _rate_limit_key(request: Request, current_user: Optional[AuthenticatedUser] = None) -> str:
+    """Scope rate limits by verified user ID when signed in, else client IP."""
+    if current_user is not None and current_user.id:
+        return f"user:{current_user.id}"
+    return f"ip:{_client_ip(request)}"
 
 
 def _client_ip(request: Request) -> str:
@@ -718,6 +771,11 @@ async def analyze_site(
     elevation_m, slope_pct, elev_fallback = await elevation_task
 
     # Collect the pre-started hazard telemetry tasks and resolve hazard profile
+    from app.utils.cache_utils import cache as _site_cache
+    _addr_details = (
+        None if address_fallback else _site_cache.get(req.latitude, req.longitude, "geocode_details")
+    )
+
     async def _resolve_hazard_profile():
         raw_telemetry = (
             await seismic_task,
@@ -729,6 +787,7 @@ async def analyze_site(
             lon=req.longitude,
             elevation_m=elevation_m,
             address=address,
+            address_details=_addr_details if isinstance(_addr_details, dict) else None,
             raw_telemetry=raw_telemetry,
         )
 
@@ -865,7 +924,9 @@ async def analyze_site(
     road_score_for_value = road_score if road_measured else 70.0
 
     facility_factor = next((f for f in factors if f.factor_id == "facility_proximity"), None)
+    facility_measured = facility_factor is not None and facility_factor.status != "unknown"
     facility_score = facility_factor.score if facility_factor else 75.0
+    facility_score_for_value = facility_score if facility_measured else 70.0
 
     risks = identify_site_risks(
         slope_pct=slope_pct,
@@ -882,7 +943,7 @@ async def analyze_site(
         lon=req.longitude,
         address=address,
         road_score=road_score_for_value,
-        facility_score=facility_score,
+        facility_score=facility_score_for_value,
         built_up_area_sqft=req.built_up_area_sqft,
         floors=req.floors,
         total_construction_cost_inr=cost_estimate.total_estimated_cost_inr,
@@ -1097,10 +1158,15 @@ async def analyze_site(
 
 
 @app.post("/api/report")
-async def create_pdf_report(req: ReportRequest):
+async def create_pdf_report(
+    req: ReportRequest,
+    request: Request,
+    current_user: Optional[AuthenticatedUser] = Depends(get_optional_current_user),
+):
     """
     Compiles and streams a high-resolution, vector PDF engineering feasibility report.
     """
+    _report_limiter.check(_rate_limit_key(request, current_user))
     if not req.analysis_data:
         raise HTTPException(status_code=400, detail="Invalid request: Missing analysis data payload.")
 
@@ -1156,11 +1222,16 @@ async def create_pdf_report(req: ReportRequest):
         raise HTTPException(status_code=500, detail="An internal error occurred during PDF report generation.")
 
 @app.post("/api/site-vision", response_model=SiteVisionResponse)
-async def site_vision_analysis(req: SiteVisionRequest):
+async def site_vision_analysis(
+    req: SiteVisionRequest,
+    request: Request,
+    current_user: Optional[AuthenticatedUser] = Depends(get_optional_current_user),
+):
     """
     Executes ecological satellite vision analysis over Copernicus Sentinel-2 L2A imagery.
     Computes Green Cover Index, water detection, built-up ratio, and Tree Preservation Plan.
     """
+    _vision_limiter.check(_rate_limit_key(request, current_user))
     try:
         response = await analyze_site_vision(
             latitude=req.latitude,
@@ -1207,6 +1278,7 @@ def _get_rss_mb() -> float:
 @app.post("/api/generate-floorplan")
 async def create_generative_floorplan(
     req: FloorPlanRequest,
+    request: Request,
     format: Optional[str] = Query(default=None, description="Output format: 'json' or 'pdf'"),
     current_user: Optional[AuthenticatedUser] = Depends(get_optional_current_user)
 ):
@@ -1217,6 +1289,7 @@ async def create_generative_floorplan(
     Returns 2D matrix, placements, metrics, and production-grade SVG blueprint (JSON),
     or streams a multi-page PDF architectural dossier when format='pdf'.
     """
+    _floorplan_limiter.check(_rate_limit_key(request, current_user))
     from app.services.floorplan.errors import DesignInfeasibleError
     from app.services.plan_verdict import compute_plan_verdict, plan_verdict_reasons
 
@@ -1256,6 +1329,7 @@ async def create_generative_floorplan(
                 existing_future = None
                 loop = asyncio.get_running_loop()
                 leader_future = loop.create_future()
+                leader_future.add_done_callback(_consume_future_exception)
                 _IN_FLIGHT_FLOORPLANS[fingerprint] = leader_future
 
         if existing_future is not None:
@@ -1631,62 +1705,73 @@ async def create_generative_floorplan(
                 _FLOORPLAN_CACHE.move_to_end(fingerprint)
                 while len(_FLOORPLAN_CACHE) > _FLOORPLAN_CACHE_MAX:
                     _FLOORPLAN_CACHE.popitem(last=False)
-            async with _IN_FLIGHT_LOCK:
-                f = _IN_FLIGHT_FLOORPLANS.pop(fingerprint, None)
-                if f is not None and not f.done():
-                    f.set_result(response)
+            if leader_future is not None:
+                async with _IN_FLIGHT_LOCK:
+                    if _IN_FLIGHT_FLOORPLANS.get(fingerprint) is leader_future:
+                        _IN_FLIGHT_FLOORPLANS.pop(fingerprint, None)
+                    if not leader_future.done():
+                        leader_future.set_result(response)
 
         total_duration_ms = (time.perf_counter() - t0) * 1000
         logger.info(f"[BLUEPRINT][{req_id}] Response successfully returned: total_duration={total_duration_ms:.1f}ms (rss={_get_rss_mb()}MB)")
         return response
     except HTTPException as e:
-        if fingerprint:
-            async with _IN_FLIGHT_LOCK:
-                f = _IN_FLIGHT_FLOORPLANS.pop(fingerprint, None)
-                if f is not None and not f.done():
-                    f.set_exception(e)
+        if leader_future is not None and not leader_future.done():
+            leader_future.set_exception(e)
         raise
     except DesignInfeasibleError as e:
-        if fingerprint:
-            async with _IN_FLIGHT_LOCK:
-                f = _IN_FLIGHT_FLOORPLANS.pop(fingerprint, None)
-                if f is not None and not f.done():
-                    f.set_exception(e)
-        logger.warning(f"[BLUEPRINT][{req_id}] Design infeasible at stage '{stage}': [{e.code}] {e.reason}")
-        raise HTTPException(
+        mapped = HTTPException(
             status_code=422,
             detail=f"Floor plan design infeasible [{e.code}]: {e.reason}",
         )
+        if leader_future is not None and not leader_future.done():
+            leader_future.set_exception(mapped)
+        logger.warning(f"[BLUEPRINT][{req_id}] Design infeasible at stage '{stage}': [{e.code}] {e.reason}")
+        raise mapped
     except ValueError as e:
-        if fingerprint:
-            async with _IN_FLIGHT_LOCK:
-                f = _IN_FLIGHT_FLOORPLANS.pop(fingerprint, None)
-                if f is not None and not f.done():
-                    f.set_exception(e)
         msg = str(e)
         logger.warning(f"[BLUEPRINT][{req_id}] Constraint/validation error at stage '{stage}': {msg}")
         if "Hard Constraint Violation" in msg or "RULE-FP-" in msg:
-            raise HTTPException(status_code=422, detail=f"Floor plan constraint violation: {msg}")
-        logger.exception(f"[BLUEPRINT][{req_id}] Floor plan generation invalid value error at stage '{stage}'")
-        raise HTTPException(status_code=500, detail="An internal error occurred during floor plan generation.")
+            mapped = HTTPException(status_code=422, detail=f"Floor plan constraint violation: {msg}")
+        else:
+            logger.exception(f"[BLUEPRINT][{req_id}] Floor plan generation invalid value error at stage '{stage}'")
+            mapped = HTTPException(status_code=500, detail="An internal error occurred during floor plan generation.")
+        if leader_future is not None and not leader_future.done():
+            leader_future.set_exception(mapped)
+        raise mapped
     except Exception as e:
-        if fingerprint:
-            async with _IN_FLIGHT_LOCK:
-                f = _IN_FLIGHT_FLOORPLANS.pop(fingerprint, None)
-                if f is not None and not f.done():
-                    f.set_exception(e)
+        mapped = HTTPException(status_code=500, detail="An internal error occurred during floor plan generation.")
+        if leader_future is not None and not leader_future.done():
+            leader_future.set_exception(mapped)
         logger.exception(f"[BLUEPRINT][{req_id}] Floor plan generation unexpected error at stage '{stage}': {e}")
-        raise HTTPException(status_code=500, detail="An internal error occurred during floor plan generation.")
+        raise mapped
+    finally:
+        if fingerprint and leader_future is not None:
+            # No await points here: atomic in single-threaded asyncio even on nested cancellation.
+            if _IN_FLIGHT_FLOORPLANS.get(fingerprint) is leader_future:
+                _IN_FLIGHT_FLOORPLANS.pop(fingerprint, None)
+            if not leader_future.done():
+                leader_future.set_exception(
+                    HTTPException(
+                        status_code=503,
+                        detail="Floor plan generation was cancelled before completion. Please retry.",
+                    )
+                )
 
 
 @app.post("/api/floorplan/remediation")
-async def floorplan_remediation(req: RemediationIn):
+async def floorplan_remediation(
+    req: RemediationIn,
+    request: Request,
+    current_user: Optional[AuthenticatedUser] = Depends(get_optional_current_user),
+):
     """Deterministic next steps for a plan, each with an ENGINE-measured effect.
 
     The browser sends the plan's own warnings plus the request that produced it;
     the server derives the options and re-solves each one with only that option's
     validated input changed. Nothing here is generated by an LLM.
     """
+    _floorplan_limiter.check(_rate_limit_key(request, current_user))
     from app.services.floorplan.remediation import build_options
 
     try:
@@ -1757,6 +1842,7 @@ async def execute_floorplan_recommendation(
 @app.post("/api/floorplan/advisory")
 async def floorplan_advisory(
     req: AdvisoryIn,
+    request: Request,
     current_user: Optional[AuthenticatedUser] = Depends(get_optional_current_user)
 ):
     """Advisory narrative for the plan's blocking reasons and measured options.
@@ -1765,6 +1851,7 @@ async def floorplan_advisory(
     missing key it returns ``narrative=None`` and a disclosed reason so the
     deterministic summary stands alone.
     """
+    _ai_assist_limiter.check(_rate_limit_key(request, current_user))
     from app.ai.floorplan_advisor import advise
     resolver = ExecutionResolver()
     plan = resolver.resolve_plan(current_user, req.provider, req.model)
@@ -1796,6 +1883,7 @@ async def floorplan_advisory(
 @app.post("/api/floorplan/ai-analysis", response_model=BlueprintAIAnalysisResponse)
 async def analyze_blueprint_warnings_endpoint(
     req: BlueprintAIAnalysisRequest,
+    request: Request,
     current_user: Optional[AuthenticatedUser] = Depends(get_optional_current_user),
 ):
     """
@@ -1804,6 +1892,7 @@ async def analyze_blueprint_warnings_endpoint(
     groups interrelated issues, and provides prioritized action recommendations.
     Supports BYOK AI providers with instant deterministic fallback.
     """
+    _ai_assist_limiter.check(_rate_limit_key(request, current_user))
     from app.services.blueprint_ai_advisor import BlueprintAIAdvisorService
     service = BlueprintAIAdvisorService()
     return await service.analyze_blueprint(req, user=current_user)
@@ -1811,18 +1900,20 @@ async def analyze_blueprint_warnings_endpoint(
 
 class ParseRequirementsRequest(BaseModel):
     requirements_text: str
-    ai_provider: Optional[str] = "groq"
+    ai_provider: Optional[str] = None
     ai_model: Optional[str] = None
 
 
 @app.post("/api/parse-requirements", response_model=ExtractedClientConstraints)
 async def parse_requirements_endpoint(
     req: ParseRequirementsRequest,
+    request: Request,
     current_user: Optional[AuthenticatedUser] = Depends(get_optional_current_user)
 ):
     """
     Extracts structured architectural design constraints from free-text client notes.
     """
+    _ai_assist_limiter.check(_rate_limit_key(request, current_user))
     try:
         resolver = ExecutionResolver()
         plan = resolver.resolve_plan(current_user, req.ai_provider, req.ai_model)
