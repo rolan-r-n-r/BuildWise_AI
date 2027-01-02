@@ -311,25 +311,111 @@ def build_canonical_walls_and_bind_openings(
     return walls_out, bindings, dup_openings
 
 
-def resolve_opening_wall_clashes(floors: Sequence[Any], tol: float = 0.12) -> int:
-    """Slide any window overlapping a door on the same host wall into the largest free span.
+def _collect_blocked_intervals(
+    coord: float,
+    horiz: bool,
+    seg_a: float,
+    seg_b: float,
+    doors: Sequence[Any],
+    windows: Sequence[Any],
+    exclude_window_id: str,
+    tol: float,
+    jamb_m: float = 0.10,
+) -> List[Tuple[float, float]]:
+    """Collect blocked [a, b] intervals along a wall segment from doors and other windows."""
+    blocked: List[Tuple[float, float]] = []
+    for d in doors:
+        d_horiz = abs(float(d.y1) - float(d.y2)) <= tol
+        if d_horiz != horiz:
+            continue
+        d_coord = float(d.y1) if horiz else float(d.x1)
+        if abs(d_coord - coord) > tol:
+            continue
+        da, db = (
+            (min(float(d.x1), float(d.x2)), max(float(d.x1), float(d.x2)))
+            if horiz
+            else (min(float(d.y1), float(d.y2)), max(float(d.y1), float(d.y2)))
+        )
+        if db > seg_a and da < seg_b:
+            blocked.append((max(seg_a, da - jamb_m), min(seg_b, db + jamb_m)))
+    for ow in windows:
+        if str(ow.window_id) == exclude_window_id:
+            continue
+        ow_horiz = abs(float(ow.y1) - float(ow.y2)) <= tol
+        if ow_horiz != horiz:
+            continue
+        ow_coord = float(ow.y1) if horiz else float(ow.x1)
+        if abs(ow_coord - coord) > tol:
+            continue
+        oa, ob = (
+            (min(float(ow.x1), float(ow.x2)), max(float(ow.x1), float(ow.x2)))
+            if horiz
+            else (min(float(ow.y1), float(ow.y2)), max(float(ow.y1), float(ow.y2)))
+        )
+        if ob > seg_a and oa < seg_b:
+            blocked.append((max(seg_a, oa - jamb_m), min(seg_b, ob + jamb_m)))
+    return blocked
 
-    Returns the number of windows repositioned (never leaves overlapping door+window pairs).
+
+def _free_spans_on_segment(
+    seg_a: float,
+    seg_b: float,
+    blocked: List[Tuple[float, float]],
+    jamb_m: float = 0.10,
+) -> List[Tuple[float, float]]:
+    """Compute disjoint free [a, b] spans inside [seg_a + jamb_m, seg_b - jamb_m]."""
+    sorted_blocked = sorted(blocked)
+    spans: List[Tuple[float, float]] = []
+    cursor = seg_a + jamb_m
+    end = seg_b - jamb_m
+    for ba, bb in sorted_blocked:
+        if ba > cursor:
+            spans.append((cursor, ba))
+        cursor = max(cursor, bb)
+    if end > cursor:
+        spans.append((cursor, end))
+    return spans
+
+
+def resolve_opening_wall_clashes(
+    floors: Sequence[Any],
+    tol: float = 0.12,
+    *,
+    events: Optional[List[Dict[str, Any]]] = None,
+) -> int:
+    """Resolve door/window and window/window overlaps on host walls.
+
+    First tries the largest free span on the window's current wall. If the
+    current wall has no free span >= 0.55 m (e.g. a narrow frontage shared with
+    the main entry door), relocates the window to the room's exterior envelope
+    wall with the largest free span.
+
+    Returns the number of windows repositioned. When ``events`` is provided,
+    appends structured resolution records describing each move.
     """
     moved = 0
+    min_win_m = 0.55
     for fl in floors:
+        fi = int(getattr(fl, "floor_index", 0) or 0)
         doors = list(getattr(fl, "doors", None) or [])
         windows = list(getattr(fl, "windows", None) or [])
         rooms = list(getattr(fl, "rooms", None) or [])
+        env = getattr(fl, "envelope", None) or {}
+        env_w = float(env.get("width", 0.0) or 0.0)
+        env_d = float(env.get("depth", 0.0) or 0.0)
         room_map = {str(r.room_id): r for r in rooms}
         for w in windows:
             horiz = abs(float(w.y1) - float(w.y2)) <= tol
             coord = float(w.y1) if horiz else float(w.x1)
-            wa, wb = (min(float(w.x1), float(w.x2)), max(float(w.x1), float(w.x2))) if horiz else (min(float(w.y1), float(w.y2)), max(float(w.y1), float(w.y2)))
+            wa, wb = (
+                (min(float(w.x1), float(w.x2)), max(float(w.x1), float(w.x2)))
+                if horiz
+                else (min(float(w.y1), float(w.y2)), max(float(w.y1), float(w.y2)))
+            )
             wlen = wb - wa
             if wlen <= 0.1:
                 continue
-            clashes = []
+            clashed_ids: List[str] = []
             for d in doors:
                 d_horiz = abs(float(d.y1) - float(d.y2)) <= tol
                 if d_horiz != horiz:
@@ -337,52 +423,123 @@ def resolve_opening_wall_clashes(floors: Sequence[Any], tol: float = 0.12) -> in
                 d_coord = float(d.y1) if horiz else float(d.x1)
                 if abs(d_coord - coord) > tol:
                     continue
-                da, db = (min(float(d.x1), float(d.x2)), max(float(d.x1), float(d.x2))) if horiz else (min(float(d.y1), float(d.y2)), max(float(d.y1), float(d.y2)))
+                da, db = (
+                    (min(float(d.x1), float(d.x2)), max(float(d.x1), float(d.x2)))
+                    if horiz
+                    else (min(float(d.y1), float(d.y2)), max(float(d.y1), float(d.y2)))
+                )
                 if min(wb, db) - max(wa, da) > 0.02:
-                    clashes.append((da, db))
-            if not clashes:
+                    clashed_ids.append(str(d.door_id))
+            for ow in windows:
+                if str(ow.window_id) == str(w.window_id):
+                    continue
+                ow_horiz = abs(float(ow.y1) - float(ow.y2)) <= tol
+                if ow_horiz != horiz:
+                    continue
+                ow_coord = float(ow.y1) if horiz else float(ow.x1)
+                if abs(ow_coord - coord) > tol:
+                    continue
+                oa, ob = (
+                    (min(float(ow.x1), float(ow.x2)), max(float(ow.x1), float(ow.x2)))
+                    if horiz
+                    else (min(float(ow.y1), float(ow.y2)), max(float(ow.y1), float(ow.y2)))
+                )
+                if min(wb, ob) - max(wa, oa) > 0.02:
+                    clashed_ids.append(str(ow.window_id))
+            if not clashed_ids:
                 continue
             rm = room_map.get(str(w.room_id))
             if rm is None:
                 continue
+
+            old_edge = str(getattr(w, "wall_edge", "") or "")
+            old_seg = (float(w.x1), float(w.y1), float(w.x2), float(w.y2))
             seg_a = float(rm.x) if horiz else float(rm.y)
             seg_b = (float(rm.x) + float(rm.width_m)) if horiz else (float(rm.y) + float(rm.depth_m))
-            # Collect all door intervals on this room edge
-            blocked = []
-            for d in doors:
-                d_horiz = abs(float(d.y1) - float(d.y2)) <= tol
-                if d_horiz != horiz:
-                    continue
-                d_coord = float(d.y1) if horiz else float(d.x1)
-                if abs(d_coord - coord) > tol:
-                    continue
-                da, db = (min(float(d.x1), float(d.x2)), max(float(d.x1), float(d.x2))) if horiz else (min(float(d.y1), float(d.y2)), max(float(d.y1), float(d.y2)))
-                if db > seg_a and da < seg_b:
-                    blocked.append((max(seg_a, da - 0.10), min(seg_b, db + 0.10)))
-            blocked.sort()
-            free_spans: List[Tuple[float, float]] = []
-            cursor = seg_a + 0.10
-            for ba, bb in blocked:
-                if ba > cursor:
-                    free_spans.append((cursor, ba))
-                cursor = max(cursor, bb)
-            if seg_b - 0.10 > cursor:
-                free_spans.append((cursor, seg_b - 0.10))
-            if not free_spans:
+            blocked = _collect_blocked_intervals(coord, horiz, seg_a, seg_b, doors, windows, str(w.window_id), tol)
+            free_spans = _free_spans_on_segment(seg_a, seg_b, blocked)
+            best_same = max(free_spans, key=lambda s: s[1] - s[0]) if free_spans else None
+
+            if best_same is not None and (best_same[1] - best_same[0]) >= min_win_m:
+                best_a, best_b = best_same
+                avail = best_b - best_a
+                new_len = round(min(wlen, avail), 2)
+                new_a = round(best_a + (avail - new_len) / 2.0, 2)
+                new_b = round(new_a + new_len, 2)
+                if horiz:
+                    w.x1, w.x2 = new_a, new_b
+                else:
+                    w.y1, w.y2 = new_a, new_b
+                w.width_m = new_len
+                moved += 1
+                if events is not None:
+                    events.append({
+                        "floor_index": fi,
+                        "window_id": str(w.window_id),
+                        "room_id": str(w.room_id),
+                        "clashed_with": clashed_ids,
+                        "strategy": "slide_same_wall",
+                        "old_edge": old_edge,
+                        "new_edge": old_edge,
+                        "old_segment": old_seg,
+                        "new_segment": (float(w.x1), float(w.y1), float(w.x2), float(w.y2)),
+                        "new_width_m": new_len,
+                    })
                 continue
-            best_a, best_b = max(free_spans, key=lambda s: s[1] - s[0])
-            avail = best_b - best_a
-            if avail < 0.55:
+
+            # Fallback: try alternative exterior envelope walls of the same room.
+            alt_candidates: List[Tuple[float, str, bool, float, float, float]] = []
+            rx1, ry1 = float(rm.x), float(rm.y)
+            rx2, ry2 = rx1 + float(rm.width_m), ry1 + float(rm.depth_m)
+            if env_w > 0 and env_d > 0:
+                edge_specs = [
+                    ("north", True, ry1, rx1, rx2, abs(ry1) <= tol),
+                    ("east", False, rx2, ry1, ry2, abs(rx2 - env_w) <= tol),
+                    ("south", True, ry2, rx1, rx2, abs(ry2 - env_d) <= tol),
+                    ("west", False, rx1, ry1, ry2, abs(rx1) <= tol),
+                ]
+                for edge_name, e_horiz, e_coord, e_a, e_b, is_ext in edge_specs:
+                    if not is_ext:
+                        continue
+                    if e_horiz == horiz and abs(e_coord - coord) <= tol:
+                        continue
+                    eblocked = _collect_blocked_intervals(
+                        e_coord, e_horiz, e_a, e_b, doors, windows, str(w.window_id), tol
+                    )
+                    espans = _free_spans_on_segment(e_a, e_b, eblocked)
+                    if not espans:
+                        continue
+                    ea, eb = max(espans, key=lambda s: s[1] - s[0])
+                    if eb - ea >= min_win_m:
+                        alt_candidates.append((eb - ea, edge_name, e_horiz, e_coord, ea, eb))
+
+            if not alt_candidates:
                 continue
+            avail, new_edge, e_horiz, e_coord, ea, eb = max(alt_candidates, key=lambda c: c[0])
             new_len = round(min(wlen, avail), 2)
-            new_a = round(best_a + (avail - new_len) / 2.0, 2)
+            new_a = round(ea + (avail - new_len) / 2.0, 2)
             new_b = round(new_a + new_len, 2)
-            if horiz:
-                w.x1, w.x2 = new_a, new_b
+            e_coord_r = round(e_coord, 2)
+            if e_horiz:
+                w.x1, w.y1, w.x2, w.y2 = new_a, e_coord_r, new_b, e_coord_r
             else:
-                w.y1, w.y2 = new_a, new_b
+                w.x1, w.y1, w.x2, w.y2 = e_coord_r, new_a, e_coord_r, new_b
+            w.wall_edge = new_edge
             w.width_m = new_len
             moved += 1
+            if events is not None:
+                events.append({
+                    "floor_index": fi,
+                    "window_id": str(w.window_id),
+                    "room_id": str(w.room_id),
+                    "clashed_with": clashed_ids,
+                    "strategy": "relocate_exterior_wall",
+                    "old_edge": old_edge,
+                    "new_edge": new_edge,
+                    "old_segment": old_seg,
+                    "new_segment": (float(w.x1), float(w.y1), float(w.x2), float(w.y2)),
+                    "new_width_m": new_len,
+                })
     return moved
 
 

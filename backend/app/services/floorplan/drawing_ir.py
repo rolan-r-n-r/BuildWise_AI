@@ -2787,8 +2787,16 @@ def render_svg_from_ir(ir: FloorDrawingIR, theme: str = "cad") -> str:
         return margin_y + ((ir.envelope_d - y_m) * scale)
 
     ghost_attr = ' data-ghost-overlay="true"' if ir.header.floor_index > 0 else ' data-ghost-overlay="false"'
+    proj_attrs = (
+        f' data-bw-env-w="{ir.envelope_w:.4f}"'
+        f' data-bw-env-d="{ir.envelope_d:.4f}"'
+        f' data-bw-scale="{scale:.1f}"'
+        f' data-bw-margin-x="{margin_x:.1f}"'
+        f' data-bw-margin-y="{margin_y:.1f}"'
+        f' data-bw-y-mode="{"up" if getattr(ir, "has_stepped_envelope", False) else "down"}"'
+    )
     svg: List[str] = []
-    svg.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_w} {svg_h}" width="{svg_w}" height="{svg_h}"{ghost_attr} style="background-color: {bg_color}; font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif;">')
+    svg.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_w} {svg_h}" width="{svg_w}" height="{svg_h}"{ghost_attr}{proj_attrs} style="background-color: {bg_color}; font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif;">')
 
     svg.append(f"""
       <defs>
@@ -3093,7 +3101,8 @@ def render_svg_from_ir(ir: FloorDrawingIR, theme: str = "cad") -> str:
                 svg.append(f'  <path d="M {sx_s:.1f} {sy_s:.1f} A {r_s:.1f} {r_s:.1f} 0 0 {op.svg_sweep_flag} {ex_s:.1f} {ey_s:.1f}" fill="none" stroke="{door_stroke}" stroke-width="1.4" stroke-dasharray="3 3" />')
                 ptag_x = px(op.tag_x)
                 ptag_y = py(op.tag_y)
-                svg.append(f'  <rect x="{ptag_x - 7.5:.1f}" y="{ptag_y - 5.5:.1f}" width="15.0" height="11.0" rx="3" fill="{bg_color}" stroke="{door_stroke}" stroke-width="0.8" />')
+                op_id_attr = html.escape(str(op.opening_id or ""), quote=True)
+                svg.append(f'  <rect class="bw-opening-tag" data-opening-id="{op_id_attr}" data-opening-type="door" x="{ptag_x - 7.5:.1f}" y="{ptag_y - 5.5:.1f}" width="15.0" height="11.0" rx="3" fill="{bg_color}" stroke="{door_stroke}" stroke-width="0.8" />')
                 svg.append(f'  <text x="{ptag_x:.1f}" y="{ptag_y + 2.5:.1f}" font-size="6.0" font-weight="700" fill="{door_stroke}" text-anchor="middle">{op.tag}</text>')
                 if op.unit_badge:
                     ub = op.unit_badge
@@ -3115,7 +3124,8 @@ def render_svg_from_ir(ir: FloorDrawingIR, theme: str = "cad") -> str:
                     svg.append(f'  <line x1="{px(ip1[0]):.1f}" y1="{py(ip1[1]):.1f}" x2="{px(ip2[0]):.1f}" y2="{py(ip2[1]):.1f}" stroke="{window_stroke}" stroke-width="1.5" />')
                 pwtag_x = px(op.tag_x)
                 pwtag_y = py(op.tag_y)
-                svg.append(f'  <rect x="{pwtag_x - 7.5:.1f}" y="{pwtag_y - 5.5:.1f}" width="15.0" height="11.0" rx="3" fill="{bg_color}" stroke="{window_stroke}" stroke-width="0.8" />')
+                w_op_id_attr = html.escape(str(op.opening_id or ""), quote=True)
+                svg.append(f'  <rect class="bw-opening-tag" data-opening-id="{w_op_id_attr}" data-opening-type="window" x="{pwtag_x - 7.5:.1f}" y="{pwtag_y - 5.5:.1f}" width="15.0" height="11.0" rx="3" fill="{bg_color}" stroke="{window_stroke}" stroke-width="0.8" />')
                 svg.append(f'  <text x="{pwtag_x:.1f}" y="{pwtag_y + 2.5:.1f}" font-size="6.0" font-weight="700" fill="{window_stroke}" text-anchor="middle">{op.tag}</text>')
 
     svg.append('  </g>')

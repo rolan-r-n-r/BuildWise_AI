@@ -371,10 +371,16 @@ def host_door_on_shared_wall(
     axis, fixed, lo, hi = best[0]
     run = best[1]
 
-    width = min(width_m, run - 2 * 0.05)
     jamb = DOOR_JAMB_M
-    if run < width_m + 2 * jamb:
-        # Tight wall: trade the pier down to what the wall allows.
+    if run >= width_m + 2 * jamb:
+        width = width_m
+    elif run >= 0.76 + 2 * 0.10:
+        # Step pier from 0.15 m down to 0.10 m and narrow the leaf down to
+        # 0.76 m before ever dropping piers below 0.10 m (preserves L2 jambs).
+        jamb = 0.10
+        width = min(width_m, run - 2 * jamb)
+    else:
+        width = min(width_m, run - 2 * 0.05)
         jamb = max(0.05, (run - width) / 2.0)
     width = round(max(0.60, width), 2)
 

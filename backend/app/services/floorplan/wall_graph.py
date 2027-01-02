@@ -911,8 +911,8 @@ def build_constructible_wall_graph(
         t_s = W1_EXTERIOR_THICKNESS_M if ry + rd >= env_d - 0.01 else (W3_PARTITION_THICKNESS_M if is_bath else W2_INTERIOR_THICKNESS_M)
 
         # Clear boundaries inside finishes
-        cx = rx if rx <= 0.01 else rx + t_w / 2.0
-        cy = ry if ry <= 0.01 else ry + t_n / 2.0
+        cx = rx + (t_w if rx <= 0.01 else t_w / 2.0)
+        cy = ry + (t_n if ry <= 0.01 else t_n / 2.0)
         cw = max(0.80, rw - (t_w / 2.0 if rx > 0.01 else t_w) - (t_e / 2.0 if rx + rw < env_w - 0.01 else t_e))
         cd = max(0.80, rd - (t_n / 2.0 if ry > 0.01 else t_n) - (t_s / 2.0 if ry + rd < env_d - 0.01 else t_s))
 
@@ -1296,118 +1296,333 @@ def build_constructible_wall_graph(
     door_counter = 1
     win_counter = 1
 
-    # (a) Doors from adjacent rooms
-    # Match doors from doors_in or derive from partition walls
-    for wall in walls.values():
-        if wall.is_exterior or not wall.adjacent_rooms or len(wall.adjacent_rooms) < 2:
-            continue
+    def _fit_opening_offset(wall: WallSegment, op_w: float, preferred_offset: float) -> Optional[float]:
+        """Return a valid offset on ``wall`` nearest to ``preferred_offset``."""
+        margin = 0.150
+        min_sep = 0.250
+        max_off = wall.length_m - op_w - margin
+        if max_off < margin - 1e-4:
+            return None
+        clamped = max(margin, min(max_off, preferred_offset))
+        ok, _ = wall.can_host_opening(op_w, clamped)
+        if ok:
+            return round(clamped, 3)
 
-        r1 = wall.adjacent_rooms[0]
-        r2 = wall.adjacent_rooms[1]
-        L = wall.length_m
+        # Find nearest non-colliding gap along the wall segment.
+        occupied = sorted((op.offset_from_corner, op.offset_from_corner + op.width_m) for op in wall.openings)
+        best: Optional[float] = None
+        cursor = margin
+        for occ_s, occ_e in occupied:
+            gap_end = min(max_off, occ_s - min_sep - op_w)
+            if gap_end >= cursor - 1e-4:
+                cand = max(cursor, min(gap_end, clamped))
+                if best is None or abs(cand - clamped) < abs(best - clamped):
+                    best = cand
+            cursor = max(cursor, occ_e + min_sep)
+        if max_off >= cursor - 1e-4:
+            cand = max(cursor, min(max_off, clamped))
+            if best is None or abs(cand - clamped) < abs(best - clamped):
+                best = cand
+        if best is not None:
+            ok, _ = wall.can_host_opening(op_w, best)
+            if ok:
+                return round(best, 3)
+        return None
 
-        is_bath_door = any("bath" in r or "wc" in r for r in (r1, r2))
-        is_fire_door = any("stair" in r or "core" in r for r in (r1, r2)) and floor_index > 0
-        door_w = 0.75 if is_bath_door else (1.00 if is_fire_door else 0.90)
-        door_h = 2.10
+    def _wall_distance_for_point(wall: WallSegment, mx: float, my: float) -> Optional[float]:
+        if wall.orientation == "horizontal":
+            if wall.x1 - 0.35 <= mx <= wall.x2 + 0.35 and abs(wall.y1 - my) <= 0.35:
+                return abs(wall.y1 - my)
+        else:
+            if wall.y1 - 0.35 <= my <= wall.y2 + 0.35 and abs(wall.x1 - mx) <= 0.35:
+                return abs(wall.x1 - mx)
+        return None
 
-        # Position opening with at least 0.150m margin
-        offset = 0.20
-        if offset + door_w > L - 0.150:
-            offset = max(0.150, (L - door_w) / 2.0)
-            if door_w > L - 0.30:
-                door_w = max(0.70, L - 0.30)
-                offset = 0.150
+    def _find_host_wall_for_opening(
+        mx: float,
+        my: float,
+        *,
+        is_exterior: bool,
+        room_pair: Optional[set[str]] = None,
+        wall_edge: Optional[str] = None,
+        orient_hint: Optional[str] = None,
+    ) -> Optional[WallSegment]:
+        if is_exterior:
+            edge_map = {"north": "WAL_EXT_N", "south": "WAL_EXT_S", "east": "WAL_EXT_E", "west": "WAL_EXT_W"}
+            edge_key = edge_map.get(str(wall_edge or "").lower())
+            if edge_key and edge_key in walls and not walls[edge_key].is_parapet:
+                return walls[edge_key]
+            best_wall = None
+            best_dist = 1e9
+            for w in walls.values():
+                if not w.is_exterior or w.is_parapet:
+                    continue
+                dist = _wall_distance_for_point(w, mx, my)
+                if dist is not None and dist < best_dist:
+                    best_dist = dist
+                    best_wall = w
+            return best_wall
 
-        can_host, _ = wall.can_host_opening(door_w, offset)
-        if can_host:
+        if room_pair:
+            pair_walls = [
+                w for w in walls.values()
+                if not w.is_exterior and len(w.adjacent_rooms) >= 2 and set(w.adjacent_rooms[:2]) == room_pair
+            ]
+            if pair_walls:
+                return min(
+                    pair_walls,
+                    key=lambda w: abs(w.y1 - my) if w.orientation == "horizontal" else abs(w.x1 - mx),
+                )
+
+        best_wall = None
+        best_dist = 1e9
+        for w in walls.values():
+            if w.is_exterior or w.is_parapet:
+                continue
+            if orient_hint and w.orientation != orient_hint:
+                continue
+            dist = _wall_distance_for_point(w, mx, my)
+            if dist is not None and dist < best_dist:
+                best_dist = dist
+                best_wall = w
+        return best_wall
+
+    # (a) Doors: mirror solver-emitted doors_in when provided so schedules and
+    # wall_graph openings match DrawingIR; synthesize from partitions only as
+    # a fallback when no doors_in were supplied.
+    if doors_in:
+        for d_in in doors_in:
+            r1 = str(_val(d_in, "from_room", "") or "")
+            r2 = str(_val(d_in, "to_room", "") or "")
+            d_id = str(_val(d_in, "door_id", f"door_{door_counter}_F{floor_index}") or f"door_{door_counter}_F{floor_index}")
+            if d_id in openings:
+                d_id = f"{d_id}_{door_counter}"
+            dx1 = float(_val(d_in, "x1", 0.0) or 0.0)
+            dy1 = float(_val(d_in, "y1", 0.0) or 0.0)
+            dx2 = float(_val(d_in, "x2", dx1) or dx1)
+            dy2 = float(_val(d_in, "y2", dy1) or dy1)
+            mx = (dx1 + dx2) / 2.0
+            my = (dy1 + dy2) / 2.0
+            is_ext_door = (r1 == "exterior" or r2 == "exterior")
+            w_edge = str(_val(d_in, "wall_edge", "") or "")
+            orient_hint = None
+            if abs(dx2 - dx1) > abs(dy2 - dy1) + 1e-4:
+                orient_hint = "horizontal"
+            elif abs(dy2 - dy1) > abs(dx2 - dx1) + 1e-4:
+                orient_hint = "vertical"
+
+            host = _find_host_wall_for_opening(
+                mx,
+                my,
+                is_exterior=is_ext_door,
+                room_pair={r1, r2} if (r1 and r2 and not is_ext_door) else None,
+                wall_edge=w_edge,
+                orient_hint=orient_hint,
+            )
+            if not host:
+                continue
+
+            raw_door_w = float(_val(d_in, "width_m", 0.90) or 0.90)
+            door_w = round(max(0.75, raw_door_w), 3)
+            if door_w > host.length_m - 0.30:
+                door_w = round(max(0.70, host.length_m - 0.30), 3)
+            pref_start = (min(dx1, dx2) - host.x1) if host.orientation == "horizontal" else (min(dy1, dy2) - host.y1)
+            offset = _fit_opening_offset(host, door_w, pref_start)
+            if offset is None:
+                continue
+
+            is_bath_door = any("bath" in r.lower() or "wc" in r.lower() for r in (r1, r2))
+            is_fire_door = any("stair" in r.lower() or "core" in r.lower() for r in (r1, r2)) and floor_index > 0
+            raw_dtype = str(_val(d_in, "door_type", "") or "").lower()
+            if raw_dtype in ("main_entry", "entrance", "fire_rated", "sliding", "standard"):
+                dtype = raw_dtype
+            else:
+                dtype = "fire_rated" if is_fire_door else ("sliding" if is_bath_door else "standard")
+            swing_dir = str(_val(d_in, "swing_direction", "inward_right") or "inward_right")
+            hinge_side = "left" if "left" in swing_dir.lower() else "right"
             tag = f"D{door_counter}"
-            d_id = f"door_{r1}_{r2}_F{floor_index}"
             op = HostedOpening(
                 opening_id=d_id,
                 tag=tag,
                 opening_type="door",
-                wall_id=wall.wall_id,
-                offset_from_corner=round(offset, 3),
-                width_m=round(door_w, 3),
-                height_m=door_h,
+                wall_id=host.wall_id,
+                offset_from_corner=offset,
+                width_m=door_w,
+                height_m=2.10,
                 sill_m=0.0,
                 lintel_m=2.10,
                 level=floor_index,
                 from_room=r1,
                 to_room=r2,
-                door_type="fire_rated" if is_fire_door else ("sliding" if is_bath_door else "standard"),
-                hinge_side="right",
-                swing_direction="inward_right",
+                door_type=dtype,
+                hinge_side=hinge_side,
+                swing_direction=swing_dir,
             )
-            wall.openings.append(op)
+            host.openings.append(op)
             openings[d_id] = op
             door_counter += 1
+    else:
+        for wall in walls.values():
+            if wall.is_exterior or not wall.adjacent_rooms or len(wall.adjacent_rooms) < 2:
+                continue
 
-    # (b) Windows on Exterior Walls (W1 Only) sized per NBC 2016
-    for r in room_list:
-        if r.is_vertical_core or "stair" in r.room_id:
-            continue
+            r1 = wall.adjacent_rooms[0]
+            r2 = wall.adjacent_rooms[1]
+            L = wall.length_m
 
-        is_sanitary = r.is_sanitary
+            is_bath_door = any("bath" in r or "wc" in r for r in (r1, r2))
+            is_fire_door = any("stair" in r or "core" in r for r in (r1, r2)) and floor_index > 0
+            door_w = 0.75 if is_bath_door else (1.00 if is_fire_door else 0.90)
+            door_h = 2.10
 
-        # NBC 2016 statutory opening ratio
-        if is_sanitary:
-            req_vent_area = max(NBC_2016_SANITARY_MIN_VENT_AREA_M2, r.area_sqm * NBC_2016_SANITARY_VENT_RATIO)
-            win_h = 0.60
-            win_sill = 1.50
-            win_lintel = 2.10
-            raw_w = round(max(0.60, req_vent_area / win_h), 2)
-        else:
-            req_vent_area = r.area_sqm * NBC_2016_HABITABLE_VENT_RATIO
-            win_h = 1.20
-            win_sill = 0.90
-            win_lintel = 2.10
-            raw_w = round(max(1.00, req_vent_area / win_h), 2)
+            # Position opening with at least 0.150m margin
+            offset = 0.20
+            if offset + door_w > L - 0.150:
+                offset = max(0.150, (L - door_w) / 2.0)
+                if door_w > L - 0.30:
+                    door_w = max(0.70, L - 0.30)
+                    offset = 0.150
 
-        # Find adjacent exterior wall
-        target_ext_wall = None
-        offset_val = 0.0
-
-        if r.y <= 0.25:  # Touches North exterior wall
-            target_ext_wall = walls.get("WAL_EXT_N")
-            offset_val = r.x + max(0.150, (r.width_m - raw_w) / 2.0)
-        elif r.y + r.depth_m >= env_d - 0.25:  # Touches South exterior wall
-            target_ext_wall = walls.get("WAL_EXT_S")
-            offset_val = r.x + max(0.150, (r.width_m - raw_w) / 2.0)
-        elif r.x <= 0.25:  # Touches West exterior wall
-            target_ext_wall = walls.get("WAL_EXT_W")
-            offset_val = r.y + max(0.150, (r.depth_m - raw_w) / 2.0)
-        elif r.x + r.width_m >= env_w - 0.25:  # Touches East exterior wall
-            target_ext_wall = walls.get("WAL_EXT_E")
-            offset_val = r.y + max(0.150, (r.depth_m - raw_w) / 2.0)
-
-        if target_ext_wall:
-            avail_span = r.width_m if target_ext_wall.orientation == "horizontal" else r.depth_m
-            win_w = min(raw_w, max(0.60, avail_span - 0.30))
-            offset_val = max(target_ext_wall.x1 if target_ext_wall.orientation == "horizontal" else target_ext_wall.y1, offset_val)
-
-            can_host, _ = target_ext_wall.can_host_opening(win_w, offset_val)
+            can_host, _ = wall.can_host_opening(door_w, offset)
             if can_host:
-                w_tag = f"W{win_counter}"
-                w_id = f"win_{r.room_id}_F{floor_index}"
-                win_op = HostedOpening(
-                    opening_id=w_id,
-                    tag=w_tag,
-                    opening_type="window",
-                    wall_id=target_ext_wall.wall_id,
-                    offset_from_corner=round(offset_val, 3),
-                    width_m=round(win_w, 3),
-                    height_m=win_h,
-                    sill_m=win_sill,
-                    lintel_m=win_lintel,
+                tag = f"D{door_counter}"
+                d_id = f"door_{r1}_{r2}_F{floor_index}"
+                op = HostedOpening(
+                    opening_id=d_id,
+                    tag=tag,
+                    opening_type="door",
+                    wall_id=wall.wall_id,
+                    offset_from_corner=round(offset, 3),
+                    width_m=round(door_w, 3),
+                    height_m=door_h,
+                    sill_m=0.0,
+                    lintel_m=2.10,
                     level=floor_index,
-                    from_room=r.room_id,
-                    to_room="exterior",
+                    from_room=r1,
+                    to_room=r2,
+                    door_type="fire_rated" if is_fire_door else ("sliding" if is_bath_door else "standard"),
+                    hinge_side="right",
+                    swing_direction="inward_right",
                 )
-                target_ext_wall.openings.append(win_op)
-                openings[w_id] = win_op
-                win_counter += 1
+                wall.openings.append(op)
+                openings[d_id] = op
+                door_counter += 1
+
+    # (b) Windows on Exterior Walls (W1 Only)
+    if windows_in:
+        for w_in in windows_in:
+            r_id = str(_val(w_in, "room_id", "") or "")
+            w_id = str(_val(w_in, "window_id", f"win_{r_id or win_counter}_F{floor_index}") or f"win_{win_counter}_F{floor_index}")
+            if w_id in openings:
+                w_id = f"{w_id}_{win_counter}"
+            wx1 = float(_val(w_in, "x1", 0.0) or 0.0)
+            wy1 = float(_val(w_in, "y1", 0.0) or 0.0)
+            wx2 = float(_val(w_in, "x2", wx1) or wx1)
+            wy2 = float(_val(w_in, "y2", wy1) or wy1)
+            mx = (wx1 + wx2) / 2.0
+            my = (wy1 + wy2) / 2.0
+            w_edge = str(_val(w_in, "wall_edge", "") or "")
+            host = _find_host_wall_for_opening(mx, my, is_exterior=True, wall_edge=w_edge)
+            if not host or host.wall_type != "W1":
+                continue
+
+            rm_obj = clear_rooms.get(r_id)
+            is_sanitary = bool(rm_obj.is_sanitary) if rm_obj else any(k in r_id.lower() for k in ("bath", "wc", "toilet", "wash"))
+            if is_sanitary:
+                win_h, win_sill, win_lintel = 0.60, 1.50, 2.10
+            else:
+                win_h, win_sill, win_lintel = 1.20, 0.90, 2.10
+
+            win_w = round(max(0.60, float(_val(w_in, "width_m", 1.0) or 1.0)), 3)
+            if win_w > host.length_m - 0.30:
+                win_w = round(max(0.60, host.length_m - 0.30), 3)
+            pref_start = (min(wx1, wx2) - host.x1) if host.orientation == "horizontal" else (min(wy1, wy2) - host.y1)
+            offset = _fit_opening_offset(host, win_w, pref_start)
+            if offset is None:
+                continue
+
+            w_tag = f"W{win_counter}"
+            win_op = HostedOpening(
+                opening_id=w_id,
+                tag=w_tag,
+                opening_type="window",
+                wall_id=host.wall_id,
+                offset_from_corner=offset,
+                width_m=win_w,
+                height_m=win_h,
+                sill_m=win_sill,
+                lintel_m=win_lintel,
+                level=floor_index,
+                from_room=r_id,
+                to_room="exterior",
+            )
+            host.openings.append(win_op)
+            openings[w_id] = win_op
+            win_counter += 1
+    else:
+        for r in room_list:
+            if r.is_vertical_core or "stair" in r.room_id:
+                continue
+
+            is_sanitary = r.is_sanitary
+
+            # NBC 2016 statutory opening ratio
+            if is_sanitary:
+                req_vent_area = max(NBC_2016_SANITARY_MIN_VENT_AREA_M2, r.area_sqm * NBC_2016_SANITARY_VENT_RATIO)
+                win_h = 0.60
+                win_sill = 1.50
+                win_lintel = 2.10
+                raw_w = round(max(0.60, req_vent_area / win_h), 2)
+            else:
+                req_vent_area = r.area_sqm * NBC_2016_HABITABLE_VENT_RATIO
+                win_h = 1.20
+                win_sill = 0.90
+                win_lintel = 2.10
+                raw_w = round(max(1.00, req_vent_area / win_h), 2)
+
+            # Find adjacent exterior wall
+            target_ext_wall = None
+            offset_val = 0.0
+
+            if r.y <= 0.25:  # Touches North exterior wall
+                target_ext_wall = walls.get("WAL_EXT_N")
+                offset_val = r.x + max(0.150, (r.width_m - raw_w) / 2.0)
+            elif r.y + r.depth_m >= env_d - 0.25:  # Touches South exterior wall
+                target_ext_wall = walls.get("WAL_EXT_S")
+                offset_val = r.x + max(0.150, (r.width_m - raw_w) / 2.0)
+            elif r.x <= 0.25:  # Touches West exterior wall
+                target_ext_wall = walls.get("WAL_EXT_W")
+                offset_val = r.y + max(0.150, (r.depth_m - raw_w) / 2.0)
+            elif r.x + r.width_m >= env_w - 0.25:  # Touches East exterior wall
+                target_ext_wall = walls.get("WAL_EXT_E")
+                offset_val = r.y + max(0.150, (r.depth_m - raw_w) / 2.0)
+
+            if target_ext_wall:
+                avail_span = r.width_m if target_ext_wall.orientation == "horizontal" else r.depth_m
+                win_w = min(raw_w, max(0.60, avail_span - 0.30))
+                offset_val = max(target_ext_wall.x1 if target_ext_wall.orientation == "horizontal" else target_ext_wall.y1, offset_val)
+
+                can_host, _ = target_ext_wall.can_host_opening(win_w, offset_val)
+                if can_host:
+                    w_tag = f"W{win_counter}"
+                    w_id = f"win_{r.room_id}_F{floor_index}"
+                    win_op = HostedOpening(
+                        opening_id=w_id,
+                        tag=w_tag,
+                        opening_type="window",
+                        wall_id=target_ext_wall.wall_id,
+                        offset_from_corner=round(offset_val, 3),
+                        width_m=round(win_w, 3),
+                        height_m=win_h,
+                        sill_m=win_sill,
+                        lintel_m=win_lintel,
+                        level=floor_index,
+                        from_room=r.room_id,
+                        to_room="exterior",
+                    )
+                    target_ext_wall.openings.append(win_op)
+                    openings[w_id] = win_op
+                    win_counter += 1
 
     # 6. Circulation & Door Swing Collision Clearance
     # Verify no swing intersects another swing or the stair flight
