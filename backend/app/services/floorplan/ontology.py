@@ -2929,9 +2929,12 @@ class OntologyRegistry:
         clean = space_id.lower().strip().replace(" ", "_")
         if clean in self._spaces:
             return self._spaces[clean]
-        resolved = self.resolve_space_id(clean)
-        if resolved and resolved in self._spaces:
-            return self._spaces[resolved]
+        # Resolve exact registered aliases (e.g. "pooja" -> "puja") without
+        # normalizing floor-suffixed solver handles (e.g. "t3_sanitary_F0"),
+        # which must not trigger space-type relation laws directly.
+        alias_target = self.ROOM_ID_ALIASES.get(clean)
+        if alias_target and alias_target in self._spaces:
+            return self._spaces[alias_target]
         # Partial match
         for k, v in self._spaces.items():
             if k in clean or clean in k:

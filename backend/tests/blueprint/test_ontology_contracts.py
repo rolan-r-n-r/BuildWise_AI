@@ -519,13 +519,15 @@ def test_evaluate_vertical_stack_normalizes_registered_aliases():
 
 
 def test_public_ontology_lookups_normalize_registered_aliases():
-    """get_space/get_relations/forbidden checks resolve aliases consistently."""
+    """get_space/get_relations/forbidden checks resolve registered aliases consistently."""
     assert ONTOLOGY.get_space("pooja") is not None
     assert ONTOLOGY.get_space("pooja").id == "puja"
-    assert ONTOLOGY.get_space("ensuite_bath_F1").id == "bath_master"
-    assert ONTOLOGY.get_space("t2_unitA_kitchen_F0").id == "unit_kitchen"
+    assert ONTOLOGY.get_space("prayer").id == "puja"
+    assert ONTOLOGY.get_space("ensuite_bath").id == "bath_master"
     assert ONTOLOGY.is_forbidden_wall("bath_1", "pooja") is True
     assert ONTOLOGY.is_forbidden_door_facing("bath_1", "pooja") is True
     assert {r.rule_id for r in ONTOLOGY.get_relations("bath_1", "pooja")} == {
         r.rule_id for r in ONTOLOGY.get_relations("bath_1", "puja")
     }
+    # Floor-suffixed solver handles must stay excluded from direct law lookup.
+    assert ONTOLOGY.is_forbidden_wall("t3_sanitary_F0", "electrical_room_F0") is False
