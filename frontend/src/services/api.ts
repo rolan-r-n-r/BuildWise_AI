@@ -11,6 +11,8 @@ import type {
   ExtractedClientConstraints,
   BlueprintAIAnalysisRequest,
   BlueprintAIAnalysisResponse,
+  DesignValidationReport,
+  ValidateFloorPlanRequest,
 } from './types';
 
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
@@ -222,6 +224,8 @@ export async function fetchRemediationOptions(
     selected_scheme_id?: string | null;
     strategy_selected?: string | null;
     baseline?: { warning_count: number; failure_count: number; relaxation_count: number; plate_area_m2?: number | null };
+    area_reconciliation?: Record<string, any> | null;
+    attempted_actions?: Array<Record<string, any>>;
     plan_hash?: string;
   },
   signal?: AbortSignal,
@@ -264,6 +268,9 @@ export async function executeRecommendation(
     request: FloorPlanRequest;
     patch: Record<string, any>;
     baseline?: { warning_count: number; failure_count: number; relaxation_count: number; plate_area_m2?: number | null };
+    target_issue?: string | null;
+    previous_plan?: Record<string, any> | null;
+    attempted_actions?: Array<Record<string, any>>;
     project_id?: string | null;
     confirm_dwelling_deficit?: boolean;
   },
@@ -480,6 +487,33 @@ export async function fetchBlueprintAIAnalysis(
     throw await apiErrorFromResponse(
       response,
       `Blueprint AI analysis failed with HTTP ${response.status}`
+    );
+  }
+
+  return response.json();
+}
+
+/**
+ * Re-run the Intelligent Design Validation Engine on a floor plan without
+ * regenerating geometry. Supports bounded requirement overrides.
+ */
+export async function validateFloorPlan(
+  payload: ValidateFloorPlanRequest,
+  signal?: AbortSignal,
+): Promise<DesignValidationReport> {
+  const url = `${API_BASE_URL}/api/floorplan/validate`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    credentials: 'include',
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await apiErrorFromResponse(
+      response,
+      `Design validation failed with HTTP ${response.status}`
     );
   }
 

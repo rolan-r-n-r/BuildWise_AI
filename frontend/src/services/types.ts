@@ -1306,8 +1306,237 @@ export interface FloorPlanResponse {
   spatial_graph?: Record<string, any> | null;
   zoning_plan?: Record<string, any> | null;
   geometry_integrity?: Record<string, any> | null;
-  quality_scorecard?: Record<string, any> | null;
+  quality_scorecard?: ArchitecturalQualityScorecard | null;
+  design_validation?: DesignValidationReport | null;
+  resolution_report?: ResolutionReport | null;
   fallback_disclosure?: Record<string, any> | null;
+}
+
+export type ResolutionSeverity = 'critical' | 'high' | 'medium' | 'low' | 'informational';
+
+export type ResolutionStatus =
+  | 'auto_resolved'
+  | 'repairable_unresolved'
+  | 'requires_user_input'
+  | 'requires_professional_review'
+  | 'informational';
+
+export interface ResolutionItem {
+  issue_id: string;
+  rule_id: string;
+  category: string;
+  severity: ResolutionSeverity;
+  title: string;
+  affected_elements: string[];
+  floor_index?: number | null;
+  root_cause: string;
+  auto_repairable: boolean;
+  correction_strategies: string[];
+  correction_attempted: boolean;
+  correction_succeeded: boolean;
+  revalidated: boolean;
+  resolution_status: ResolutionStatus;
+  why_it_matters: string;
+  recommended_action: string;
+  verification_basis: string;
+  evidence?: string | null;
+}
+
+export interface ActionableNextStep {
+  step_id: string;
+  priority: number;
+  severity: ResolutionSeverity;
+  rule_id: string;
+  title: string;
+  affected_elements: string[];
+  problem: string;
+  why_it_matters: string;
+  suggested_fix: string;
+  can_auto_fix: boolean;
+  resolution_status: ResolutionStatus;
+  action_hint?: string | null;
+}
+
+export interface ResolutionSummary {
+  issues_detected: number;
+  issues_auto_resolved: number;
+  issues_remaining: number;
+  repairable_unresolved: number;
+  requires_user_input: number;
+  requires_professional_review: number;
+  informational: number;
+}
+
+export interface ResolutionReport {
+  summary: ResolutionSummary;
+  repair_iterations: number;
+  repairs_accepted: number;
+  repairs_reverted: number;
+  auto_resolved_items: ResolutionItem[];
+  remaining_items: ResolutionItem[];
+  next_steps: ActionableNextStep[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Intelligent Design Validation Engine                               */
+/* ------------------------------------------------------------------ */
+
+export type ValidationSeverity = 'ERROR' | 'WARNING' | 'INFO' | 'PASS';
+
+export type ValidationCategory =
+  | 'room_dimensions'
+  | 'circulation'
+  | 'doors_accessibility'
+  | 'staircases'
+  | 'lighting_ventilation'
+  | 'adjacency'
+  | 'conflicts';
+
+export type VerificationBasis =
+  | 'geometric_validation'
+  | 'configured_requirement'
+  | 'best_practice'
+  | 'requires_verification';
+
+export type ConfidenceStatus =
+  | 'verified_geometry'
+  | 'configured_baseline'
+  | 'heuristic_advisory'
+  | 'requires_professional_review'
+  | 'not_evaluable';
+
+export interface AffectedElement {
+  element_id: string;
+  element_type: 'room' | 'door' | 'window' | 'wall' | 'stair' | 'corridor' | 'floor' | 'building';
+  label?: string | null;
+  floor_index?: number | null;
+  bounds?: [number, number, number, number] | null;
+  segment?: [number, number, number, number] | null;
+}
+
+export interface ValidationFinding {
+  finding_id: string;
+  rule_id: string;
+  category: ValidationCategory;
+  severity: ValidationSeverity;
+  title: string;
+  explanation: string;
+  why_it_matters: string;
+  affected_elements: AffectedElement[];
+  floor_index?: number | null;
+  measured_value?: string | null;
+  expected_requirement?: string | null;
+  suggested_action?: string | null;
+  verification_basis: VerificationBasis;
+  confidence_status: ConfidenceStatus;
+  source_citation?: string | null;
+  rule_error?: boolean;
+}
+
+export interface ValidationCategorySummary {
+  category: ValidationCategory;
+  label: string;
+  overall_status: ValidationSeverity;
+  errors: number;
+  warnings: number;
+  infos: number;
+  passes: number;
+  total: number;
+}
+
+export interface DesignValidationSummary {
+  overall_status: ValidationSeverity;
+  total_checks: number;
+  total_issues: number;
+  errors: number;
+  warnings: number;
+  infos: number;
+  passes: number;
+  rules_executed: number;
+  rules_failed_execution: number;
+  basis_counts: Partial<Record<VerificationBasis, number>>;
+  by_category: ValidationCategorySummary[];
+}
+
+export interface DesignValidationConfig {
+  profile_id: string;
+  profile_name: string;
+  strictness_profile: 'standard' | 'strict' | 'advisory';
+  building_typology: string;
+  standard_source: string;
+  jurisdiction_note: string;
+  is_user_override: boolean;
+  applied_overrides: string[];
+  min_corridor_width_m: number;
+  min_interior_door_width_m: number;
+  min_sanitary_door_width_m: number;
+  min_entrance_door_width_m: number;
+  accessibility_turning_circle_m: number;
+  accessibility_mandatory: boolean;
+  min_stair_box_width_m: number;
+  min_stair_box_depth_m: number;
+  min_stair_flight_width_m: number;
+  max_stair_riser_mm: number;
+  min_stair_tread_mm: number;
+  blondel_min_mm: number;
+  blondel_max_mm: number;
+  max_risers_per_flight: number;
+  min_stair_headroom_m: number;
+  require_window_for_kitchen: boolean;
+  require_window_for_habitable: boolean;
+  residential_bath_max_area_sqm: number;
+  [key: string]: any;
+}
+
+export interface ValidationConfigOverrides {
+  strictness_profile?: 'standard' | 'strict' | 'advisory';
+  min_corridor_width_m?: number;
+  min_interior_door_width_m?: number;
+  min_entrance_door_width_m?: number;
+  min_stair_flight_width_m?: number;
+  max_stair_riser_mm?: number;
+  min_stair_tread_mm?: number;
+  min_stair_headroom_m?: number;
+  require_window_for_kitchen?: boolean;
+  require_window_for_habitable?: boolean;
+  max_aspect_ratio_override?: number;
+  residential_bath_max_area_sqm?: number;
+}
+
+export interface DesignValidationReport {
+  engine_version: string;
+  geometry_hash: string;
+  building_typology: string;
+  floors_evaluated: number;
+  rooms_evaluated: number;
+  evaluated_at: string;
+  execution_ms: number;
+  input_warnings: string[];
+  summary: DesignValidationSummary;
+  findings: ValidationFinding[];
+  config: DesignValidationConfig;
+  limitations: string[];
+}
+
+export interface ValidateFloorPlanRequest {
+  floor_plan: FloorPlanResponse | Record<string, any>;
+  building_typology?: string;
+  config_overrides?: ValidationConfigOverrides;
+  project_id?: string;
+}
+
+export interface QualityDimension {
+  dimension: string;
+  score: number | null;
+  status: 'PASS' | 'WARN' | 'FAIL' | 'N/A' | string;
+  detail: string;
+}
+
+export interface ArchitecturalQualityScorecard {
+  dimensions: Record<string, QualityDimension>;
+  composite_advisory_score: number | null;
+  statutory_hard_pass: boolean;
+  note?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1330,6 +1559,30 @@ export interface MeasuredEffect {
   engine_ms: number;
 }
 
+export type RemediationOutcome =
+  | 'resolved'
+  | 'partially_resolved'
+  | 'unresolved'
+  | 'failed'
+  | 'superseded';
+
+export interface AttemptedActionRecord {
+  strategy_id: string;
+  patch: Record<string, any>;
+  patch_sig?: string | null;
+  config_signature_before?: string | null;
+  config_signature_after?: string | null;
+  outcome?: string | null;
+  progress_made: boolean;
+}
+
+export interface ComparisonMetricRow {
+  label: string;
+  before: string;
+  after: string;
+  improved?: boolean | null;
+}
+
 export interface RemediationOption {
   rec_id?: string | null;
   execution_mode?: 'auto_patch' | 'assisted_input' | 'manual_review';
@@ -1349,6 +1602,11 @@ export interface RemediationOption {
     rooms?: string[];
     [key: string]: any;
   };
+  target_issue?: string | null;
+  requires_user_confirmation?: boolean;
+  success_criteria?: string | null;
+  blocked_by_history?: boolean;
+  cycle_detected?: boolean;
   effect: MeasuredEffect | null;
   error: string | null;
   details: Record<string, any>;
@@ -1403,6 +1661,21 @@ export interface ExecutionReceipt {
   status: ExecutionStatus;
   state_trail: ExecutionStatus[];
   applied: boolean;
+  config_changed?: boolean;
+  progress_made?: boolean;
+  outcome?: RemediationOutcome;
+  target_issue?: string | null;
+  outcome_explanation?: string | null;
+  ineffective_reason?: string | null;
+  config_signature_before?: string | null;
+  config_signature_after?: string | null;
+  comparison_rows?: ComparisonMetricRow[];
+  resolved_issues?: string[];
+  partially_resolved_issues?: string[];
+  unresolved_issues?: string[];
+  new_issues?: string[];
+  superseded_issues?: string[];
+  cycle_detected?: boolean;
   plan_hash_before?: string | null;
   plan_hash_after?: string | null;
   before_summary: Record<string, any>;
