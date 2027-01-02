@@ -98,7 +98,7 @@ Detailed rules live in [`frontend/README.md`](../frontend/README.md):
 | **AnalysisHUD** | `AnalysisHUD.tsx` | Floating summary metric pill with quick access to `ReportSheet`. |
 | **ReportSheet** | `ReportSheet.tsx` | Full-screen modal feasibility dossier across 4 tabs (plus print-all view for `window.print()`). |
 | **FloorPlanGeneratorCard** | `FloorPlanGeneratorCard.tsx` | Blueprint configuration, generation controls, `Generated as` strip, version history/restore, and warning drawer. |
-| **BlueprintViewer** | `BlueprintViewer.tsx` | Interactive SVG blueprint viewer with CAD/Paper modes, pan/zoom gestures (`blueprint/useSheetGestures.ts`), progressive reveal, and room inspector. |
+| **BlueprintViewer** | `BlueprintViewer.tsx` | Interactive SVG blueprint viewer with CAD/Paper modes, pan/zoom gestures (`blueprint/useSheetGestures.ts`), progressive reveal, validation highlight overlays, and room inspector. |
 | **SchemePicker** | `SchemePicker.tsx` | Ranked alternative schemes (`max_area`, `max_light_vent`, `max_vastu`) that re-solve the plate. |
 | **AIProviderSettingsModal** | `AIProviderSettingsModal.tsx` | BYOK provider management (connect, validate, disconnect, choose default model/provider). |
 | **SaveProjectModal** / **SavedProjectsDrawer** | `SaveProjectModal.tsx`, `SavedProjectsDrawer.tsx` | Save/overwrite, search, bookmark, load, delete, and export PDFs for saved studies. |
@@ -110,7 +110,7 @@ Detailed rules live in [`frontend/README.md`](../frontend/README.md):
 `CaptureHUD`, `CaptureSheet`, `TraceToolbar`, `BoundaryChip`, `PresetMenu`, `SitePreviewHUD`, `sitePreviewOverlay`, `mapDrawAdapter`, `traceGestures`, `traceHistory`, `capturePulse`.
 
 ### Report Subcomponents (`frontend/src/components/report/`)
-`ReportHeroHeader`, `SectionNav`, `TabContextBar`, `ResultsSummary`, `DataHealthStrip`, `CertificatePanel`, `LandEconomicsPanel`, `PlanAdvisorPanel` (measured remediation + transactional execute), `BlueprintAIInsightsPanel` (7-category warning analysis), `WarningReportView`, `PlanVerdictChip`, `ProvenanceFactorCard`, `ProvenanceFooter`, `SeismicZoneChip`, `WindRose`, `CostRangeBar`, `MethodologyPopover`, `UnitToggle`, `svgSanitize`, `blueprintReveal`, `blueprintViewMode`, `statusTaxonomy`, `dataHealth`.
+`ReportHeroHeader`, `SectionNav`, `TabContextBar`, `ResultsSummary`, `DataHealthStrip`, `BlueprintResultsView` (4-section progressive-disclosure results shell: Overview, Status, Fix & Improve, Technical Details), `TechnicalDetailsSection` (9 collapsed-by-default subsections), `CertificatePanel`, `LandEconomicsPanel`, `DesignValidationPanel` (7-category validation report, filters, requirement overrides, 13-dimension quality scorecard, geometry highlight triggers), `PlanAdvisorPanel` (measured remediation + transactional execute), `BlueprintAIInsightsPanel` (7-category warning analysis), `WarningReportView`, `PlanVerdictChip`, `ProvenanceFactorCard`, `ProvenanceFooter`, `SeismicZoneChip`, `WindRose`, `CostRangeBar`, `MethodologyPopover`, `UnitToggle`, `svgSanitize`, `blueprintReveal`, `blueprintViewMode`, `statusTaxonomy`, `dataHealth`.
 
 ---
 
@@ -143,13 +143,13 @@ State is managed with React hooks and reducers (e.g., `services/sessionReset.ts`
 
 - **Auth Client:** `frontend/src/lib/auth-client.ts` creates the Better Auth React client pointed at `env.VITE_API_URL` with `emailOTPClient()`.
 - **API Modules (`frontend/src/services/`):**
-  - `api.ts`: Core analysis, floorplan, PDF report, site vision, remediation, recommendation execution, advisory, and AI warning analysis calls.
+  - `api.ts`: Core analysis, floorplan, design validation (`validateFloorPlan`), PDF report, site vision, remediation, recommendation execution, advisory, and AI warning analysis calls.
   - `projectApi.ts`: Saved projects CRUD, PDF export, blueprint version list/detail/restore, and execution audit trail.
   - `aiProviderApi.ts`: `/api/ai/*` BYOK credential and preference management.
   - `geocodeApi.ts`: `/api/geocode` and `/api/geocode/reverse`.
   - `siteIntelligenceApi.ts`: `/api/nearest-road` and `/api/site/preview`.
   - `serverHealthService.ts`: Backend health and wake-up probing.
-- **Shared Domain Parity:** `typologyProgramme.ts`, `warningReport.ts`, `planAdvisor.ts`, `validationGateUI.ts`, `sheetTruth.ts`, `projection.ts`, `boundaryIO.ts`, and `coordinateGuard.ts` are pinned to backend contracts via Node unit/contract suites.
+- **Shared Domain Parity:** `designValidation.ts`, `issueAggregation.ts`, `typologyProgramme.ts`, `warningReport.ts`, `planAdvisor.ts`, `validationGateUI.ts`, `sheetTruth.ts`, `projection.ts`, `boundaryIO.ts`, and `coordinateGuard.ts` are pinned to backend contracts via Node unit/contract suites.
 
 ---
 

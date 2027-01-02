@@ -139,6 +139,7 @@ The architecture behind these suites is documented in [Space Engine](space-engin
 | Suite | What it pins |
 |:---|:---|
 | `blueprint/test_validation_gate.py` | Every layer L1–L16 is evaluated, `N/A` never silently passes, the PDF sheet carries the same layer table as the UI |
+| `blueprint/test_design_validation_engine.py` | All 7 validation categories (29 rules), strictness profiles & overrides, malformed inputs, rule crash isolation, determinism, T1–T4 engine integration, and `POST /api/floorplan/validate` API/auth contract |
 | `blueprint/test_gate_integrity.py` | Gate verdicts, refusal gates, and certificates are recomputed after mutation; a stale PASS cannot survive |
 | `blueprint/test_coverage_truth.py` | Captured boundary drives plate size; coverage is a hard cap, never an unwarned breach; traced boundaries never overhang |
 | `blueprint/test_land_economics.py` | Land economics certificate: footprint source, residuals, dead corners, circulation band |
@@ -154,7 +155,7 @@ The architecture behind these suites is documented in [Space Engine](space-engin
 
 Every change that can move a drawn plan, a printed page or an invariant runs the
 same commands. CI (`.github/workflows/ci.yml`) runs the backend gates (`python scripts/qa_gates.py`)
-plus frontend `npm run lint`, `npm run gates` (`tsc -b && vite build` and all 13 Node
+plus frontend `npm run lint`, `npm run gates` (`tsc -b && vite build` and all 16 Node
 unit/contract suites), and the static `lint:tokens`, `lint:emoji`, `lint:css`,
 `lint:material`, and `check:contrast` gates. The browser set (`npm run gates:browser`)
 is run locally against live servers (`E2E_URL`, `CHROME_PATH`); `/app`-direct browser
@@ -166,7 +167,7 @@ requests to `/sign-in`.
 | Backend gates | `cd backend && python scripts/qa_gates.py` | the suite, the report/PDF/SVG parity contracts, rectangle equivalence, the cross-process matrix and the invariant sweep all pass |
 | — of which matrix | `cd backend && python scripts/qa_circulation_determinism.py --matrix` | all 64 cases are generated in **two separate processes** (`PYTHONHASHSEED=0` and `=1`) and their warning lists, sponsor doors and door sets are byte-identical |
 | — of which sweep | `cd backend && python scripts/qa_invariant_sweep.py` | its verdict names **0 TRUE FAILURES**; a DISCLOSED-only register is tolerated (the runner reads the verdict block, not just the exit code) |
-| Build + unit/contract gates | `cd frontend && npm run gates` | `tsc -b && vite build`, then all 13 Node unit/contract suites pass (reset reducer, report surface, warning report, plan advisor, validation guards, boundary pipeline, blueprint reveal, blueprint view mode, plot camera, map controls, interaction primitives, design system, and email verification flow) |
+| Build + unit/contract gates | `cd frontend && npm run gates` | `tsc -b && vite build`, then all 16 Node unit/contract suites pass (reset reducer, report surface, warning report, plan advisor, validation guards, boundary pipeline, blueprint reveal, blueprint view mode, design validation, issue aggregation, sitemap, plot camera, map controls, interaction primitives, design system, and email verification flow) |
 | Browser gates | `cd frontend && npm run gates:browser` | reset-contract, selection-policy, full-funnel, UI-closure, blueprint-reveal and blueprint-view-modes pass against live servers (`E2E_URL`, `CHROME_PATH`; `/app`-direct suites require an authenticated session due to `ProtectedApp`) |
 
 `python scripts/qa_gates.py --list` prints the command set it runs, and

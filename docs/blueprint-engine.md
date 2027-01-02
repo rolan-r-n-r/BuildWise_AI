@@ -482,6 +482,54 @@ reason, and N/A never makes a plan invalid on its own. The overall status is the
 worst **evaluated** layer (FAIL > WARN > PASS); N/A is a skipped layer, not a
 quality status.
 
+## Intelligent Design Validation Engine
+
+Defined in `app/services/floorplan/validation/` and schemas in `app/schemas/design_validation.py`.
+
+Complements (and does **not** replace) the L1–L16 certification gate with a modular, configurable, element-level design evaluation engine run non-blockingly after solving (`FloorPlanResponse.design_validation`) and independently via `POST /api/floorplan/validate`. Results are version-bound via `geometry_hash` matching `certification_binding["geometry_hash"]`.
+
+### Architecture & Lifecycle
+1. **Configuration (`validation/config.py`):** `build_validation_config()` derives typology defaults from `ONTOLOGY`, `engineering.py`, and `living_quality.py`, then merges bounded `ValidationConfigOverrides` (`standard`, `strict`, `advisory` profiles, corridor/door/stair thresholds, window toggles, room requirements, and adjacency rules).
+2. **Normalized Context (`validation/context.py`):** `build_validation_context()` adapts live `MultiStoreyBuildingModel` objects or external JSON (`multi_storey.floors`, `floors`, or `rectangles`), precomputing room boxes, shared walls, door-connectivity graphs, canonical wall bindings (reusing `geometry_integrity.py`), exterior wall touches, and door swing polygons once per run.
+3. **Rule Execution (`validation/registry.py`):** `DesignValidationEngine.evaluate()` runs all 29 registered rules independently. Exceptions inside an individual rule are isolated into a `rule_error=True` finding (`confidence_status="not_evaluable"`) so all other rules still complete. Findings are deterministically sorted.
+
+### Categories (29 Rules)
+- `room_dimensions`: `DIM-AREA-MIN`, `DIM-WIDTH-MIN`, `DIM-ASPECT-RATIO`, `DIM-AREA-CEILING` (incl. `DIM-WET-OVERSIZE`)
+- `circulation`: `CIRC-CORRIDOR-WIDTH`, `CIRC-REACHABILITY`, `CIRC-DEAD-END` (incl. `CIRC-BEDROOM-PASSTHROUGH`), `CIRC-DOOR-OBSTRUCTION`, `CIRC-RATIO`
+- `doors_accessibility`: `DOOR-CLEAR-WIDTH`, `DOOR-HOST-BOUNDARY`, `DOOR-SWING-CONFLICT` (incl. `DOOR-SWING-FURNITURE`), `DOOR-ROOM-ACCESS`, `ACC-SANITARY-CIRCLE`
+- `staircases`: `STAIR-MIN-BOX` (incl. `STAIR-VERTICAL-ALIGN`, `STAIR-UNIT-DETAIL-REQ`), `STAIR-RISER-TREAD` (incl. `STAIR-BLONDEL`, `STAIR-FLIGHT-WIDTH`, `STAIR-LANDING`, `STAIR-HEADROOM`), `STAIR-WALL-CONFLICT`
+- `lighting_ventilation`: `VENT-WINDOW-PRESENCE` (incl. `VENT-EXTERIOR-WALL`, `VENT-KITCHEN-PROVISION`), `VENT-OPENING-AREA`, `VENT-CROSS-POTENTIAL`
+- `adjacency`: `ADJ-FORBIDDEN-WALL` (incl. `ADJ-FORBIDDEN-DOOR`), `ADJ-FUNCTIONAL`, `ADJ-VERTICAL-STACK`, `ADJ-PRIVACY-ZONING`
+- `conflicts`: `CONF-ROOM-OVERLAP`, `CONF-ROOM-OUT-OF-ENVELOPE`, `CONF-WALL-INTERSECTION`, `CONF-OPENING-OVERLAP` (incl. `CONF-UNHOSTED-OPENING`, `CONF-WINDOW-INTERIOR`, `CONF-WINDOW-ROOM-MISMATCH`), `CONF-DUPLICATE-ROOM-ID`
+
+### Result Structure & Evidence Classification
+Each `ValidationFinding` carries `finding_id`, `rule_id`, `category`, `severity` (`ERROR` | `WARNING` | `INFO` | `PASS`), `title`, `explanation`, `why_it_matters`, `affected_elements` (optional real model-space `bounds` or `segment` used directly for SVG highlighting), `measured_value`, `expected_requirement`, `suggested_action`, `source_citation`, `confidence_status`, and an explicit `verification_basis`:
+- `geometric_validation` — deterministic geometric/graph check on placed geometry.
+- `configured_requirement` — comparison against active baseline or user override thresholds.
+- `best_practice` — ergonomic/architectural planning recommendation.
+- `requires_verification` — unmodeled detail requiring manual professional verification.
+
+### Known Limitations
+- Lighting/ventilation rules evaluate exterior-wall adjacency, window presence, and static opening-area ratios using assumed sash heights — they are **not** daylight-factor (lux) or CFD airflow simulations.
+- Baseline thresholds reflect BuildWise defaults (NBC 2016 / Neufert ergonomics) and do **not** claim statutory regulatory compliance.
+- Internal unit stairs (`unit_stair`) and omitted `stair_geometry` fields emit `requires_verification` advisories instead of assumed pass/fail checks.
+- Structural load paths, slab/foundation sizing, fire ratings, and full accessibility audits require licensed engineering review.
+
+### Adding a New Rule
+1. Write a pure evaluator function `(ctx: ValidationContext) -> List[ValidationFinding]` in the appropriate module under `validation/rules/`.
+2. Register a `ValidationRuleSpec(rule_id, category, title, evaluator)` entry in that module's rule list (automatically included via `ALL_VALIDATION_RULES`).
+3. Add pass, violation, and edge-case tests in `backend/tests/blueprint/test_design_validation_engine.py`.
+
+## Bounded Auto-Repair & Resolution-Aware Reporting
+
+Defined in `app/services/floorplan/issue_resolution.py` and attached as `FloorPlanResponse.resolution_report`.
+
+Before the constructible wall graph, certificate, validation gate, and SVG sheets are built for each governing floor, `run_bounded_auto_repair()` executes a deterministic, reversible optimization loop (capped at 3 iterations, with geometry-hash oscillation guards and in-place snapshot rollback):
+1. **Opening clash prevention & repair:** `_generate_openings()` chooses the room exterior wall with the largest door-free span; `resolve_opening_wall_clashes()` resolves both door/window and window/window overlaps by sliding within the host wall or relocating to an alternate exterior wall when the current span is blocked.
+2. **Same-row adjacent room rebalancing:** Transfers exact needed width for `CIRC-CORRIDOR-WIDTH`, `DIM-WIDTH-MIN`, `DIM-AREA-MIN`, and `DIM-ASPECT-RATIO` only within the same horizontal band and unit, never moving locked vertical cores, terraces, or stairs, never pushing a residential bathroom past 6.0 m², re-hosting affected doors with >= 0.10 m jamb clearance, re-placing furniture/fixtures, and rolling back unless `DesignValidationEngine` strictly improves with zero new `ERROR`s and zero overlaps.
+3. **Resolution classification:** `build_resolution_report()` classifies every detected item into one of five transparent states (`auto_resolved`, `repairable_unresolved`, `requires_user_input`, `requires_professional_review`, `informational`) alongside deduplicated, prioritized, element-specific `next_steps`.
+4. **Blueprint-first presentation:** `FloorPlanGeneratorCard.tsx` renders `BlueprintViewer` ahead of detailed diagnostics while keeping verdict badges and unmet/fallback notices visible above it; `DesignValidationPanel.tsx` displays the resolution summary strip, collapsible auto-resolved drawer, and actionable `What to do next` items.
+
 ## Transactional Remediation & Immutable Version History
 
 - **Dry-run remediation (`app/services/floorplan/remediation.py`, `POST /api/floorplan/remediation`):** Derives validated input patches from a plan's warnings and re-solves each option so every reported effect is measured by the engine, not estimated by an LLM.
