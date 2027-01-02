@@ -545,3 +545,72 @@ def test_regenerate_and_verify_golden_svg_snapshots(tmp_path):
 
         assert os.path.exists(file_path)
         assert os.path.getsize(file_path) > 1000
+
+
+def test_wall_graph_openings_and_schedules_match_modeled_openings():
+    """Wall-graph hosted openings and schedules must mirror solver-emitted doors/windows."""
+    for typ in ("T1_SINGLE_FAMILY", "T3_COMMERCIAL_COMPLEX", "T4_WAREHOUSE"):
+        req = FloorPlanRequest(
+            plot_width_m=22.0,
+            plot_depth_m=26.0,
+            floors=2 if typ != "T4_WAREHOUSE" else 1,
+            building_typology=typ,
+            vastu_strictness="medium",
+            bypass_cache=True,
+            ai_provider="mock",
+            seed="42",
+        )
+        result = SoleGeometryEngine(req).solve()
+        fl = result.floors[0]
+        wg = fl.wall_graph or {}
+        wg_ops = wg.get("openings", [])
+        wg_door_ids = {o["opening_id"] for o in wg_ops if o["opening_type"] == "door"}
+        wg_win_ids = {o["opening_id"] for o in wg_ops if o["opening_type"] == "window"}
+        fl_door_ids = {d.door_id for d in fl.doors}
+        fl_win_ids = {w.window_id for w in fl.windows}
+
+        assert wg_door_ids == fl_door_ids, f"{typ}: door mismatch {fl_door_ids ^ wg_door_ids}"
+        assert wg_win_ids == fl_win_ids, f"{typ}: window mismatch {fl_win_ids ^ wg_win_ids}"
+        assert "main_entry_F0" in wg_door_ids, f"{typ}: main_entry_F0 missing from wall_graph"
+        assert not any(wid.endswith("_F0_F0") for wid in wg_win_ids), f"{typ}: double floor suffix {wg_win_ids}"
+        assert len(fl.door_schedule) == len(wg_door_ids)
+        assert len(fl.window_schedule) == len(wg_win_ids)
+        if typ == "T4_WAREHOUSE":
+            assert any("dock_shutter" in did for did in wg_door_ids)
+
+
+@pytest.mark.parametrize("frontage_side", ["N", "E", "S", "W"])
+def test_t2_pocket_living_to_bedroom_door_hosted_across_orientations_and_floors(frontage_side: str):
+    """T2 pocket living<->bedroom clear-face wall hosts the 0.90m door legally across F0..F2."""
+    from app.services.floorplan.floorplan_service import generate_floor_plan
+
+    res = generate_floor_plan(FloorPlanRequest(
+        building_typology="apartment",
+        plot_width_m=16.0,
+        plot_depth_m=20.0,
+        floors=3,
+        frontage_side=frontage_side,
+        frontage_source="confirmed",
+        bypass_cache=True,
+        ai_provider="mock",
+        seed="42",
+    ))
+    assert res.multi_storey is not None and len(res.multi_storey.floors) == 3
+    for fl in res.multi_storey.floors:
+        wg = fl.wall_graph or {}
+        wg_door_ids = {o["opening_id"] for o in wg.get("openings", []) if o["opening_type"] == "door"}
+        wg_win_ids = {o["opening_id"] for o in wg.get("openings", []) if o["opening_type"] == "window"}
+        assert wg_door_ids == {d.door_id for d in fl.doors}
+        assert wg_win_ids == {w.window_id for w in fl.windows}
+        assert len(fl.door_schedule) == len(fl.doors)
+        bed_door_id = f"door_t2_unitA_bed_F{fl.floor_index}"
+        assert bed_door_id in wg_door_ids
+        # Clear-face room touching west exterior wall starts inside W1 (230mm).
+        bed_clear = next(r for r in wg.get("rooms", []) if r["room_id"] == f"t2_unitA_bed_F{fl.floor_index}")
+        assert bed_clear["x"] >= W1_EXTERIOR_THICKNESS_M - 0.002
+        shared_wall = next(
+            w for w in wg.get("walls", [])
+            if set(w["adjacent_rooms"]) == {f"t2_unitA_living_F{fl.floor_index}", f"t2_unitA_bed_F{fl.floor_index}"}
+        )
+        assert shared_wall["length_m"] >= 1.20
+        assert any(o["opening_id"] == bed_door_id for o in shared_wall["openings"])

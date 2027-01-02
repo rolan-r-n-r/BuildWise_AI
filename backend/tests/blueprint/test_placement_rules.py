@@ -325,12 +325,25 @@ def test_all_rooms_within_area_catalog_and_aspect(plot_w, plot_d, rooms):
     assert res.rectangles is not None
 
     disclosed = " ".join(str(w) for w in (res.warnings or []))
+    from app.services.floorplan.grid_model import get_explicit_room_catalog_entry
+    from app.services.floorplan.ontology import ONTOLOGY
     for r in res.rectangles.rooms:
         if r.room_id == "corridor":
             continue
-        cat = get_room_catalog_entry(r.room_id)
-        min_a = cat.get("catalog_min_m2", 3.0)
-        max_a = cat.get("catalog_max_m2", 40.0)
+        explicit = get_explicit_room_catalog_entry(r.room_id)
+        if explicit is not None:
+            min_a = explicit.get("catalog_min_m2", 3.0)
+            max_a = explicit.get("catalog_max_m2", 40.0)
+        else:
+            sid = getattr(r, "space_type_id", None) or ONTOLOGY.resolve_space_id(r.room_id, "T1_SINGLE_FAMILY")
+            spec = ONTOLOGY.get_space(sid) if sid else None
+            if spec is not None:
+                min_a = float(spec.min_area_sqm or 0.0)
+                max_a = max(16.0, float(spec.area_ceiling_sqm or 0.0))
+            else:
+                cat = get_room_catalog_entry(r.room_id)
+                min_a = cat.get("catalog_min_m2", 3.0)
+                max_a = cat.get("catalog_max_m2", 40.0)
 
         # A room may be below the catalogue minimum ONLY when the engine names
         # that exact shortfall (ROOM-MIN) - a tightened plate may make the

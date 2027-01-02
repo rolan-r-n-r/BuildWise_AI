@@ -430,7 +430,12 @@ def test_pdf_drops_all_clear_verdict_beside_warnings(solved):
     # the all-clear wording is still gone.
     assert "100% SATISFIED" not in text, "PDF still claims 100% beside a warning"
     assert "NOT CERTIFIED -" in text, "PDF did not print the withheld-certificate verdict"
-    assert "9 unresolved breaches" in text, "the certificate block lost its own breach count"
+    from app.services.plan_verdict import plan_truth_labels
+    expected_breaches = plan_truth_labels(payload["multi_storey"])["counts"]["unresolved_breaches"]
+    assert expected_breaches > 0
+    assert f"{expected_breaches} unresolved breach" in text, (
+        f"the certificate block lost its own breach count ({expected_breaches})"
+    )
 
 
 def test_pdf_never_claims_all_clear_when_gate_did_not_run(solved):

@@ -499,3 +499,33 @@ def test_zero_solver_change_extensibility():
     # Wet stack test: bath over cleanroom -> forbidden above
     v_rules = custom_registry.evaluate_vertical_stack(upper_space_id="bath_1", lower_space_id="biotech_lab", upper_level=2)
     assert any(r.rule_id == "VERT-02-NO-WET-OVER-HABITABLE" for r in v_rules)
+
+
+def test_evaluate_vertical_stack_normalizes_registered_aliases():
+    """Registered aliases and floor/unit-scoped room IDs resolve before stacking checks."""
+    for sacred_alias in ("pooja", "prayer", "prayer_room", "pooja_F0"):
+        rules = ONTOLOGY.evaluate_vertical_stack("bath_1", sacred_alias, upper_level=1)
+        assert any(r.rule_id == "VERT-02-NO-WET-OVER-HABITABLE" for r in rules), (sacred_alias, rules)
+
+    ensuite_over_ensuite = ONTOLOGY.evaluate_vertical_stack("ensuite_bath_F1", "bath_master", upper_level=1)
+    assert any(r.rule_id == "VERT-01-WET-STACK-ALIGN" for r in ensuite_over_ensuite)
+    assert not any(r.rule_id == "VERT-02-NO-WET-OVER-HABITABLE" for r in ensuite_over_ensuite)
+
+    unit_bath_over_kitchen = ONTOLOGY.evaluate_vertical_stack("t2_unitA_bath_F1", "t2_unitA_kitchen_F0", upper_level=1)
+    assert any(r.rule_id == "VERT-02-NO-WET-OVER-HABITABLE" for r in unit_bath_over_kitchen)
+
+    # Unknown spaces still yield no fabricated violations.
+    assert ONTOLOGY.evaluate_vertical_stack("bath_1", "nonexistent_room_xyz", upper_level=1) == []
+
+
+def test_public_ontology_lookups_normalize_registered_aliases():
+    """get_space/get_relations/forbidden checks resolve aliases consistently."""
+    assert ONTOLOGY.get_space("pooja") is not None
+    assert ONTOLOGY.get_space("pooja").id == "puja"
+    assert ONTOLOGY.get_space("ensuite_bath_F1").id == "bath_master"
+    assert ONTOLOGY.get_space("t2_unitA_kitchen_F0").id == "unit_kitchen"
+    assert ONTOLOGY.is_forbidden_wall("bath_1", "pooja") is True
+    assert ONTOLOGY.is_forbidden_door_facing("bath_1", "pooja") is True
+    assert {r.rule_id for r in ONTOLOGY.get_relations("bath_1", "pooja")} == {
+        r.rule_id for r in ONTOLOGY.get_relations("bath_1", "puja")
+    }

@@ -136,8 +136,8 @@ def _isolation_s2(req):
 
 _VOLATILE = {
     "generated_at", "solver_timing_ms", "engine_ms", "timing_ms", "timings_ms",
-    "elapsed_ms", "total_ms", "latency_ms", "duration_ms", "evaluated_at",
-    "validated_at",
+    "elapsed_ms", "total_ms", "latency_ms", "duration_ms", "execution_ms",
+    "evaluated_at", "validated_at",
 }
 
 
@@ -322,9 +322,10 @@ def test_ladder_s2_discloses_stacking_and_never_reduces_the_count(monkeypatch):
 
     monkeypatch.setattr(ladder, "_strategy_specs", only_s2)
     _CACHE.clear()
-    # The ladder is entered by an ordinary two-unit request; S2 is the patch
-    # that converts it to the duplex plate.
-    response = solve_with_escalation(_req_dwellings(partition_variant=None, units_per_floor=2))
+    # The ladder is entered by an ordinary two-unit request on a site that can
+    # hold the compliant core_band duplex plate (18 x 24 m). Small sites such as
+    # 12 x 18 m now skip S2 up front instead of forcing the compact fallback.
+    response = solve_with_escalation(_req_adaptive(18.0, 24.0, partition_variant=None, units_per_floor=2))
     chain = response.multi_storey.strategy_chain
     s2 = next(entry for entry in chain if entry["id"] == "S2")
     assert s2["stacking_mode"] == "duplex"

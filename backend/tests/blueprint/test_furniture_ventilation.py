@@ -200,3 +200,60 @@ def test_furniture_and_ventilation_are_deterministic():
     for floor_a, floor_b in zip(first.multi_storey.floors, second.multi_storey.floors):
         assert floor_a.rooms == floor_b.rooms
         assert floor_a.windows == floor_b.windows
+
+
+def test_shaft_serves_room_avoids_substring_and_cross_floor_false_positives():
+    """Shared shaft matcher prevents bath_1/bath_10 and cross-floor riser leaks."""
+    from types import SimpleNamespace
+    from app.schemas.multi_floor_plan import DuctShaftSpec
+    from app.services.floorplan.engineering import compute_ventilation_registry, compute_wet_core_audit
+    from app.services.floorplan.ventilation import ensure_wet_room_ventilation, shaft_serves_room
+
+    unqual_shaft = DuctShaftSpec(
+        shaft_id="s_unqual", shaft_type="plumbing_wet", x=0.0, y=0.0,
+        width_m=0.45, depth_m=0.45, servicing_rooms=["bath_1"],
+    )
+    f0_shaft = DuctShaftSpec(
+        shaft_id="s_f0", shaft_type="hvac_vent", x=0.0, y=0.0,
+        width_m=0.45, depth_m=0.45, servicing_rooms=["bath_1_F0"],
+    )
+    multi_shaft = DuctShaftSpec(
+        shaft_id="s_multi", shaft_type="plumbing_wet", x=1.0, y=0.0,
+        width_m=0.45, depth_m=0.45, servicing_rooms=["bath_10", "t2_unitA_bath"],
+    )
+
+    assert shaft_serves_room("bath_1_F0", unqual_shaft) is True
+    assert shaft_serves_room("bath_1_F1", unqual_shaft) is True
+    assert shaft_serves_room("bath_10_F0", unqual_shaft) is False
+    assert shaft_serves_room("bath_1_F0", f0_shaft) is True
+    assert shaft_serves_room("bath_1_F1", f0_shaft) is False
+    assert shaft_serves_room("bath_10_F0", multi_shaft) is True
+    assert shaft_serves_room("t2_unitA_bath_F2", multi_shaft) is True
+    assert shaft_serves_room("t2_unitB_bath_F2", multi_shaft) is False
+
+    # Solve-time ventilation adds a dedicated riser for bath_10_F0 and bath_1_F1
+    # rather than falsely crediting s_f0 (bath_1_F0).
+    rooms = [
+        SimpleNamespace(room_id="bath_1_F0", room_name="Bath 1", x=1.0, y=1.0, width_m=1.8, depth_m=2.0, area_sqm=3.6, zone_category="service", is_vertical_core=False, space_type_id="bath_1", identity=SimpleNamespace(is_wet=True)),
+        SimpleNamespace(room_id="bath_10_F0", room_name="Bath 10", x=4.0, y=1.0, width_m=1.8, depth_m=2.0, area_sqm=3.6, zone_category="service", is_vertical_core=False, space_type_id="bath_1", identity=SimpleNamespace(is_wet=True)),
+    ]
+    shafts = [f0_shaft]
+    ensure_wet_room_ventilation(0, rooms, [], shafts, {"width": 10.0, "depth": 10.0})
+    assert [s.shaft_id for s in shafts] == ["s_f0", "duct_vent_F0_bath_10_F0"]
+
+    # Engineering ventilation registry & wet-core audit agree on bath_1_F1 != bath_1_F0.
+    floor_1 = SimpleNamespace(
+        floor_index=1,
+        envelope={"width": 10.0, "depth": 10.0},
+        rooms=[
+            SimpleNamespace(room_id="bath_1_F1", room_name="Bath 1 F1", x=5.0, y=5.0, width_m=1.8, depth_m=2.0, area_sqm=3.6, zone_category="service", is_vertical_core=False, space_type_id="bath_1", identity=SimpleNamespace(is_wet=True)),
+        ],
+        windows=[],
+    )
+    vent = compute_ventilation_registry([floor_1], [f0_shaft])
+    assert vent["records"][0]["shaft_id"] is None
+    assert vent["records"][0]["mode"] == "mechanical_flagged"
+
+    wet = compute_wet_core_audit([floor_1], [f0_shaft])
+    assert wet["status"] == "warn"
+    assert any("bath_1_F1" in f and "exceeds" in f for f in wet["findings"])

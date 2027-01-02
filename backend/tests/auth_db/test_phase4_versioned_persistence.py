@@ -156,3 +156,13 @@ def test_strip_redundant_svgs_and_max_payload_budget():
     lean_t2 = strip_redundant_alternative_svgs(resp.model_dump(mode="json"))
     size_bytes = len(json.dumps(lean_t2).encode("utf-8"))
     assert size_bytes < 2 * 1024 * 1024, f"Lean 4-storey T2 payload too large: {size_bytes} bytes"
+
+
+def test_strip_redundant_svgs_deduplicates_deep_copied_scheme_alternatives():
+    import copy
+    plan = _sample_plan()
+    plan["scheme_alternatives"] = copy.deepcopy(plan["scheme_portfolio"]["alternatives"])
+    lean = strip_redundant_alternative_svgs(plan)
+    assert "scheme_alternatives" not in lean
+    alts = {a["scheme_id"]: a for a in lean["scheme_portfolio"]["alternatives"]}
+    assert alts["max_vastu"]["floors"][0]["svg_blueprint_cad"] is None

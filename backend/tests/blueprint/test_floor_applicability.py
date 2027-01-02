@@ -68,11 +68,25 @@ def test_certificate_fixture_no_longer_prints_manufactured_lines():
         if "terrace_band" in w and ("catalogue maximum" in w or "aspect ratio" in w)
     ]
     assert terrace_law == [], terrace_law
-    # The ground entrance lobby is still judged by area: the fix must not hide it.
-    assert any(
-        w.startswith("ROOM-MIN: lobby_spine_F0") and "catalogue minimum on floor 0" in w
-        for w in warnings
-    ), [w for w in warnings if "lobby_spine_F0" in w][:3]
+    # The ground entrance lobby is still judged by its ontology area minimum,
+    # never skipped and never inflated to an 8.0 m² generic fallback.
+    f0_lobby = next(
+        (r for r in plan.multi_storey.floors[0].rooms if r.room_id == "lobby_spine_F0"),
+        None,
+    )
+    assert f0_lobby is not None
+    lobby_spec = ONTOLOGY.get_space(f0_lobby.space_type_id or "central_lobby")
+    lobby_min = float(lobby_spec.min_area_sqm) if lobby_spec else 5.0
+    if f0_lobby.area_sqm < lobby_min - 0.2:
+        assert any(
+            w.startswith("ROOM-MIN: lobby_spine_F0") and "catalogue minimum on floor 0" in w
+            for w in warnings
+        ), [w for w in warnings if "lobby_spine_F0" in w][:3]
+    else:
+        assert not any(
+            w.startswith("ROOM-MIN: lobby_spine_F0") and "8.0 m²" in w
+            for w in warnings
+        ), [w for w in warnings if "lobby_spine_F0" in w][:3]
     # Any terrace line that remains must be the width/drainage disclosure, not
     # habitable-room area or aspect law.
     assert all(

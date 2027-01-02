@@ -10,6 +10,7 @@ from pathlib import Path
 FRONTEND = Path(__file__).resolve().parents[3] / "frontend" / "src"
 
 CARD = FRONTEND / "components" / "FloorPlanGeneratorCard.tsx"
+RESULTS_VIEW = FRONTEND / "components" / "report" / "BlueprintResultsView.tsx"
 PICKER = FRONTEND / "components" / "SchemePicker.tsx"
 PANEL = FRONTEND / "components" / "report" / "LandEconomicsPanel.tsx"
 SHEET = FRONTEND / "components" / "ReportSheet.tsx"
@@ -40,7 +41,11 @@ def test_selecting_a_profile_re_solves_through_the_same_funnel():
     assert "handleGenerate(schemeId)" in body, (
         "picking a profile must re-solve, not just store an id"
     )
-    assert re.search(r"<SchemePicker[^>]*onSelect=\{handleSelectScheme\}", src, re.S)
+    assert re.search(r"<BlueprintResultsView[^>]*onSelectScheme=\{handleSelectScheme\}", src, re.S) or (
+        "onSelectScheme={handleSelectScheme}" in src
+    )
+    rv_src = _read(RESULTS_VIEW)
+    assert re.search(r"<SchemePicker[^>]*onSelect=\{onSelectScheme\}", rv_src, re.S)
 
 
 def test_picker_states_what_the_backend_did():

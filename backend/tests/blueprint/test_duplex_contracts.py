@@ -20,10 +20,10 @@ from app.services.floorplan.strategy_escalation import (
 client = TestClient(app)
 
 
-def _req(**extra) -> FloorPlanRequest:
+def _req(plot_width_m: float = 12.0, plot_depth_m: float = 18.0, **extra) -> FloorPlanRequest:
     return FloorPlanRequest(
-        plot_width_m=12.0,
-        plot_depth_m=18.0,
+        plot_width_m=plot_width_m,
+        plot_depth_m=plot_depth_m,
         building_typology="residential_multi",
         floors=4,
         ground_coverage_ratio=0.60,
@@ -145,7 +145,9 @@ def _only_s2(monkeypatch):
 def test_unconfirmed_s2_is_count_preserving_and_not_deficit_gated(monkeypatch):
     _only_s2(monkeypatch)
     _CACHE.clear()
-    response = solve_with_escalation(_req())
+    # S2 now runs only when core_band duplex fits (>= 12.80 x 17.72 m legal plate);
+    # 18 x 24 m exercises the count-preserving S2 gate honestly without compact fallback.
+    response = solve_with_escalation(_req(plot_width_m=18.0, plot_depth_m=24.0))
     ms = response.multi_storey
     assert ms is not None
     s2 = next(entry for entry in ms.strategy_chain if entry["id"] == "S2")
