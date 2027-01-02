@@ -2922,11 +2922,16 @@ class OntologyRegistry:
 
     def get_space(self, space_id: str) -> Optional[SpaceTypeSpec]:
         """Returns the space specification for given ID or normalized fallback."""
+        if not space_id:
+            return None
         if space_id in self._spaces:
             return self._spaces[space_id]
         clean = space_id.lower().strip().replace(" ", "_")
         if clean in self._spaces:
             return self._spaces[clean]
+        resolved = self.resolve_space_id(clean)
+        if resolved and resolved in self._spaces:
+            return self._spaces[resolved]
         # Partial match
         for k, v in self._spaces.items():
             if k in clean or clean in k:
@@ -2980,6 +2985,9 @@ class OntologyRegistry:
         "terrace_band": "terrace",
         "terrace_wing_b": "terrace",
         "guest_bed": "bed_2",
+        "pooja": "puja",
+        "prayer": "puja",
+        "prayer_room": "puja",
         # V2/V3 single-unit plate's second bedroom: the T2 prefix resolver
         # would otherwise look for ``unit_bed_2``, which is not a registered
         # space type.  It is a bedroom, not a new class of room.
@@ -3107,7 +3115,7 @@ class OntologyRegistry:
             return self.CORE_ALIASES.get(canonical)
         if rid == "lobby_spine" and canonical:
             return self.LOBBY_ALIASES.get(canonical)
-        if rid == "link_corridor":
+        if rid in ("link_corridor", "corridor"):
             return self.LOBBY_ALIASES.get(canonical, "central_lobby")
 
         if rid in self.ROOM_ID_ALIASES:
@@ -3230,8 +3238,10 @@ class OntologyRegistry:
         - VERT-05: Mezzanine admin fire-separated + industrial stair.
         """
         violations: List[SpatialRule] = []
-        upper = self.get_space(upper_space_id)
-        lower = self.get_space(lower_space_id)
+        upper_id = self.resolve_space_id(upper_space_id) or upper_space_id
+        lower_id = self.resolve_space_id(lower_space_id) or lower_space_id
+        upper = self.get_space(upper_id)
+        lower = self.get_space(lower_id)
         if not upper or not lower:
             return violations
 

@@ -201,17 +201,9 @@ def compute_ventilation_registry(floors: List[Any], duct_shafts: List[Any]) -> D
     - else room served by a plumbing_wet shaft -> 'shaft_vent'
     - else flagged for mechanical ventilation -> WARN
     """
-    records: List[Dict[str, Any]] = []
+    from app.services.floorplan.ventilation import shaft_serves_room
 
-    def _shaft_serves(rid: str, shaft: Any) -> bool:
-        srv = getattr(shaft, "servicing_rooms", None)
-        if srv is None and isinstance(shaft, dict):
-            srv = shaft.get("servicing_rooms", [])
-        for s in (srv or []):
-            k = str(s).lower()
-            if rid.lower() == k or rid.lower().endswith(k) or k in rid.lower():
-                return True
-        return False
+    records: List[Dict[str, Any]] = []
 
     for fl in floors:
         env = getattr(fl, "envelope", None) or {}
@@ -295,7 +287,7 @@ def compute_ventilation_registry(floors: List[Any], duct_shafts: List[Any]) -> D
                     )
             open_area = max(open_area, 0.0)
 
-            shaft = next((s for s in (duct_shafts or []) if _shaft_serves(rid, s)), None)
+            shaft = next((s for s in (duct_shafts or []) if shaft_serves_room(rid, s)), None)
             if not daylight_ok:
                 mode, status = "no_daylight", "fail"
             elif open_area >= req_area - 1e-6:
@@ -377,14 +369,10 @@ def compute_wet_core_audit(floors: List[Any], duct_shafts: List[Any]) -> Dict[st
             float(getattr(s, "depth_m", 0.0) or (s.get("depth_m", 0.0) if isinstance(s, dict) else 0.0)),
         )
 
+    from app.services.floorplan.ventilation import shaft_serves_room
+
     def _shaft_id(s: Any) -> str:
         return str(getattr(s, "shaft_id", None) or (s.get("shaft_id", "?") if isinstance(s, dict) else "?"))
-
-    def _shaft_serving(s: Any) -> List[str]:
-        srv = getattr(s, "servicing_rooms", None)
-        if srv is None and isinstance(s, dict):
-            srv = s.get("servicing_rooms", [])
-        return [str(x).lower() for x in (srv or [])]
 
     for fl in floors:
         rooms = list(getattr(fl, "rooms", None) or [])
@@ -396,9 +384,7 @@ def compute_wet_core_audit(floors: List[Any], duct_shafts: List[Any]) -> Dict[st
             for s in (duct_shafts or []):
                 sx, sy, sw, sd = _shaft_rect(s)
                 scx, scy = sx + sw / 2.0, sy + sd / 2.0
-                rid_lc = r.room_id.lower()
-                srv = _shaft_serving(s)
-                if any(rid_lc == k or k in rid_lc for k in srv):
+                if shaft_serves_room(r.room_id, s):
                     best, best_d = s, 0.0
                     break
                 d = math.hypot(max(0.0, max(sx - (rx + rw), rx - (sx + sw))),
@@ -417,7 +403,7 @@ def compute_wet_core_audit(floors: List[Any], duct_shafts: List[Any]) -> Dict[st
                 "run_m": round(best_d, 2),
                 "associated": True,
             })
-            if best_d <= _EG_EPS or r.room_id.lower() in _shaft_serving(best):
+            if best_d <= _EG_EPS or shaft_serves_room(r.room_id, best):
                 served_count += 1
             elif best_d <= WET_CORE_MAX_RUN_M:
                 served_count += 1
