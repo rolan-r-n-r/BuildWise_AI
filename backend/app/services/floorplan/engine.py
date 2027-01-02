@@ -381,6 +381,12 @@ class SoleGeometryEngine:
         self.identity_summaries: List[Dict[str, Any]] = []
         # Per-floor record of what the proportion law actually did.
         self.proportion_law_audits: List[Dict[str, Any]] = []
+        # Resolution lifecycle tracking for bounded auto-repair & reporting.
+        self._repair_meta: Dict[str, Any] = {
+            "iterations": 0,
+            "accepted": [],
+            "reverted": [],
+        }
         # Selected scheme profile: when set, the band solver
         # partitions the plate with these weights and the engine's own post-
         # processing (openings, wall graph, land, gate, certificate, sheets)
@@ -1490,7 +1496,14 @@ class SoleGeometryEngine:
                 legacy_south = round(env_d - legacy_north - stair_d, 2)
                 row_fits = (self._t2_row_meets_areas(env_w, legacy_north)
                             and self._t2_row_meets_areas(env_w, legacy_south))
-                pocket = None if row_fits else self._t2_pocket_plan(env_w, env_d, stair_w, stair_d)
+                # S1 (`service_row`) places its lobby on the east side of a west-flank
+                # core and widens it to 2.3 m; activating the pocket plan moves the
+                # core to the east flank and causes core/lobby overlap on 12x16 / 12x18 cov=0.50.
+                pocket = (
+                    None
+                    if (row_fits or self.partition_variant == "service_row")
+                    else self._t2_pocket_plan(env_w, env_d, stair_w, stair_d)
+                )
                 if pocket is not None:
                     self._t2_pocket = pocket
                     core_x = round(env_w - stair_w, 2)
@@ -4675,14 +4688,22 @@ class SoleGeometryEngine:
         lobby_w = 2.0
         lobby_x = round(core_x - lobby_w, 2)
         pocket_w = lobby_x
-        bed_pocket_w = 3.00
-        bath_pocket_w = round(pocket_w - bed_pocket_w, 2)
         # 1.80 m leaves the bath inside the 1:2.2 disclosure clamp even after
         # the furniture pass takes a few centimetres for the kitchen; a
         # narrower bath is legal for the certificate but is named as an
         # over-elongated room in every report.
         bath_a_w = max(1.80, 3.0 / band)
         kitchen_w = 1.80
+        # Ensure the shared Unit A living <-> bedroom wall clears a 0.90 m
+        # door with 0.150 m corner margins on each side in clear-face coords
+        # (1.20 m clear + wall deduction -> ~1.35 m gross), when the pocket fits.
+        min_bed_for_door = round(bath_a_w + 1.35, 2)
+        bed_pocket_w = min_bed_for_door if (
+            pocket_w - min_bed_for_door >= self._T2_POCKET_MIN_WIDTH["bath"]
+            and self._t2_pocket_fits((round(pocket_w - min_bed_for_door, 2), core_d), "bath")
+            and self._t2_pocket_fits((round(env_w - min_bed_for_door - kitchen_w, 2), band), "living")
+        ) else 3.00
+        bath_pocket_w = round(pocket_w - bed_pocket_w, 2)
         living_a_w = round(env_w - bath_a_w - kitchen_w, 2)
         living_b_w = round(env_w - bed_pocket_w - kitchen_w, 2)
 
@@ -4913,28 +4934,56 @@ class SoleGeometryEngine:
         too narrow for the variant, so the caller keeps the baseline.
         """
         env_w = float(envelope["width"])
-        # Widen the shared lobby to its catalogue 8 m2 minimum; the strip starts
-        # after it, so this is also what gives the two kitchens/baths a workable
-        # face.  The lobby was placed by the caller, so it is adjusted here.
-        if lobby.width_m < 2.3:
-            lobby.width_m = 2.3
-            lobby.area_sqm = round(lobby.width_m * lobby.depth_m, 2)
-            lobby.aspect_ratio = round(
-                max(lobby.width_m, lobby.depth_m) / max(min(lobby.width_m, lobby.depth_m), 0.01), 2
-            )
-        strip_x = round(lobby.x + lobby.width_m, 2)
+        if getattr(self, "_t2_pocket", None) is not None:
+            return None
+        # Widen the shared lobby to its catalogue 8 m2 minimum only AFTER all
+        # feasibility guards pass; mutating lobby.width_m before returning None
+        # caused baseline fallback to overlap lobby_spine and t2_amenity (e.g.
+        # 12x18 cov=0.50: 2.07 sqm overlap).
+        eff_lobby_w = lobby.width_m
+        if eff_lobby_w < 2.3:
+            if lobby.x < core.x and lobby.x + 2.3 > core.x:
+                return None
+            eff_lobby_w = 2.3
+        strip_x = round(lobby.x + eff_lobby_w, 2)
         strip_w = round(env_w - strip_x, 2)
         if env_w < 8.8 or strip_w < 3.8 or north_h < 3.6 or south_h < 3.6:
             return None
 
         bed_w = 3.0
-        kitchen_w = round(max(2.0, 9.0 / max(north_h, 0.01)), 2)
-        living_w = round(env_w - bed_w - kitchen_w, 2)
-        if living_w < 3.4 or kitchen_w < 1.8:
+
+        def _band_kitchen_w(band_h: float) -> float:
+            kw = round(max(2.0, 9.0 / max(band_h, 0.01)), 2)
+            ar_kw = math.ceil((band_h / 1.90) * 100.0) / 100.0
+            if ar_kw > kw:
+                # Only borrow spare width from living if living keeps both its
+                # 3.40 m width floor and 16.0 m2 clear area (0.29 m wall loss).
+                clear_d = max(band_h - 0.29, 0.01)
+                min_liv_w = max(3.40, (16.0 / clear_d) + 0.29)
+                max_kw = round(env_w - bed_w - min_liv_w, 2)
+                if max_kw > kw:
+                    kw = round(min(ar_kw, max_kw), 2)
+            # Keep fallback check for the band's own 3.40 m living floor.
+            if env_w - bed_w - kw < 3.40:
+                kw = round(max(1.80, env_w - bed_w - 3.40), 2)
+            return kw
+
+        kit_a_w = _band_kitchen_w(north_h)
+        kit_b_w = _band_kitchen_w(south_h)
+        liv_a_w = round(env_w - bed_w - kit_a_w, 2)
+        liv_b_w = round(env_w - bed_w - kit_b_w, 2)
+        if liv_a_w < 3.4 or liv_b_w < 3.4 or kit_a_w < 1.8 or kit_b_w < 1.8:
             return None
         bath_w = round(strip_w * 0.5, 2)
         if bath_w < 1.5:
             return None
+
+        if lobby.width_m != eff_lobby_w:
+            lobby.width_m = eff_lobby_w
+            lobby.area_sqm = round(lobby.width_m * lobby.depth_m, 2)
+            lobby.aspect_ratio = round(
+                max(lobby.width_m, lobby.depth_m) / max(min(lobby.width_m, lobby.depth_m), 0.01), 2
+            )
 
         def _room(rid, name, unit, x, y, w, d, zone, cat, rules):
             return MultiFloorRoomRectangle(
@@ -4958,20 +5007,20 @@ class SoleGeometryEngine:
 
         rooms = [
             _room("t2_unitA_kitchen", "Unit A Kitchen", "Unit_A", 0.0, 0.0,
-                  kitchen_w, north_h, "NW", "service",
+                  kit_a_w, north_h, "NW", "service",
                   ["T2-UNIT-DOOR-LOBBY", "NBC-MIN-KITCHEN", "VERT-01-WET-STACK"]),
-            _room("t2_unitA_living", "Unit A Living / Dining", "Unit_A", kitchen_w, 0.0,
-                  living_w, north_h, "N", "public",
+            _room("t2_unitA_living", "Unit A Living / Dining", "Unit_A", kit_a_w, 0.0,
+                  liv_a_w, north_h, "N", "public",
                   ["T2-UNIT-DOOR-LOBBY", "NBC-MIN-LIVING"]),
-            _room("t2_unitA_bed", "Unit A Bedroom", "Unit_A", kitchen_w + living_w, 0.0,
+            _room("t2_unitA_bed", "Unit A Bedroom", "Unit_A", kit_a_w + liv_a_w, 0.0,
                   bed_w, north_h, "NE", "private", ["NBC-MIN-BEDROOM"]),
             _room("t2_unitB_kitchen", "Unit B Kitchen", "Unit_B", 0.0, south_y,
-                  kitchen_w, south_h, "SW", "service",
+                  kit_b_w, south_h, "SW", "service",
                   ["T2-UNIT-DOOR-LOBBY", "NBC-MIN-KITCHEN", "VERT-01-WET-STACK"]),
-            _room("t2_unitB_living", "Unit B Living / Dining", "Unit_B", kitchen_w, south_y,
-                  living_w, south_h, "S", "public",
+            _room("t2_unitB_living", "Unit B Living / Dining", "Unit_B", kit_b_w, south_y,
+                  liv_b_w, south_h, "S", "public",
                   ["T2-UNIT-DOOR-LOBBY", "NBC-MIN-LIVING"]),
-            _room("t2_unitB_bed", "Unit B Bedroom", "Unit_B", kitchen_w + living_w, south_y,
+            _room("t2_unitB_bed", "Unit B Bedroom", "Unit_B", kit_b_w + liv_b_w, south_y,
                   bed_w, south_h, "SE", "private", ["NBC-MIN-BEDROOM"]),
         ]
         # Fixture-driven bathroom sizing: never stretch residential bathrooms across the full
@@ -5304,10 +5353,27 @@ class SoleGeometryEngine:
                 main_local = (0.0, service_d, living_w, main_d)
                 kitchen_local = (living_w, service_d, kitchen_w, main_d)
             else:
-                stair_local = self._T2_DUPLEX_STAIR
+                # Clear the central stair core (3.64 m deep) straddling the 1.20 m
+                # corridor: fixed kitchen ly=1.20 overlapped core_y by 0.02-0.03 m
+                # (14x20 F4), on plates narrower than 9.36 m the unit stair at
+                # lx=1.18..2.38 overlapped core_x (12x18 cov=0.55: 0.11 sqm), and
+                # fixed 4.80 m unit width overlapped D1/D2 across env_w/2 whenever
+                # env_w < 9.60 m (12x18 cov=0.55: 0.86 sqm kitchen overlap).
+                _core_lip = round(max(0.0, band - core_y), 2)
+                _unit_w = math.floor((env_w / 2.0) * 100.0) / 100.0
+                _s_lx, _s_ly, _s_w, _s_d = self._T2_DUPLEX_STAIR
+                _west_clear = min(core_x, round(max(0.0, env_w - east_start), 2))
+                if _s_lx + _s_w > _west_clear and _core_lip > _s_ly:
+                    _s_ly = _core_lip
+                    _s_d = round(max(1.80, 3.31 - _s_ly), 2)
+                stair_local = (_s_lx, _s_ly, _s_w, _s_d)
                 bath_local = self._T2_DUPLEX_BATH
-                kitchen_local = self._T2_DUPLEX_KITCHEN
-                main_local = (0.0, 3.31, 4.80, main_d)
+                _k_ly = round(max(1.20, _core_lip), 2)
+                _k_d = round(max(1.80, 3.31 - _k_ly), 2)
+                _k_w = round(max(1.80, min(2.42, _unit_w - 2.38)), 2)
+                _m_w = round(min(4.80, _unit_w), 2)
+                kitchen_local = (2.38, _k_ly, _k_w, _k_d)
+                main_local = (0.0, 3.31, _m_w, main_d)
                 chase_local = (0.0, 2.17, 1.18, 1.14)
                 hall_local = None
 
@@ -5652,6 +5718,16 @@ class SoleGeometryEngine:
 
         # West flank (South of core): Restroom Block (Stacked vertically across all floors)
         san_w = round(min(2.50, max(2.00, core.width_m)), 2)
+        # Align the restroom east edge with the core east edge when the plate
+        # has headroom so the adjacent 1.50 m service spine opens cleanly onto
+        # lobby_spine with room for a code-margined 0.80 m door (1.10 m clear).
+        _core_east = round(float(core.x) + float(core.width_m), 2)
+        if (
+            san_w < _core_east <= 3.10
+            and _core_east * south_h <= 20.0
+            and (env_w - _core_east) >= 10.0
+        ):
+            san_w = _core_east
         san = MultiFloorRoomRectangle(
             room_id=f"t3_sanitary_F{floor_index}",
             room_name="Commercial Restroom Block (M/F/Accessible)",
@@ -5760,17 +5836,18 @@ class SoleGeometryEngine:
             _east_avail = round(env_w - san_w, 2)
             _deep_row = bool(south_h >= 4.2 and 1.2 < _east_avail <= 5.0)
             if _deep_row:
-                sep_w = 1.20
+                sep_w = 1.50 if _east_avail >= 3.50 else 1.20
                 south_rem_w = round(env_w - san_w - sep_w, 2)
                 server_w = mep_w = south_rem_w
                 server_h = round(south_h * 0.5, 2)
                 mep_h = round(south_h - server_h, 2)
             else:
-                # 1.00 m is the legal service-corridor minimum and the
-                # smallest spine that can host a 0.76 m door with 0.09 m
-                # jambs on its short shared wall; at 0.90 m the T3 ground
-                # floor failed the L2 jamb-clearance pin by 4 cm.
-                sep_w = 1.00
+                # Prefer the T3 statutory 1.50 m corridor width whenever the
+                # east strip can still carry server + electrical/MEP rooms;
+                # fall back to 1.00 m (legal service-corridor minimum) only on
+                # tighter plates, and 0.45 m duct gap as last resort.
+                _min_tech_w = max(3.50, 10.0 / max(south_h, 0.01)) + max(2.0, 6.0 / max(south_h, 0.01))
+                sep_w = 1.50 if (_east_avail - 1.50) >= _min_tech_w else 1.00
                 south_rem_w = round(env_w - san_w - sep_w, 2)
                 if south_rem_w < 2.0:
                     # A narrow plate still needs the wet/technical separation a
@@ -7680,30 +7757,82 @@ class SoleGeometryEngine:
             # used to be offset by a fixed 0.4 m and print 0.6 m PAST the
             # envelope (caught by the drawing-IR bbox pin). Clamp to the span,
             # then centre it inside the room's own wall.
+            # Evaluate all exterior edges this room touches and prefer the edge
+            # with the largest door-free span (tie-breaking north, east, south,
+            # west) so a window never lands directly on top of a door (e.g. T4
+            # guard house main_entry_F0) while leaving clean walls unchanged.
+            _ext_edges: List[Tuple[str, float, bool, float, float, float]] = []
             if r.y <= 0.05:
-                edge, span = "north", r.width_m
-            elif r.x + r.width_m >= envelope["width"] - 0.05:
-                edge, span = "east", r.depth_m
-            elif r.y + r.depth_m >= envelope["depth"] - 0.05:
-                edge, span = "south", r.width_m
-            elif r.x <= 0.05:
-                edge, span = "west", r.depth_m
-            else:
-                edge, span = None, 0.0
+                _ext_edges.append(("north", r.width_m, True, float(r.y), float(r.x), float(r.x) + float(r.width_m)))
+            if r.x + r.width_m >= envelope["width"] - 0.05:
+                _ext_edges.append(("east", r.depth_m, False, float(r.x) + float(r.width_m), float(r.y), float(r.y) + float(r.depth_m)))
+            if r.y + r.depth_m >= envelope["depth"] - 0.05:
+                _ext_edges.append(("south", r.width_m, True, float(r.y) + float(r.depth_m), float(r.x), float(r.x) + float(r.width_m)))
+            if r.x <= 0.05:
+                _ext_edges.append(("west", r.depth_m, False, float(r.x), float(r.y), float(r.y) + float(r.depth_m)))
+
+            def _best_free_span(e_horiz: bool, e_coord: float, e_a: float, e_b: float) -> Tuple[float, float]:
+                _blk: List[Tuple[float, float]] = []
+                for _dr in doors:
+                    _dh = abs(float(_dr.y1) - float(_dr.y2)) <= 0.12
+                    if _dh != e_horiz:
+                        continue
+                    _dc = float(_dr.y1) if e_horiz else float(_dr.x1)
+                    if abs(_dc - e_coord) > 0.12:
+                        continue
+                    _da, _db = (
+                        (min(float(_dr.x1), float(_dr.x2)), max(float(_dr.x1), float(_dr.x2)))
+                        if e_horiz
+                        else (min(float(_dr.y1), float(_dr.y2)), max(float(_dr.y1), float(_dr.y2)))
+                    )
+                    if _db > e_a and _da < e_b:
+                        _blk.append((max(e_a, _da - 0.10), min(e_b, _db + 0.10)))
+                _blk.sort()
+                _best = (e_a + 0.10, e_a + 0.10)
+                _cur = e_a + 0.10
+                for _ba, _bb in _blk:
+                    if _ba - _cur > (_best[1] - _best[0]):
+                        _best = (_cur, _ba)
+                    _cur = max(_cur, _bb)
+                if (e_b - 0.10) - _cur > (_best[1] - _best[0]):
+                    _best = (_cur, e_b - 0.10)
+                return _best
+
+            edge, span, _free_a, _free_b = None, 0.0, 0.0, 0.0
+            _best_fits = False
+            for _ename, _espan, _eh, _ec, _ea, _eb in _ext_edges:
+                _fa, _fb = _best_free_span(_eh, _ec, _ea, _eb)
+                _favail = _fb - _fa
+                _fits = _favail >= min(win_w, max(0.60, _espan - 0.20)) - 0.02
+                if edge is None:
+                    edge, span, _free_a, _free_b, _best_fits = _ename, _espan, _fa, _fb, _fits
+                elif _fits and not _best_fits:
+                    edge, span, _free_a, _free_b, _best_fits = _ename, _espan, _fa, _fb, _fits
+                elif (not _best_fits) and _favail > (_free_b - _free_a) + 0.10:
+                    edge, span, _free_a, _free_b, _best_fits = _ename, _espan, _fa, _fb, _fits
             if edge is None or span < 0.80:
                 continue
-            win_w = round(min(win_w, max(0.60, span - 0.20)), 2)
-            along = round(max(0.10, (span - win_w) / 2.0), 2)
-            if edge in ("north", "south"):
-                wx = round(r.x + along, 2)
-                wy = round(r.y if edge == "north" else r.y + r.depth_m, 2)
-                x1, y1 = wx, wy
-                x2, y2 = round(wx + win_w, 2), wy
+            _avail = _free_b - _free_a
+            if _avail >= 0.60:
+                win_w = round(min(win_w, _avail), 2)
+                _pos_a = round(_free_a + (_avail - win_w) / 2.0, 2)
+                if edge in ("north", "south"):
+                    wy = round(r.y if edge == "north" else r.y + r.depth_m, 2)
+                    x1, y1, x2, y2 = _pos_a, wy, round(_pos_a + win_w, 2), wy
+                else:
+                    wx = round(r.x if edge == "west" else r.x + r.width_m, 2)
+                    x1, y1, x2, y2 = wx, _pos_a, wx, round(_pos_a + win_w, 2)
             else:
-                wy = round(r.y + along, 2)
-                wx = round(r.x if edge == "west" else r.x + r.width_m, 2)
-                x1, y1 = wx, wy
-                x2, y2 = wx, round(wy + win_w, 2)
+                win_w = round(min(win_w, max(0.60, span - 0.20)), 2)
+                along = round(max(0.10, (span - win_w) / 2.0), 2)
+                if edge in ("north", "south"):
+                    wx = round(r.x + along, 2)
+                    wy = round(r.y if edge == "north" else r.y + r.depth_m, 2)
+                    x1, y1, x2, y2 = wx, wy, round(wx + win_w, 2), wy
+                else:
+                    wy = round(r.y + along, 2)
+                    wx = round(r.x if edge == "west" else r.x + r.width_m, 2)
+                    x1, y1, x2, y2 = wx, wy, wx, round(wy + win_w, 2)
             windows.append(MultiFloorWindowGeometry(
                 window_id=f"win_{r.room_id}",
                 floor_index=floor_index,
@@ -7999,7 +8128,7 @@ class SoleGeometryEngine:
                         _rel = {
                             "room": r.room_id,
                             "rule": "NBC-01",
-                            "measure": "clear width",
+                            "measure": "gross width",
                             "measured_m": round(min_dim, 2),
                             "required_m": round(spec.min_width_m, 2),
                             "factor": round(min_width_tolerance, 2),
@@ -8009,7 +8138,7 @@ class SoleGeometryEngine:
                         r.relaxations.append({
                             "rule_id": "NBC-01",
                             "rationale": (
-                                f"clear width {min_dim:.2f} m is below the catalogue "
+                                f"gross width {min_dim:.2f} m is below the catalogue "
                                 f"minimum {spec.min_width_m:.2f} m; accepted at "
                                 f"{min_width_tolerance:.2f}x on this plate"
                             ),
@@ -8299,8 +8428,9 @@ class SoleGeometryEngine:
         # warning per room/measure, so the gate and the reader can see it.
         for _rel in tolerated_minima:
             if "measure" in _rel and "measured_m" in _rel:
+                _m_label = str(_rel["measure"])
                 _msg = (
-                    f"ROOM-MIN {_rel['room']}: clear width {_rel['measured_m']:.2f} m "
+                    f"ROOM-MIN {_rel['room']}: {_m_label} {_rel['measured_m']:.2f} m "
                     f"is below the catalogue {_rel['required_m']:.2f} m "
                     f"(declared relaxation at {_rel['factor']:.2f}x)"
                 )
@@ -9047,36 +9177,23 @@ class SoleGeometryEngine:
                 # The raw handle's row is the placement contract; absent one,
                 # only a MORE GENEROUS ontology band may be adopted below.
                 if _cat_row is None:
-                    # The generic fragment (8 m2 min / 16 m2 max) is a floor,
-                    # not a ceiling.  Where the resolved type declares a
-                    # LARGER planning band, use it (a 120 m2 commercial suite
-                    # is not a 16 m2 leftover).  Never tighten below the
-                    # historical fallback here: doing so would demote T2 rooms
-                    # whose own catalogue row is a separate, typology-owned
-                    # decision (e.g. a 9.8 m2 family bath against a 6 m2
-                    # ontology ceiling) as a side effect of a T3/T4 fix.
-                    if self._t2_duplex() and _spec is not None:
-                        # V3 unit handles are generated per dwelling
-                        # (t2_D1_bath_F0), so they have no raw catalogue row.
-                        # Their RESOLVED space type does: bath 3.0, stair 2.4,
-                        # kitchen 6.0, living 16.0.  Applying the generic 8.0
-                        # floor to those handles falsely warned that a legal
-                        # 3.3 m2 bath was below an "8.0 m2 catalogue minimum".
+                    if _spec is not None:
+                        # Trust the room's own resolved ontology minimum instead
+                        # of a hardcoded 8.0 m² floor that falsely flags legal
+                        # 3.0–5.4 m² residential baths and 1.5–3.0 m² stores.
+                        # Preserve the 16.0 m² fallback floor on catalog_max so
+                        # legacy plates whose oversized bath is already disclosed
+                        # by PROP-CEILING are not newly fail-stamped here.
                         _catalog_min = float(getattr(_spec, "min_area_sqm", 0.0) or 0.0)
-                        _catalog_max = float(getattr(_spec, "area_ceiling_sqm", 0.0) or 0.0)
-                    elif self._t2_duplex() and _room.zone_category == "circulation":
-                        # Chase, landing and other unbounded circulation rooms
-                        # have no area catalogue; the 8 m2 fallback is not their
-                        # minimum, and the corridor/egress rules govern them.
-                        _catalog_min = 0.0
-                        _catalog_max = 0.0
-                    else:
-                        _catalog_min = max(
-                            8.0, float(getattr(_spec, "min_area_sqm", 0.0) or 0.0)
-                        )
                         _catalog_max = max(
                             16.0, float(getattr(_spec, "area_ceiling_sqm", 0.0) or 0.0)
                         )
+                    elif self._t2_duplex() and _room.zone_category == "circulation":
+                        _catalog_min = 0.0
+                        _catalog_max = 0.0
+                    else:
+                        _catalog_min = 8.0
+                        _catalog_max = 16.0
                 else:
                     _catalog_min = float(_cat_row.get("catalog_min_m2", 0.0) or 0.0)
                     _catalog_max = float(_cat_row.get("catalog_max_m2", 0.0) or 0.0)
@@ -9396,6 +9513,42 @@ class SoleGeometryEngine:
                     if _stair.space_type_id == "unit_stair" and _stair.dwelling_id
                 }
 
+
+            # Bounded, reversible auto-repair + revalidation loop BEFORE the
+            # constructible wall graph, certificate, gate, and SVG rendering so
+            # every downstream artifact reflects the repaired geometry.
+            if _stacked_rooms is None:
+                from types import SimpleNamespace as _RepairFloorProxy
+                from app.services.floorplan.issue_resolution import run_bounded_auto_repair
+
+                _fl_proxy = _RepairFloorProxy(
+                    floor_index=z,
+                    envelope=envelope,
+                    rooms=rooms,
+                    doors=doors,
+                    windows=windows,
+                )
+                _rep = run_bounded_auto_repair(
+                    [_fl_proxy],
+                    building_typology=self.typology,
+                    duct_shafts=duct_shafts,
+                    vertical_cores=vertical_cores,
+                    is_duplex_variant=self._t2_duplex(),
+                    lower_floor=(floors[-1] if (z > 0 and floors) else None),
+                )
+                if _rep["accepted"] or _rep["reverted"]:
+                    self._repair_meta["iterations"] = int(self._repair_meta.get("iterations", 0)) + int(_rep.get("iterations", 0))
+                    self._repair_meta["accepted"].extend(_rep.get("accepted") or [])
+                    self._repair_meta["reverted"].extend(_rep.get("reverted") or [])
+                    # Always rebind to the proxy lists so a rollback inside
+                    # run_bounded_auto_repair cannot leave stale references.
+                    rooms = _fl_proxy.rooms
+                    doors = _fl_proxy.doors
+                    windows = _fl_proxy.windows
+                    if _rep["accepted"]:
+                        is_connected, _, _floor_dists = self._verify_egress_and_circulation(
+                            rooms, doors, exit_room_id, seeds=_floor_seeds
+                        )
 
             # Build constructible wall graph and dimension chains (chain sum == overall within 1mm)
             wall_graph_obj = build_constructible_wall_graph(
@@ -9964,7 +10117,8 @@ class SoleGeometryEngine:
         # sheets match final JSON opening coordinates 100%.
         self._apply_site_design_adaptations(floors, envelope)
         from app.services.floorplan.geometry_integrity import resolve_opening_wall_clashes as _resolve_openings
-        _moved_wins = _resolve_openings(floors)
+        _post_open_events: List[Dict[str, Any]] = []
+        _moved_wins = _resolve_openings(floors, events=_post_open_events)
         if _moved_wins > 0:
             _deconf_msg = (
                 f"OPENING-DECONFLICT: repositioned {_moved_wins} window(s) into free host-wall spans "
@@ -9972,6 +10126,23 @@ class SoleGeometryEngine:
             )
             if _deconf_msg not in self.warnings:
                 self.warnings.append(_deconf_msg)
+            for _ev in _post_open_events:
+                self._repair_meta["accepted"].append({
+                    "rule_id": "CONF-OPENING-OVERLAP",
+                    "floor_index": _ev["floor_index"],
+                    "elements": [_ev["window_id"], _ev["room_id"], *(_ev.get("clashed_with") or [])],
+                    "strategy": _ev["strategy"],
+                    "root_cause": (
+                        f"Window '{_ev['window_id']}' overlapped opening(s) "
+                        f"{', '.join(_ev.get('clashed_with') or [])} on the {_ev['old_edge']} wall."
+                    ),
+                    "outcome": (
+                        f"Repositioned '{_ev['window_id']}' to a free span on the {_ev['new_edge']} wall "
+                        f"({_ev['new_width_m']:.2f} m wide)."
+                    ),
+                    "revalidated": True,
+                    "succeeded": True,
+                })
 
         # Step 5d: Render per-floor sheets AFTER the gate and opening adjustments
         # so every sheet carries the layer table + honest validated-layers stamp + engineering layers.
@@ -10106,13 +10277,17 @@ class SoleGeometryEngine:
         ), 2)
         if _squeezed:
             _label = "PROGRAMME-DEFICIT" if _plinth < _need - 1.0 else "PROGRAMME-SQUEEZE"
+            _options_note = (
+                "Options: add a storey, reduce the programme, or enlarge the plate where the site allows."
+                if _label == "PROGRAMME-DEFICIT"
+                else "The plate area meets or exceeds the nominal programme need, so this squeeze stems from band/proportion allocation. Options: rebalance room proportions, adjust programme mix, or enlarge the plate."
+            )
             _banner = (
                 f"{_label}: the programme needs {_need:.1f} m²; the plate provides "
                 f"{_plinth:.1f} m² ({len(_squeezed)} room(s) below their "
                 f"minimum: {', '.join(_squeezed)}). This is a design finding, not a "
                 "verdict; the authoritative plan verdict is printed on page 1 and "
-                "in the certificate. Options: add a storey, reduce the programme, "
-                "or enlarge the plate where the site allows."
+                f"in the certificate. {_options_note}"
             )
             if _banner not in self.warnings:
                 self.warnings.append(_banner)
@@ -10788,6 +10963,54 @@ class SoleGeometryEngine:
             plan_verdict=_plan_verdict,
         )
 
+        # Intelligent Design Validation Engine (non-blocking: validation errors
+        # never crash or discard a generated floor plan).
+        _design_validation_dump: Optional[Dict[str, Any]] = None
+        try:
+            from app.services.floorplan.validation import validate_floor_plan
+
+            _dv_report = validate_floor_plan(
+                building.floors,
+                building_typology=self.typology,
+                duct_shafts=building.duct_shafts,
+                vertical_cores=building.vertical_cores,
+                is_duplex_variant=(str(getattr(self.req, "partition_variant", "") or "").lower() == "duplex"),
+                egress_distances_satisfied=(
+                    bool(_cert_data.get("egress_distances_satisfied"))
+                    if "egress_distances_satisfied" in _cert_data
+                    else None
+                ),
+                raw_certificate=(
+                    building.mathematical_certificate.model_dump()
+                    if hasattr(building.mathematical_certificate, "model_dump")
+                    else building.mathematical_certificate
+                ),
+                geometry_hash=_geometry_hash,
+            )
+            _design_validation_dump = _dv_report.model_dump(mode="json")
+        except Exception as _dv_exc:
+            logging.getLogger(__name__).exception("Design validation engine failed (non-blocking): %s", _dv_exc)
+            _design_validation_dump = None
+
+        _resolution_report_dump: Optional[Dict[str, Any]] = None
+        try:
+            from app.services.floorplan.issue_resolution import build_resolution_report
+
+            _res_report = build_resolution_report(
+                design_validation=_design_validation_dump,
+                warnings=building.warnings,
+                certificate=(
+                    building.mathematical_certificate.model_dump()
+                    if hasattr(building.mathematical_certificate, "model_dump")
+                    else building.mathematical_certificate
+                ),
+                repair_meta=getattr(self, "_repair_meta", None),
+            )
+            _resolution_report_dump = _res_report.model_dump(mode="json")
+        except Exception as _res_exc:
+            logging.getLogger(__name__).exception("Resolution report generation failed (non-blocking): %s", _res_exc)
+            _resolution_report_dump = None
+
         _derived = getattr(self, "derived_metrics", {}) or {}
         metrics = FloorPlanMetrics(
             vastu_compliance_pct=_derived.get("vastu_compliance_pct"),
@@ -10846,6 +11069,8 @@ class SoleGeometryEngine:
             zoning_plan=_zoning_dump,
             geometry_integrity=_geom_dump,
             quality_scorecard=_quality_card.model_dump(mode="json"),
+            design_validation=_design_validation_dump,
+            resolution_report=_resolution_report_dump,
             plan_verdict=_plan_verdict,
             plan_verdict_reasons=_verdict_reasons,
             coordinate_frame="model_y_down_ir_enu_y_up",
@@ -10916,3 +11141,73 @@ class SoleGeometryEngine:
             site_plan=self.site_plan,
             land_economics=building.land_economics,
         )
+
+
+def duplex_core_band_feasibility(
+    *,
+    plot_width_m: float,
+    plot_depth_m: float,
+    ground_coverage_ratio: float,
+    floors: int,
+    typology: str = "T2_FAMILY_APARTMENT",
+) -> Dict[str, Any]:
+    """Single source of truth for whether a site can hold the compliant T2 V3
+    ``core_band`` four-household duplex layout without degrading into the
+    undersized compact quadrant fallback.
+    """
+    t2_aliases = ("residential_multi", "T2_FAMILY_APARTMENT", "apartment")
+    is_t2 = str(typology or "") in t2_aliases
+    n_floors = int(floors or 1)
+    plot_w = float(plot_width_m or 0.0)
+    plot_d = float(plot_depth_m or 0.0)
+    cov = float(ground_coverage_ratio or 0.60)
+
+    profile = ONTOLOGY.get_typology("T2_FAMILY_APARTMENT")
+    stair = compute_stair_geometry(
+        floor_height_m=profile.floor_height_m, typology="T2_FAMILY_APARTMENT"
+    )
+    core_d = float(stair.stair_box_depth_m)
+    min_unit_d = SoleGeometryEngine._T2_DUPLEX_SERVICE_D + SoleGeometryEngine._T2_DUPLEX_MAIN_D
+    min_w = round(2.0 * SoleGeometryEngine._T2_DUPLEX_MIN_UNIT_W, 2)
+    min_d = round(2.0 * min_unit_d + core_d, 2)
+    min_area = round(min_w * min_d, 2)
+
+    side = max(1.0, min(2.0, plot_w * 0.10)) if plot_w > 0 else 0.0
+    front = max(1.8, min(3.5, plot_d * 0.15)) if plot_d > 0 else 0.0
+    rear = max(1.2, min(2.5, plot_d * 0.10)) if plot_d > 0 else 0.0
+    avail_w = round(max(0.0, plot_w - 2.0 * side), 2)
+    avail_d = round(max(0.0, plot_d - front - rear), 2)
+    cov_ceil = round(min(avail_w * avail_d, plot_w * plot_d * cov), 2)
+
+    if not is_t2:
+        return {
+            "feasible": False,
+            "min_width_m": min_w, "min_depth_m": min_d, "min_area_sqm": min_area,
+            "avail_width_m": avail_w, "avail_depth_m": avail_d, "coverage_ceiling_m2": cov_ceil,
+            "reason": "the duplex plate is not declared for this typology",
+        }
+    if n_floors < 2 or n_floors % 2 == 1:
+        return {
+            "feasible": False,
+            "min_width_m": min_w, "min_depth_m": min_d, "min_area_sqm": min_area,
+            "avail_width_m": avail_w, "avail_depth_m": avail_d, "coverage_ceiling_m2": cov_ceil,
+            "reason": "a count-preserving duplex needs an even number of storeys (floor pairs)",
+        }
+    if avail_w + 1e-6 < min_w or avail_d + 1e-6 < min_d or cov_ceil + 1e-6 < min_area:
+        return {
+            "feasible": False,
+            "min_width_m": min_w, "min_depth_m": min_d, "min_area_sqm": min_area,
+            "avail_width_m": avail_w, "avail_depth_m": avail_d, "coverage_ceiling_m2": cov_ceil,
+            "reason": (
+                f"four two-storey households need at least {min_w:.2f} x {min_d:.2f} m "
+                f"({min_area:.1f} m²) of legal plate so living rooms (>=16 m²) and kitchens "
+                f"(>=6 m²) remain valid; this site provides {avail_w:.2f} x {avail_d:.2f} m "
+                f"(coverage ceiling {cov_ceil:.1f} m²). Keep 2 units per floor or enlarge the plot."
+            ),
+        }
+    return {
+        "feasible": True,
+        "min_width_m": min_w, "min_depth_m": min_d, "min_area_sqm": min_area,
+        "avail_width_m": avail_w, "avail_depth_m": avail_d, "coverage_ceiling_m2": cov_ceil,
+        "reason": "site buildable and coverage ceiling satisfy the compliant four-household row layout",
+    }

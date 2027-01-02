@@ -385,6 +385,7 @@ VOLATILE_KEYS = {
     "timing_ms",
     "solver_timing_ms",
     "duration_ms",
+    "execution_ms",
     "generated_at",
     "evaluated_at",
     "validated_at",

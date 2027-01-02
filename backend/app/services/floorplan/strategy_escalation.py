@@ -129,12 +129,16 @@ def _facts(response: FloorPlanResponse) -> Dict[str, Any]:
         for room in (floor.get("rooms") or [])
         if room.get("unit_id")
     }
+    dv = dump.get("design_validation") or {}
+    dv_summary = dv.get("summary") or {} if isinstance(dv, dict) else {}
     return {
         "verdict": verdict,
         "certificate_valid": bool(cert.get("is_valid")),
         "gate_status": str(gate).upper() or None,
         "warnings": len(dump.get("warnings") or []),
         "failures": len(cert.get("failures") or []),
+        "validation_errors": int(dv_summary.get("errors") or 0),
+        "validation_warnings": int(dv_summary.get("warnings") or 0),
         "plate_area_m2": _plate_area(dump),
         # A refusal draws nothing, so it has no certificate failures and few
         # warnings: without this fact the best-of metric would rank an empty
@@ -439,19 +443,16 @@ def _strategy_specs(request: FloorPlanRequest, baseline: FloorPlanResponse) -> L
     # duplex plate.  The estimate below uses the same setback formula the
     # engine applies; the duplex solve still re-measures the real plate and
     # reports a named failure if it cannot fit.
-    _plot_w = float(request.plot_width_m or 0.0)
-    _plot_d = float(request.plot_depth_m or 0.0)
-    _side = max(1.0, min(2.0, _plot_w * 0.10)) if _plot_w > 0 else 0.0
-    _front = max(1.8, min(3.5, _plot_d * 0.15)) if _plot_d > 0 else 0.0
-    _rear = max(1.2, min(2.5, _plot_d * 0.10)) if _plot_d > 0 else 0.0
-    _avail_w = max(0.0, _plot_w - 2.0 * _side)
-    _avail_d = max(0.0, _plot_d - _front - _rear)
-    _coverage_ceiling = min(_avail_w * _avail_d, _plot_w * _plot_d * coverage)
-    _duplex_plate_ok = bool(
-        _avail_w >= 9.0
-        and _avail_d >= 12.5
-        and _coverage_ceiling >= 9.0 * 12.5
+    from app.services.floorplan.engine import duplex_core_band_feasibility
+
+    _duplex_check = duplex_core_band_feasibility(
+        plot_width_m=float(request.plot_width_m or 0.0),
+        plot_depth_m=float(request.plot_depth_m or 0.0),
+        ground_coverage_ratio=coverage,
+        floors=floors,
+        typology=typology,
     )
+    _duplex_plate_ok = bool(_duplex_check["feasible"])
     specs.append({
         "id": "S2",
         "label": "count-preserving two-storey dwellings (V3 duplex)",
@@ -459,8 +460,6 @@ def _strategy_specs(request: FloorPlanRequest, baseline: FloorPlanResponse) -> L
             is_t2
             and request.partition_variant != "duplex"
             and request.units_per_floor != 4
-            and floors >= 2
-            and floors % 2 == 0
             and _duplex_plate_ok
         ),
         "patch": {"partition_variant": "duplex", "units_per_floor": 4},
@@ -473,18 +472,9 @@ def _strategy_specs(request: FloorPlanRequest, baseline: FloorPlanResponse) -> L
             "footprints on both levels so the vertical plumbing stacks remain real."
         ),
         "skip_reason": (
-            "the duplex plate is not declared for this typology"
-            if not is_t2
-            else (
-                "a count-preserving duplex needs an even number of storeys (floor pairs)"
-                if floors < 2 or floors % 2
-                else (
-                    "the setback buildable is too small for four household levels "
-                    "(the engine needs at least 9.0 x 12.5 m of legal plate)"
-                    if not _duplex_plate_ok
-                    else "the request already selects the duplex variant"
-                )
-            )
+            "the request already selects the duplex variant"
+            if request.partition_variant == "duplex"
+            else str(_duplex_check["reason"])
         ),
     })
 
@@ -702,13 +692,16 @@ def solve_with_escalation(request: FloorPlanRequest) -> FloorPlanResponse:
         ] or attempts
         # Best-of metric: a drawn plan always beats a refusal (an undrawn
         # response has no failures to count, so the raw counters alone would
-        # select it), then fewest certificate failures, then fewest warnings,
-        # then baseline order (S0 first) as the deterministic tie-break.
+        # select it), then fewest certificate failures, then fewest geometric/
+        # architectural validation errors, then fewest validation warnings, then
+        # fewest raw messages, then baseline order (S0 first) as tie-break.
         selected_entry, selected = min(
             candidates,
             key=lambda pair: (
                 0 if pair[0].get("drawn") else 1,
                 int(pair[0].get("failures") or 0),
+                int(pair[0].get("validation_errors") or 0),
+                int(pair[0].get("validation_warnings") or 0),
                 int(pair[0].get("warnings") or 0),
             ),
         )

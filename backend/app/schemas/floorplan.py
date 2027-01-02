@@ -626,6 +626,14 @@ class FloorPlanResponse(BaseModel):
         default=None,
         description="13-dimension independent architectural quality scorecard (never overrides hard fails)",
     )
+    design_validation: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Structured Intelligent Design Validation Engine report across 7 architectural categories",
+    )
+    resolution_report: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Resolution-aware lifecycle report distinguishing auto-resolved issues, remaining issues, and prioritized next steps",
+    )
     fallback_disclosure: Optional[Dict[str, Any]] = Field(
         default=None,
         description="Explicit disclosure when a fallback path substituted for the requested programme",
