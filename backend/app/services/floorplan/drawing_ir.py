@@ -3207,20 +3207,14 @@ def render_svg_from_ir(ir: FloorDrawingIR, theme: str = "cad") -> str:
                 draw_slash_tick_svg(px(tk[0]), py(tk[1]))
             for wp1, wp2 in dc.witness_lines:
                 svg.append(f'  <line x1="{px(wp1[0]):.1f}" y1="{py(wp1[1]):.1f}" x2="{px(wp2[0]):.1f}" y2="{py(wp2[1]):.1f}" stroke="{text_dim}" stroke-width="0.5" stroke-dasharray="2 2" />')
-            for s_idx, seg in enumerate(dc.segments):
+            for seg in dc.segments:
                 lbl_x = px(seg["center_x"])
                 lbl_y = py(seg["center_y"])
                 lbl_txt = seg["label"]
                 fs = max(7.0, seg.get("font_size_pt", 7.0))
-                seg_len = _safe_float(seg.get("length_m", 2.0), 2.0)
-                offset = 0.0
-                if seg_len < 1.8:
-                    offset = -7.0 if (s_idx % 2 == 0) else 7.0
                 if seg.get("is_vertical"):
-                    lbl_x += offset
                     svg.append(f'  <text x="{lbl_x:.1f}" y="{lbl_y:.1f}" font-size="{fs:.1f}" font-weight="700" fill="{text_primary}" text-anchor="middle" transform="rotate(-90 {lbl_x:.1f} {lbl_y:.1f})">{lbl_txt}</text>')
                 else:
-                    lbl_y += offset
                     svg.append(f'  <text x="{lbl_x:.1f}" y="{lbl_y:.1f}" font-size="{fs:.1f}" font-weight="700" fill="{text_primary}" text-anchor="middle">{lbl_txt}</text>')
 
     svg.append('  </g>')
