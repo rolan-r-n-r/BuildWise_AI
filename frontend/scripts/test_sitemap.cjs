@@ -47,7 +47,8 @@ const gen2 = buildSitemapXml({
   getLastmod: () => null,
 });
 check(gen1 === gen2, 'generation is byte-identical across runs');
-check(gen1 === repoXml, 'preserves existing lastmod when git history lacks source commit');
+const normalizedRepoXml = repoXml.replace(/\r\n/g, '\n');
+check(gen1 === normalizedRepoXml, 'preserves existing lastmod when git history lacks source commit');
 
 console.log('\n[3] Rejects invalid, duplicate, non-canonical, and private URLs');
 const baseOpts = {

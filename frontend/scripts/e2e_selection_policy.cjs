@@ -66,6 +66,23 @@ async function clickCardRoom(page, label) {
   }, label);
 }
 
+async function openTechnicalSubsections(page, subsections = ['validation', 'deviations']) {
+  const expanded = await page.evaluate(() => {
+    const toggle = document.querySelector('[data-testid="technical-details-toggle"]');
+    if (!toggle) return false;
+    if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+    return true;
+  });
+  if (!expanded) return;
+  await page.waitForSelector('[data-testid="technical-details-body"]', { timeout: 10000 });
+  for (const sub of subsections) {
+    await page.evaluate((id) => {
+      const btn = document.querySelector(`[data-testid="tech-sub-${id}"] > button`);
+      if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click();
+    }, sub);
+  }
+}
+
 async function generateAndRead(page) {
   const responsePromise = page.waitForResponse(
     (res) => res.url().includes('/api/generate-floorplan') && res.request().method() === 'POST',
@@ -82,8 +99,12 @@ async function generateAndRead(page) {
   if (!clicked) throw new Error('generate button not found/disabled');
   const res = await responsePromise;
   const body = await res.json();
-  // Authoritative warning banner must be visible immediately after generation
-  // without clicking a secondary tab.
+  // Authoritative status summary must be visible immediately after generation
+  // without clicking a secondary tab; detailed raw warnings & L16 live inside
+  // the collapsed-by-default Technical Details accordion.
+  await page.waitForSelector('[data-testid="blueprint-results-view"]', { timeout: 30000 });
+  await page.waitForSelector('[data-testid="section-design-status"]', { timeout: 30000 });
+  await openTechnicalSubsections(page, ['validation', 'deviations']);
   await page.waitForFunction(
     () => document.querySelector('[data-testid="plan-warnings-banner"]'),
     { timeout: 30000 },
@@ -290,6 +311,7 @@ async function main() {
     for (const theme of ['light', 'dark']) {
       await setTheme(theme);
       await sleep(600);
+      await openTechnicalSubsections(page, ['validation', 'deviations']);
       await shotOf('[data-testid="plan-warnings-banner"]', `plan-closeout-t1-8x40-banner-${theme}.png`);
       await shotOf('[data-testid="proportion-layer"]', `plan-closeout-t1-8x40-l16-${theme}.png`);
     }

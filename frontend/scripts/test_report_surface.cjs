@@ -306,22 +306,34 @@ async function main() {
       path.join(ROOT, 'src', 'components', 'report', 'WarningReportView.tsx'),
       'utf8',
     );
-    check(/data-testid="plan-verdict"/.test(reportSrc), 'the plan card renders a plan-verdict token');
+    const resultsViewSrc = fs.readFileSync(
+      path.join(ROOT, 'src', 'components', 'report', 'BlueprintResultsView.tsx'),
+      'utf8',
+    );
+    const techSrc = fs.readFileSync(
+      path.join(ROOT, 'src', 'components', 'report', 'TechnicalDetailsSection.tsx'),
+      'utf8',
+    );
+    check(/data-testid="plan-verdict"/.test(reportSrc), 'WarningReportView renders a plan-verdict token');
+    check(/data-testid="plan-verdict"/.test(resultsViewSrc), 'BlueprintResultsView renders a plan-verdict token');
     check(
-      /<WarningReportView[\s\S]*?planVerdict=\{planVerdict\}/.test(cardSrc),
-      'the card mounts the warning report with the server verdict',
+      /<BlueprintResultsView[\s\S]*?planVerdict=\{planVerdict\}/.test(cardSrc),
+      'the card mounts BlueprintResultsView with the server verdict',
     );
     check(
-      cardSrc.indexOf('<WarningReportView') !== -1 &&
-        cardSrc.indexOf('<BlueprintAIInsightsPanel') !== -1 &&
-        cardSrc.indexOf('<WarningReportView') < cardSrc.indexOf('<BlueprintAIInsightsPanel') &&
-        !/rawWarningsView\s*=/.test(cardSrc),
-      'the authoritative WarningReportView is rendered unconditionally above BlueprintAIInsightsPanel (never hidden behind an AI tab)',
+      /<WarningReportView[\s\S]*?planVerdict=\{planVerdict\}/.test(techSrc),
+      'TechnicalDetailsSection mounts WarningReportView with the server verdict',
+    );
+    check(
+      techSrc.includes('<BlueprintAIInsightsPanel') &&
+        !/rawWarningsView\s*=/.test(cardSrc) &&
+        techSrc.includes("sub.id === 'evidence'"),
+      'BlueprintAIInsightsPanel is isolated inside collapsible Technical Details subsection 9 (never gating primary results)',
     );
     check(/planVerdict/.test(cardSrc), 'the card consumes the server verdict');
     check(
       /planVerdict=\{planVerdict\}/.test(cardSrc),
-      'the card passes the same verdict to the certificate panel',
+      'the card passes the same verdict to BlueprintResultsView',
     );
 
     console.log('\n[5] Print page-1 wiring');
