@@ -545,7 +545,9 @@ def _attempt_row_rebalance(
         if is_res_bath and new_tw * new_td > MAX_RESIDENTIAL_BATH_CEILING_SQM + 0.01:
             continue
         if t_spec and float(t_spec.area_ceiling_sqm or 0.0) > 0:
-            if new_tw * new_td > float(t_spec.area_ceiling_sqm) * 1.40:
+            ceil_sqm = float(t_spec.area_ceiling_sqm)
+            max_allowed = (ceil_sqm + 0.05) if (float(target.area_sqm) <= ceil_sqm + 0.05) else (ceil_sqm * 1.40)
+            if new_tw * new_td > max_allowed:
                 continue
         snap = _snapshot_floor(fl)
         if side == "right":
