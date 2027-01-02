@@ -1,16 +1,26 @@
 import React, { useState, useEffect, useRef } from 'react';
-import type { FloorPlanRequest, FloorPlanResponse, AnalysisParams, FloorPlanParamsSnapshot, PlotPolygon } from '../services/types';
-import { planVerdictBadge } from '../services/planWarnings';
-import { WarningReportView } from './report/WarningReportView';
-import { BlueprintAIInsightsPanel } from './report/BlueprintAIInsightsPanel';
-import { PlanAdvisorPanel } from './report/PlanAdvisorPanel';
+import type {
+  DesignValidationReport,
+  FloorPlanRequest,
+  FloorPlanResponse,
+  AnalysisParams,
+  FloorPlanParamsSnapshot,
+  PlotPolygon,
+  ValidationConfigOverrides,
+} from '../services/types';
+import { BlueprintResultsView } from './report/BlueprintResultsView';
+import type { ValidationHighlightTarget } from '../services/designValidation';
 import {
   buildWarningReport,
   collectRelaxations,
   truthInputForPlan,
 } from '../services/warningReport';
-import type { RemediationOption } from '../services/types';
-import { executeRecommendation, generateFloorPlan } from '../services/api';
+import type {
+  AttemptedActionRecord,
+  ExecutionReceipt,
+  RemediationOption,
+} from '../services/types';
+import { executeRecommendation, generateFloorPlan, validateFloorPlan } from '../services/api';
 import { Icon } from './Icon';
 
 // Code-split heavy CAD/SVG BlueprintViewer
@@ -46,8 +56,7 @@ function generationTimeoutMs(): number {
   }
   return GENERATION_TIMEOUT_MS;
 }
-import { CertificatePanel } from './report/CertificatePanel';
-import { SchemePicker, type SchemeSelectionStatus } from './SchemePicker';
+import { type SchemeSelectionStatus } from './SchemePicker';
 import {
   type CanonicalTypology,
   type RoomOption,
@@ -435,7 +444,85 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
   // an effect, and a second render on arrival).
   const [readyPlanKey, setReadyPlanKey] = useState<string | null>(null);
   const planKey = floorPlan ? floorPlan.generation_id || String(floorPlan.generated_at) : null;
+  const validationKey = floorPlan
+    ? `${planKey ?? ''}:${floorPlan.certification_binding?.geometry_hash ?? ''}`
+    : null;
   const viewerReady = planKey !== null && readyPlanKey === planKey;
+
+  // Intelligent Design Validation Engine state scoped to the active planKey +
+  // geometry_hash so generating, remediating, or switching plans automatically
+  // clears overrides, errors, and highlights without cascading effects.
+  const [validationOverride, setValidationOverride] = useState<{
+    planKey: string;
+    report: DesignValidationReport;
+  } | null>(null);
+  const [isRevalidating, setIsRevalidating] = useState<boolean>(false);
+  const [remediationHistory, setRemediationHistory] = useState<AttemptedActionRecord[]>([]);
+  const [lastReceipt, setLastReceipt] = useState<ExecutionReceipt | null>(null);
+  const [previousRevision, setPreviousRevision] = useState<{
+    plan: FloorPlanResponse;
+    request: Partial<FloorPlanRequest> | null;
+    partitionVariant: 'service_row' | 'single_unit' | 'duplex' | null;
+    unitsPerFloor: number | null;
+    selectedRooms: string[];
+    rotationPolygon: PlotPolygon | null;
+    userWidth: number | null;
+    userDepth: number | null;
+    schemeProfile: string | null;
+  } | null>(null);
+  const [validationErrorState, setValidationErrorState] = useState<{
+    planKey: string;
+    message: string;
+  } | null>(null);
+  const [validationHighlightState, setValidationHighlightState] = useState<{
+    planKey: string;
+    target: ValidationHighlightTarget;
+  } | null>(null);
+  const revalidationAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => revalidationAbortRef.current?.abort(), []);
+
+  const activeValidationReport: DesignValidationReport | null =
+    validationKey && validationOverride?.planKey === validationKey
+      ? validationOverride.report
+      : (floorPlan?.design_validation ?? null);
+  const activeValidationError: string | null =
+    validationKey && validationErrorState?.planKey === validationKey ? validationErrorState.message : null;
+  const activeValidationHighlight: ValidationHighlightTarget | null =
+    validationKey && validationHighlightState?.planKey === validationKey ? validationHighlightState.target : null;
+
+  const handleRevalidate = async (overrides?: ValidationConfigOverrides) => {
+    if (!floorPlan || !validationKey) return;
+    revalidationAbortRef.current?.abort();
+    const controller = new AbortController();
+    revalidationAbortRef.current = controller;
+    const requestedKey = validationKey;
+    setIsRevalidating(true);
+    setValidationErrorState(null);
+    try {
+      const updated = await validateFloorPlan(
+        {
+          floor_plan: floorPlan,
+          building_typology: activeTypology,
+          config_overrides: overrides,
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setValidationOverride({ planKey: requestedKey, report: updated });
+      setValidationHighlightState(null);
+    } catch (err: any) {
+      if (controller.signal.aborted || err?.name === 'AbortError') return;
+      setValidationErrorState({
+        planKey: requestedKey,
+        message: err?.message || 'Validation failed. The generated floor plan is unchanged.',
+      });
+    } finally {
+      if (revalidationAbortRef.current === controller) {
+        revalidationAbortRef.current = null;
+        setIsRevalidating(false);
+      }
+    }
+  };
   useEffect(() => {
     if (!planKey) return;
     preloadBlueprintViewer();
@@ -535,12 +622,6 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
     || floorPlan?.mathematical_certificate?.details?.validation_gate
     || floorPlan?.multi_storey?.validation_gate;
   const gateStatus = floorPlan?.qa?.validation_gate_status || gateReport?.overall_status;
-  const gateWarnCount = Array.isArray(gateReport?.layers)
-    ? gateReport.layers.filter((l: any) => l.status === 'WARN').length
-    : 0;
-  const gateFailCount = Array.isArray(gateReport?.layers)
-    ? gateReport.layers.filter((l: any) => l.status === 'FAIL').length
-    : 0;
   // The verdict is the SERVER's, rendered verbatim by the card, the
   // certificate panel and the PDF.  A legacy payload without the field may
   // only be read from its certificate/gate; the browser never re-classifies a
@@ -558,7 +639,8 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
 
   // Scheme portfolio + what the backend did with the selection.
   // Read from the response, never inferred from the presence of a profile.
-  const schemeAlternatives = floorPlan?.scheme_alternatives ?? [];
+  const schemeAlternatives =
+    floorPlan?.scheme_alternatives ?? floorPlan?.scheme_portfolio?.alternatives ?? [];
   // A single alternative is honest only when the picker says why (I7/W2).
   const schemeDisclosure =
     (floorPlan?.scheme_portfolio?.provenance?.no_material_alternative as string | undefined) ?? null;
@@ -952,6 +1034,19 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
     setIsGenerating(true);
     setErrorMessage(null);
     setValidationIssues([]);
+    const snapshotBeforeApply = floorPlan
+      ? {
+          plan: floorPlan,
+          request: remediationRequest,
+          partitionVariant,
+          unitsPerFloor,
+          selectedRooms: [...selectedRooms],
+          rotationPolygon,
+          userWidth,
+          userDepth,
+          schemeProfile,
+        }
+      : null;
     try {
       const receipt = await executeRecommendation({
         rec_id: option.rec_id || `rec_${option.id}`,
@@ -963,16 +1058,54 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
           warning_count: floorPlan?.warnings?.length ?? 0,
           failure_count: floorPlan?.mathematical_certificate?.failures?.length ?? 0,
           relaxation_count: relaxations.length,
-          plate_area_m2: floorPlan?.site_plan?.footprint?.area_sqm ?? null,
+          plate_area_m2:
+            floorPlan?.site_plan?.footprint?.area_sqm ??
+            floorPlan?.area_reconciliation?.ground_footprint_sqm ??
+            null,
         },
-        confirm_dwelling_deficit: Boolean(patch.confirm_dwelling_deficit),
+        target_issue: option.target_issue ?? null,
+        previous_plan: floorPlan
+          ? {
+              warnings: floorPlan.warnings ?? [],
+              certificate_failures: floorPlan.mathematical_certificate?.failures ?? [],
+              area_reconciliation: floorPlan.area_reconciliation ?? null,
+              plan_verdict: planVerdict,
+            }
+          : null,
+        attempted_actions: remediationHistory,
+        confirm_dwelling_deficit: Boolean(patch.confirm_dwelling_deficit || option.requires_user_confirmation),
       });
 
+      setLastReceipt(receipt);
+      // Record history only after the engine actually executed the patch;
+      // transient rollbacks or precondition rejections must remain retryable.
+      if (receipt.applied) {
+        setRemediationHistory((prev) => [
+          ...prev,
+          {
+            strategy_id: String(option.id),
+            patch: patch as Record<string, any>,
+            config_signature_before: receipt.config_signature_before ?? null,
+            config_signature_after: receipt.config_signature_after ?? null,
+            outcome: receipt.outcome ?? null,
+            progress_made: Boolean(receipt.progress_made),
+          },
+        ]);
+      }
+
       if (!receipt.applied || !receipt.floor_plan) {
-        const msg = receipt.error || `Recommendation ${option.id} did not apply (${receipt.status}). Previous blueprint preserved.`;
+        const msg =
+          receipt.outcome_explanation ||
+          receipt.error ||
+          `Action "${option.title}" did not apply (${receipt.status}). Previous blueprint preserved.`;
         setErrorMessage(msg);
         pushToast({ message: msg, tone: 'warning' });
         return;
+      }
+
+      // Preserve previous valid blueprint revision for instant rollback before updating UI state.
+      if (snapshotBeforeApply) {
+        setPreviousRevision(snapshotBeforeApply);
       }
 
       // Commit UI state ONLY after verified server execution succeeded
@@ -1009,15 +1142,26 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
       setLocalFloorPlan(updatedPlan);
       setLastRequest({ ...baseReq, ...appliedPatch });
       onFloorPlanGenerated?.(updatedPlan);
+      const outcome = receipt.outcome ?? 'unresolved';
       if (receipt.persistence_warning) {
         pushToast({
-          message: `Applied "${option.title}" (${receipt.status}), but version history was not saved: ${receipt.persistence_warning}`,
+          message: `"${option.title}" outcome: ${outcome.replace(/_/g, ' ')}, but version history was not saved: ${receipt.persistence_warning}`,
           tone: 'warning',
+        });
+      } else if (outcome === 'resolved') {
+        pushToast({
+          message: `Resolved via "${option.title}". Verdict: ${receipt.after_summary?.verdict ?? 'updated'}.`,
+          tone: 'success',
+        });
+      } else if (outcome === 'partially_resolved' || outcome === 'superseded') {
+        pushToast({
+          message: receipt.outcome_explanation || `"${option.title}" produced ${outcome.replace(/_/g, ' ')}.`,
+          tone: 'neutral',
         });
       } else {
         pushToast({
-          message: `Applied "${option.title}" (${receipt.status}). Verdict: ${receipt.after_summary?.verdict ?? 'updated'}.`,
-          tone: 'success',
+          message: receipt.ineffective_reason || receipt.outcome_explanation || `"${option.title}" did not resolve the issue.`,
+          tone: 'warning',
         });
       }
     } catch (err: any) {
@@ -1028,6 +1172,31 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
       isSubmittingRef.current = false;
       setIsGenerating(false);
     }
+  };
+
+  const handleRestorePrevious = () => {
+    if (!previousRevision || isGenerating) return;
+    const prevPlan = previousRevision.plan;
+    const prevReq = previousRevision.request;
+    setLocalFloorPlan(prevPlan);
+    if (prevReq) {
+      setLastRequest(prevReq as FloorPlanRequest);
+      if (typeof prevReq.floors === 'number') onRequestPatch?.({ floors: prevReq.floors });
+      if (typeof prevReq.ground_coverage_ratio === 'number') {
+        onRequestPatch?.({ ground_coverage_ratio: prevReq.ground_coverage_ratio });
+      }
+    }
+    setPartitionVariant(previousRevision.partitionVariant);
+    setUnitsPerFloor(previousRevision.unitsPerFloor);
+    setSelectedRooms(previousRevision.selectedRooms);
+    setRotationPolygon(previousRevision.rotationPolygon);
+    setUserWidth(previousRevision.userWidth);
+    setUserDepth(previousRevision.userDepth);
+    setSchemeProfile(previousRevision.schemeProfile);
+    onFloorPlanGenerated?.(prevPlan);
+    setLastReceipt(null);
+    setPreviousRevision(null);
+    pushToast({ message: 'Restored the previous blueprint revision.', tone: 'neutral' });
   };
 
   return (
@@ -1784,593 +1953,75 @@ export const FloorPlanGeneratorCard: React.FC<FloorPlanGeneratorCardProps> = ({
         </div>
       )}
 
-      {/* Blueprint & Metrics Display */}
+      {/* Blueprint Results — 4-section architecture (Overview, Status, Fix & Improve, Technical Details) */}
       {floorPlan && (
-        <div className="space-y-3 pt-1">
-          {/* Multi-Storey Stacking Verification Callout */}
-          {floorPlan.multi_storey && (
-            <div className="rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] p-3 space-y-2">
-              <div className="flex items-center justify-between flex-wrap gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <Icon name="layers" size={14} className="text-[var(--accent-ink)]" />
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-1)]">
-                    CF-HSA Multi-Storey Core Alignment
-                  </span>
-                </div>
-                <span className="px-2 py-0.5 rounded-[6px] text-[10px] font-mono font-bold bg-[var(--accent)] text-white select-none">
-                  {floorPlan.multi_storey.total_storeys} STOREYS VERIFIED
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-[var(--hairline)] border border-[var(--hairline)] rounded-[6px] overflow-hidden text-[11px]">
-                <div className="bg-[var(--card-bg-subtle)] p-2 text-center">
-                  <span className="text-[var(--text-3)] block text-[10px]">Anchor Cores</span>
-                  <span className="font-semibold font-mono text-[var(--text-1)]">
-                    {floorPlan.multi_storey.vertical_cores.length} locked (X,Y)
-                  </span>
-                </div>
-                <div className="bg-[var(--card-bg-subtle)] p-2 text-center">
-                  <span className="text-[var(--text-3)] block text-[10px]">Wet Stacks</span>
-                  <span className="font-semibold font-mono text-[var(--text-1)]">
-                    {floorPlan.multi_storey.duct_shafts.length} MEP shafts
-                  </span>
-                </div>
-                <div className="bg-[var(--card-bg-subtle)] p-2 text-center">
-                  <span className="text-[var(--text-3)] block text-[10px]">Total Built-Up</span>
-                  <span className="font-semibold font-mono text-[var(--text-1)]">
-                    {floorPlan.multi_storey.total_built_up_area_sqm.toFixed(1)} m²
-                  </span>
-                </div>
-                <div className="bg-[var(--card-bg-subtle)] p-2 text-center">
-                  <span className="text-[var(--text-3)] block text-[10px]">Ghost Overlay</span>
-                  <span className="font-semibold text-[var(--semantic-green-ink)]">
-                    Active on F1+
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Design Brief Accent-tinted Callout */}
-          <div className="rounded-[8px] bg-[var(--accent-tint)] border border-[var(--accent)]/20 p-3 space-y-1.5">
-            <div className="flex items-center justify-between flex-wrap gap-1.5">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--accent-ink)]">
-                Design Brief
-              </span>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {floorPlan.qa?.critic && (
-                  <span
-                    className={`px-2 py-0.5 rounded-[4px] text-[10px] font-semibold select-none ${
-                      floorPlan.qa.critic === 'pass'
-                        ? 'bg-[var(--semantic-green)] text-white'
-                        : floorPlan.qa.critic === 'skipped'
-                        ? 'bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]'
-                        : 'bg-[var(--semantic-red)] text-white'
-                    }`}
-                  >
-                    {floorPlan.qa.critic === 'pass'
-                      ? 'Architect review: passed'
-                      : floorPlan.qa.critic === 'skipped'
-                      ? 'Architect review: not run'
-                      : 'Architect review: flagged'}
-                  </span>
-                )}
-                {floorPlan.placement_source && (
-                  <span
-                    className={`px-2 py-0.5 rounded-[4px] text-[10px] font-semibold select-none ${
-                      floorPlan.placement_source.includes('ai') || floorPlan.placement_source.includes('llm')
-                        ? 'bg-[var(--accent)] text-white'
-                        : 'bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]'
-                    }`}
-                  >
-                    {floorPlan.placement_source.includes('ai') || floorPlan.placement_source.includes('llm')
-                      ? 'Placement: AI-reasoned + KB-validated'
-                      : 'Placement: KB-standard'}
-                  </span>
-                )}
-                <span
-                  className={`px-2 py-0.5 rounded-[4px] text-[10px] font-semibold select-none ${
-                    floorPlan.program_source === 'llm' || floorPlan.program_source === 'cache'
-                      ? 'bg-[var(--accent)] text-white'
-                      : 'bg-[var(--fill)] text-[var(--text-2)] border border-[var(--hairline)]'
-                  }`}
-                >
-                  {floorPlan.program_source === 'llm' || floorPlan.program_source === 'cache'
-                    ? 'Program: AI-generated'
-                    : 'Program: Standard'}
-                </span>
-              </div>
-            </div>
-            <p className="text-[12px] italic text-[var(--text-1)] leading-relaxed">
-              {floorPlan.design_brief ||
-                floorPlan.design_intent ||
-                'Space plan optimized for functional circulation, Vastu compliance, and plumbing consolidation.'}
-            </p>
-            {floorPlan.constraint_compliance && (
-              <div
-                data-testid="constraint-compliance-summary"
-                className="flex flex-wrap items-center gap-2 pt-1 text-[10.5px] text-[var(--text-2)]"
-              >
-                <span className="font-semibold text-[var(--text-1)]">Client constraints:</span>
-                <span>
-                  {floorPlan.constraint_compliance.satisfied_count ?? 0}/
-                  {floorPlan.constraint_compliance.total_checked ?? 0} satisfied
-                </span>
-                {(floorPlan.constraint_compliance.unmet_mandatory_count ?? 0) > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-[var(--semantic-red)]/15 text-[var(--semantic-red-ink)] font-semibold">
-                    {floorPlan.constraint_compliance.unmet_mandatory_count} mandatory unmet
-                  </span>
-                )}
-                {Array.isArray(floorPlan.constraint_conflicts) && floorPlan.constraint_conflicts.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-[var(--semantic-amber)]/15 text-[var(--semantic-amber-ink)] font-semibold">
-                    {floorPlan.constraint_conflicts.length} conflict{floorPlan.constraint_conflicts.length === 1 ? '' : 's'}
-                  </span>
-                )}
-              </div>
-            )}
-            {floorPlan.area_reconciliation && floorPlan.area_reconciliation.status !== 'NO_TARGET_SPECIFIED' && (
-              <div
-                data-testid="area-reconciliation-banner"
-                className={`mt-1.5 rounded-[8px] border px-2.5 py-1.5 text-[11px] space-y-1 ${
-                  floorPlan.area_reconciliation.status === 'MATCHED'
-                    ? 'border-[var(--semantic-green)]/30 bg-[var(--semantic-green)]/8 text-[var(--semantic-green-ink)]'
-                    : 'border-[var(--semantic-red)]/30 bg-[var(--semantic-red)]/8 text-[var(--semantic-red-ink)]'
-                }`}
-              >
-                <div className="flex flex-wrap items-center gap-2 font-semibold">
-                  <span>Area reconciliation: {floorPlan.area_reconciliation.status.replace(/_/g, ' ')}</span>
-                  {floorPlan.area_reconciliation.requested_total_area_sqft != null && (
-                    <span className="font-mono font-normal">
-                      Target {Math.round(floorPlan.area_reconciliation.requested_total_area_sqft).toLocaleString()} sq ft
-                      {' '}vs Generated {Math.round(floorPlan.area_reconciliation.generated_total_built_up_sqft ?? 0).toLocaleString()} sq ft
-                      {floorPlan.area_reconciliation.variance_pct != null &&
-                        ` (${floorPlan.area_reconciliation.variance_pct >= 0 ? '+' : ''}${floorPlan.area_reconciliation.variance_pct.toFixed(1)}%)`}
-                    </span>
-                  )}
-                </div>
-                {floorPlan.area_reconciliation.discrepancy_cause && (
-                  <p className="leading-snug text-[var(--text-2)]">
-                    {floorPlan.area_reconciliation.discrepancy_cause}
-                  </p>
-                )}
-              </div>
-            )}
-            {(() => {
-              const logicList: { room?: string; text: string }[] = [];
-              if (Array.isArray(floorPlan.placement_logic)) {
-                floorPlan.placement_logic.forEach((item: any) => {
-                  logicList.push({ text: String(item) });
-                });
-              } else if (floorPlan.placement_logic && typeof floorPlan.placement_logic === 'object') {
-                Object.entries(floorPlan.placement_logic).forEach(([room, text]) => {
-                  logicList.push({ room, text: String(text) });
-                });
-              }
-              if (logicList.length === 0) return null;
-              return (
-                <details className="mt-2 text-[12px] group">
-                  <summary className="cursor-pointer text-[11px] font-medium text-[var(--accent-ink)] hover:underline select-none flex items-center gap-1">
-                    <span>Placement Logic ({logicList.length} rules applied)</span>
-                  </summary>
-                  <ul className="mt-1.5 space-y-1 pl-4 list-disc text-[11px] text-[var(--text-1)]">
-                    {logicList.map((item, idx) => (
-                      <li key={idx} className="leading-snug">
-                        {item.room && <span className="font-semibold capitalize mr-1">{item.room.replace('_', ' ')}:</span>}
-                        {item.text}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              );
-            })()}
-
-            {/* SELECTION-FALLBACK: a 200 must never read as "your rooms were
-                placed". The drawn plate is the plate's legal programme, and it is
-                named as such here, before the per-room ledger. */}
-            {selectionFallback && (
-              <div
-                data-testid="selection-fallback-notice"
-                className="mt-2.5 p-3 rounded-[8px] bg-[var(--semantic-red)]/8 border border-[var(--semantic-red)]/30 text-[var(--semantic-red-ink)] space-y-1.5"
-              >
-                <div className="flex items-center gap-1.5 font-semibold text-[12px]">
-                  <Icon name="shield-alert" size={13} className="shrink-0" />
-                  <span>Requested selection not drawn</span>
-                </div>
-                <p className="text-[11px] leading-snug">
-                  {selectionFallback.reason
-                    ? `The selected programme could not be drawn (${selectionFallback.reason}). `
-                    : 'The selected programme could not be drawn. '}
-                  The plan on this page is the plate&apos;s legal programme — not the layout
-                  you selected.
-                </p>
-                {selectionFallback.unplaced.length > 0 && (
-                  <div data-testid="selection-unplaced-ledger" className="space-y-1">
-                    <span className="text-[11px] font-semibold">
-                      Selected rooms not drawn ({selectionFallback.unplaced.length}):
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {selectionFallback.unplaced.map((rid) => (
-                        <span
-                          key={rid}
-                          className="inline-flex items-center px-2 py-0.5 rounded-[4px] bg-[var(--semantic-red)]/12 border border-[var(--semantic-red)]/30 text-[11px] font-medium capitalize"
-                        >
-                          {rid.replace(/_/g, ' ')}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Unmet Requirements Ledger: requested rooms the solver could not place */}
-            {floorPlan.unmet_requirements && floorPlan.unmet_requirements.length > 0 && (
-              <div
-                data-testid="unmet-ledger"
-                className="mt-2.5 p-3 rounded-[8px] bg-[var(--semantic-red)]/8 border border-[var(--semantic-red)]/30 text-[var(--semantic-red-ink)] space-y-1.5"
-              >
-                <div className="flex items-center gap-1.5 font-semibold text-[12px]">
-                  <Icon name="shield-alert" size={13} className="shrink-0" />
-                  <span>Unmet Requirements ({floorPlan.unmet_requirements.length})</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {floorPlan.unmet_requirements.map((u, idx) => (
-                    <span
-                      key={idx}
-                      title={u.reason}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[var(--semantic-red)]/12 border border-[var(--semantic-red)]/30 text-[11px] font-medium"
-                    >
-                      <span className="capitalize">{u.room_id.replace(/_/g, ' ')}</span>
-                    </span>
-                  ))}
-                </div>
-                <ul className="text-[11px] space-y-0.5 pl-4 list-disc opacity-90">
-                  {floorPlan.unmet_requirements.map((u, idx) => (
-                    <li
-                      key={idx}
-                      data-testid={`unmet-room-${u.room_id}`}
-                      data-reason={u.reason}
-                      className="leading-snug"
-                    >
-                      <span className="capitalize font-semibold mr-1">{u.room_id.replace(/_/g, ' ')}:</span>{u.reason}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* Authoritative solver verdict & statutory warnings — always visible
-                outside the optional AI advisory panel (never hidden behind a tab). */}
-            <WarningReportView
-              warnings={floorPlan.warnings ?? []}
-              relaxations={relaxations}
+        <BlueprintResultsView
+          floorPlan={floorPlan}
+          warningReport={warningReport}
+          relaxations={relaxations}
+          planVerdict={planVerdict}
+          plotWidthM={plotWidth}
+          plotDepthM={plotDepth}
+          activeFloors={activeFloors}
+          activeTypology={activeTypology}
+          activeAreaSqft={activeAreaSqft}
+          isGenerating={isGenerating}
+          isPlanStale={isPlanStale}
+          selectionFallback={selectionFallback}
+          viewerReady={viewerReady}
+          viewerElement={
+            <BlueprintViewer
+              svgString={floorPlan.svg_blueprint}
+              svgPaperString={floorPlan.svg_blueprint_paper}
+              placements={floorPlan.placements}
+              plotWidthM={plotWidth}
+              plotDepthM={plotDepth}
+              multiStorey={floorPlan.multi_storey}
+              sitePlan={floorPlan.site_plan || floorPlan.multi_storey?.site_plan}
+              generationTimestamp={floorPlan.generated_at}
+              generationId={floorPlan.generation_id}
+              storeys={activeFloors}
+              isStale={isPlanStale}
+              requestedTypology={activeTypology}
               planVerdict={planVerdict}
-              certificateFailures={floorPlan.mathematical_certificate?.failures ?? []}
-              prebuiltReport={warningReport}
-            />
-
-            {/* Optional AI Blueprint Diagnostics & Architectural Warning Advisory */}
-            <BlueprintAIInsightsPanel
               floorPlan={floorPlan}
-              warnings={floorPlan.warnings ?? []}
-              planVerdict={planVerdict}
-              buildingTypology={activeTypology}
-              builtUpAreaSqft={activeAreaSqft}
-              floors={activeFloors}
-              aiProvider={remediationRequest?.ai_provider ?? activeProvider}
-              aiModel={remediationRequest?.ai_model ?? activeModel}
+              exportRequest={remediationRequest ?? lastRequest}
+              siteCoordinates={siteCoordinates}
+              siteAddress={siteAddress}
+              validationHighlight={activeValidationHighlight}
+              onClearValidationHighlight={() => setValidationHighlightState(null)}
             />
-
-            {/* Advisor + remediation: the deterministic summary is instant; the
-                advisory paragraph is optional and never authoritative. */}
-            <PlanAdvisorPanel
-              plan={floorPlan}
-              report={warningReport}
-              request={remediationRequest}
-              planVerdict={planVerdict}
-              isGenerating={isGenerating}
-              onApply={handleApplyRemediation}
-            />
-
-            {/* Critic Notes */}
-            {floorPlan.qa?.critic_notes && floorPlan.qa.critic_notes.length > 0 && (
-              <div className="mt-2 p-2.5 rounded-[6px] bg-[var(--accent-tint)] border border-[var(--accent)]/25 text-[11px] text-[var(--accent-ink)]">
-                <span className="font-semibold mr-1">Architect Critic Notes:</span>
-                <span>{floorPlan.qa.critic_notes.join('; ')}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Key-Value Metrics Rows */}
-          <div className="divide-y divide-[var(--hairline)] border-y border-[var(--hairline)]">
-            <div className="h-10 flex items-center justify-between px-0.5">
-              <span className="text-[13px] font-normal text-[var(--text-2)]">Vastu compliance</span>
-              <span className="text-[13px] font-semibold text-[var(--text-1)] tabular-nums whitespace-nowrap">
-                {floorPlan.metrics.vastu_compliance_pct != null ? `${floorPlan.metrics.vastu_compliance_pct.toFixed(0)}%` : '—'}
-              </span>
-            </div>
-            <div className="h-10 flex items-center justify-between px-0.5">
-              <span className="text-[13px] font-normal text-[var(--text-2)]">Plumbing adjacency efficiency</span>
-              <span className="text-[13px] font-semibold text-[var(--text-1)] tabular-nums whitespace-nowrap">
-                {floorPlan.metrics.plumbing_adjacency_score != null ? `${floorPlan.metrics.plumbing_adjacency_score.toFixed(0)}%` : '—'}
-              </span>
-            </div>
-            <div className="h-10 flex items-center justify-between px-0.5">
-              <span className="text-[13px] font-normal text-[var(--text-2)]">Space utilization</span>
-              <span className="text-[13px] font-semibold text-[var(--text-1)] tabular-nums whitespace-nowrap">
-                {floorPlan.metrics.space_utilization_pct != null ? `${floorPlan.metrics.space_utilization_pct.toFixed(0)}%` : '—'}
-              </span>
-            </div>
-            <div className="h-10 flex items-center justify-between px-0.5">
-              <span className="text-[13px] font-normal text-[var(--text-2)]">Plot coverage ratio</span>
-              <span className="text-[13px] font-semibold text-[var(--text-1)] tabular-nums whitespace-nowrap">
-                {floorPlan.metrics.plot_coverage_pct ? `${floorPlan.metrics.plot_coverage_pct.toFixed(0)}%` : '—'}
-              </span>
-            </div>
-            <div className="h-10 flex items-center justify-between px-0.5">
-              <span className="text-[13px] font-normal text-[var(--text-2)]">Circulation</span>
-              <span className="text-[13px] font-semibold text-[var(--semantic-green-ink)] capitalize tabular-nums whitespace-nowrap">
-                {floorPlan.metrics.circulation_status || floorPlan.qa?.circulation || 'Connected'}
-              </span>
-            </div>
-            {floorPlan.qa && (
-              <>
-                {/* The gate verdict and the invariant score are separate rows:
-                    "0 violations" beside a WARN gate was a contradiction (audit
-                    F15). Each row now reports the thing it actually measures. */}
-                <div className="h-10 flex items-center justify-between px-0.5" data-testid="qa-gate-row">
-                  <span className="text-[13px] font-normal text-[var(--text-2)]">Validation gate</span>
-                  <span className={`text-[13px] font-semibold tabular-nums whitespace-nowrap ${
-                    gateStatus === 'PASS'
-                      ? 'text-[var(--semantic-green-ink)]'
-                      : gateStatus === 'FAIL'
-                      ? 'text-rose-600'
-                      : gateStatus === 'WARN'
-                      ? 'text-amber-700 dark:text-amber-300'
-                      : 'text-[var(--text-2)]'
-                  }`}>
-                    {gateStatus || 'NOT RUN'}
-                    {gateStatus === 'WARN' && gateWarnCount > 0 ? ` (${gateWarnCount} advisory)` : ''}
-                    {gateStatus === 'FAIL' && gateFailCount > 0 ? ` (${gateFailCount} failed)` : ''}
-                  </span>
-                </div>
-                {typeof floorPlan.qa.invariants_total === 'number' && floorPlan.qa.invariants_total > 0 && (
-                  <div className="h-10 flex items-center justify-between px-0.5" data-testid="qa-invariants-row">
-                    <span className="text-[13px] font-normal text-[var(--text-2)]">Solver invariants</span>
-                    <span className={`text-[13px] font-semibold tabular-nums whitespace-nowrap ${
-                      (floorPlan.qa.invariants_verified ?? 0) === floorPlan.qa.invariants_total
-                        ? 'text-[var(--semantic-green-ink)]'
-                        : 'text-amber-700 dark:text-amber-300'
-                    }`}>
-                      {floorPlan.qa.invariants_verified ?? 0}/{floorPlan.qa.invariants_total} verified
-                    </span>
-                  </div>
-                )}
-                {floorPlan.qa.critic && (
-                  <div className="h-10 flex items-center justify-between px-0.5">
-                    <span className="text-[13px] font-normal text-[var(--text-2)]">Architect critic (advisory)</span>
-                    <span className={`text-[13px] font-semibold tabular-nums whitespace-nowrap ${
-                      floorPlan.qa.critic === 'pass'
-                        ? 'text-[var(--semantic-green-ink)]'
-                        : floorPlan.qa.critic === 'skipped'
-                        ? 'text-[var(--text-2)]'
-                        : 'text-rose-600'
-                    }`}>
-                      {floorPlan.qa.critic === 'pass'
-                        ? 'Passed'
-                        : floorPlan.qa.critic === 'skipped'
-                        ? 'Not run'
-                        : 'Flagged'}
-                    </span>
-                  </div>
-                )}
-              </>
-            )}
-            <div className="h-10 flex items-center justify-between px-0.5">
-              <span className="text-[13px] font-normal text-[var(--text-2)]">Engine latency</span>
-              <span className="text-[13px] font-semibold text-[var(--text-1)] tabular-nums whitespace-nowrap">
-                {floorPlan.timing_ms.toFixed(0)}ms
-              </span>
-            </div>
-          </div>
-
-          {/* Mathematical Validity Certificate & Relaxations Panel */}
-          {(() => {
-            const cert = floorPlan.mathematical_certificate || floorPlan.multi_storey?.mathematical_certificate;
-            if (!cert) return null;
-            const certId = cert.certificate_id || 'CERT-MATH-VALID-2026';
-            const isValid = Boolean(cert.is_valid);
-
-            // A missing flag is NOT a pass: 'undefined' renders as NOT RUN
-            // Instead of silently becoming a green check.
-            const certChecks = [
-              { name: 'Non-Overlap & Containment', pass: cert.non_overlap && cert.containment, ref: 'REL-01 / CONT-01' },
-              { name: 'Zero Forbidden Wall Pairs', pass: cert.zero_forbidden_violations, ref: 'REL-02 / FORBIDDEN' },
-              { name: 'BFS Circulation Reachability', pass: cert.connectivity_bfs, ref: 'CIRC-01 / BFS-GRAPH' },
-              { name: 'Dimension Chains Sum (≤1mm)', pass: cert.chain_sums_match, ref: 'DIM-01 / NBC-TOLERANCE' },
-              { name: 'NBC Egress Travel Distance', pass: cert.egress_distances_satisfied, ref: 'NBC-03 / EGRESS-30M' },
-              { name: 'Vertical Stack Alignment', pass: cert.vertical_stack_valid, ref: 'VERT-01..05 / CORE-STACK' },
-              { name: 'NBC Room Minimums', pass: cert.min_dimensions_satisfied, ref: 'NBC-01 / ROOM-MIN' },
-              { name: 'Aspect Ratio Limits', pass: cert.aspect_ratios_satisfied, ref: 'NBC-02 / ASPECT' },
-              { name: 'NBC Sanitation Count', pass: cert.sanitation_wc_count_satisfied, ref: 'SAN-01 / NBC-TABLE-12' },
-            ];
-
-            // Only rules the certificate actually verified are listed; there is
-            // No optimistic fallback list.
-            const certifiedRules: string[] = cert.certified_rules || [];
-            const certFailures: string[] = Array.isArray(cert.failures) ? cert.failures : [];
-            // The badge follows the PLAN verdict. A certified geometry
-            // with named programme deficits must not read "CERTIFIED" here.
-            const verdictBadge = planVerdictBadge(planVerdict);
-            const badge = {
-              text: verdictBadge.text,
-              cls:
-                verdictBadge.tone === 'red'
-                  ? 'bg-[var(--semantic-red)] text-white'
-                  : verdictBadge.tone === 'amber'
-                  ? 'bg-[var(--semantic-amber)] text-white'
-                  : 'bg-[var(--semantic-green)] text-white',
-            };
-
-            return (
-              <div className="p-3 rounded-[9px] bg-[var(--surface-secondary)] border border-[var(--hairline)] text-[12px] space-y-2.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 font-semibold text-[13px] text-[var(--text-1)]">
-                    <Icon name="check-circle" size={15} className="text-[var(--semantic-green-ink)] shrink-0" />
-                    <span>Mathematical Validity Certificate</span>
-                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-[4px] bg-[var(--semantic-green)]/12 text-[var(--semantic-green-ink)]">
-                      {certId}
-                    </span>
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-[4px] text-[10px] font-bold uppercase tracking-wider ${badge.cls}`}
-                    data-testid="certificate-verdict"
-                  >
-                    {badge.text}
-                  </span>
-                </div>
-
-                {/* 6 Invariant Verification Badges */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {certChecks.map((chk, idx) => (
-                    <div
-                      key={idx}
-                      className="p-1.5 px-2 rounded-[5px] bg-[var(--card-bg-subtle)] border border-[var(--hairline)] flex items-center justify-between text-[11px]"
-                    >
-                      <span className="font-medium text-[var(--text-1)] truncate mr-1.5">{chk.name}</span>
-                      <div className="flex items-center gap-1 shrink-0 font-mono text-[10px]">
-                        <span className="text-[var(--text-3)]">{chk.ref}</span>
-                        <span className={`font-bold px-1.5 py-0.2 rounded-[3px] ${
-                          chk.pass === true
-                            ? 'bg-[var(--semantic-green)]/12 text-[var(--semantic-green-ink)]'
-                            : chk.pass === false
-                            ? 'bg-[var(--semantic-red)]/12 text-[var(--semantic-red-ink)]'
-                            : 'bg-[var(--fill)] text-[var(--text-3)]'
-                        }`}>
-                          {chk.pass === true ? 'PASS' : chk.pass === false ? 'FAIL' : 'NOT RUN'}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* WHY THE CERTIFICATE WAS WITHHELD: the headline
-                    rows above can all pass while a non-headline invariant fails;
-                    the badge is never left unexplained. */}
-                {(!isValid || certFailures.length > 0) && (
-                  <div
-                    className="p-2 rounded-[9px] bg-[var(--semantic-red)]/10 border border-[var(--semantic-red)]/30 text-[11px] text-[var(--semantic-red-ink)] space-y-1"
-                    data-testid="certificate-failures"
-                  >
-                    <div className="font-semibold">
-                      Non-compliance reasons ({certFailures.length})
-                    </div>
-                    {certFailures.length > 0 ? (
-                      <ul className="space-y-0.5 pl-4 list-disc">
-                        {certFailures.map((f, idx) => (
-                          <li key={idx} className="leading-snug">{f}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <div className="leading-snug">
-                        The certificate was withheld without a stated invariant — treat this plan as unverified.
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* UNIVERSAL VALIDATION GATE - single renderer.
-                    Rows, N/A reasons, WARN chips and the incomplete-gate flag
-                    all come from CertificatePanel so this card and the report
-                    sheet cannot drift. */}
-                {showValidationGatePanel && (() => {
-                  const gate = (cert.details && cert.details.validation_gate) || floorPlan.qa?.validation_gate;
-                  if (!gate || !Array.isArray(gate.layers) || gate.layers.length === 0) return null;
-                  return (
-                    <div className="pt-2 border-t border-emerald-500/20">
-                      <CertificatePanel
-                        qa={{ ...(floorPlan.qa || {}), validation_gate: gate } as any}
-                        relaxationsCount={relaxations.length}
-                        planVerdict={planVerdict}
-                      />
-                    </div>
-                  );
-                })()}
-
-                {/* Certified Rule IDs list */}
-                <div className="text-[11px] text-[var(--text-2)] flex items-baseline gap-1.5 flex-wrap">
-                  <span className="font-semibold text-[var(--text-1)]">Certified Rule IDs:</span>
-                  <span className="font-mono text-[10px] text-[var(--text-3)]">
-                    {certifiedRules.join(', ')}
-                  </span>
-                </div>
-
-              </div>
-            );
-          })()}
-
-          {/* Scheme alternatives: selecting one re-solves the plate. */}
-          {schemeAlternatives.length > 0 && (
-            <div className="space-y-1.5">
-              <SchemePicker
-                alternatives={schemeAlternatives}
-                selectedSchemeId={schemeProfile}
-                selectionStatus={schemeSelectionStatus}
-                pendingProfile={pendingSchemeProfile}
-                disclosure={schemeDisclosure}
-                onSelect={handleSelectScheme}
-                disabled={isGenerating}
-              />
-              {schemeSelectionStatus === 'rejected_non_compliant' && schemeFailingLayers.length > 0 && (
-                <div
-                  className="text-[10px] text-[var(--semantic-red-ink)] leading-snug"
-                  data-testid="scheme-rejected-layers"
-                >
-                  Failing layers: {schemeFailingLayers.join(', ')}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Blueprint SVG Viewer with Stale Plan Guard & Site Plan Tab.
-              Mounted one idle slice after the plan lands (see `viewerReady`),
-              behind a same-height placeholder so the arrival is chunked without
-              moving anything. */}
-          {viewerReady ? (
-            <React.Suspense
-              fallback={
-                <Skeleton
-                  className="h-[360px] w-full rounded-[16px]"
-                  label="Rendering architectural blueprint"
-                />
-              }
-            >
-              <BlueprintViewer
-                svgString={floorPlan.svg_blueprint}
-                svgPaperString={floorPlan.svg_blueprint_paper}
-                placements={floorPlan.placements}
-                plotWidthM={plotWidth}
-                plotDepthM={plotDepth}
-                multiStorey={floorPlan.multi_storey}
-                sitePlan={floorPlan.site_plan || floorPlan.multi_storey?.site_plan}
-                generationTimestamp={floorPlan.generated_at}
-                generationId={floorPlan.generation_id}
-                storeys={activeFloors}
-                isStale={isPlanStale}
-                requestedTypology={activeTypology}
-                planVerdict={planVerdict}
-                floorPlan={floorPlan}
-                exportRequest={remediationRequest ?? lastRequest}
-                siteCoordinates={siteCoordinates}
-                siteAddress={siteAddress}
-              />
-            </React.Suspense>
-          ) : (
-            <Skeleton
-              className="h-[360px] w-full rounded-[16px]"
-              label="Rendering architectural blueprint"
-            />
-          )}
-        </div>
+          }
+          schemeAlternatives={schemeAlternatives}
+          schemeProfile={schemeProfile}
+          schemeSelectionStatus={schemeSelectionStatus}
+          pendingSchemeProfile={pendingSchemeProfile}
+          schemeDisclosure={schemeDisclosure}
+          schemeFailingLayers={schemeFailingLayers}
+          onSelectScheme={handleSelectScheme}
+          remediationRequest={remediationRequest}
+          onApplyRemediation={handleApplyRemediation}
+          attemptedActions={remediationHistory}
+          lastReceipt={lastReceipt}
+          canRestorePrevious={Boolean(previousRevision)}
+          onRestorePrevious={handleRestorePrevious}
+          activeValidationReport={activeValidationReport}
+          activeValidationError={activeValidationError}
+          activeValidationHighlight={activeValidationHighlight}
+          isRevalidating={isRevalidating}
+          onSelectValidationHighlight={(target) => {
+            if (!validationKey || !target) {
+              setValidationHighlightState(null);
+              return;
+            }
+            setValidationHighlightState({ planKey: validationKey, target });
+          }}
+          onRevalidate={handleRevalidate}
+          showValidationGatePanel={showValidationGatePanel}
+          aiProvider={activeProvider}
+          aiModel={activeModel}
+          planKey={planKey}
+        />
       )}
     </div>
   );

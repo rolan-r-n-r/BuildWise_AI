@@ -313,6 +313,54 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
     return { ...analysisData, warnings };
   }, [analysisData, floorPlanData]);
 
+  // Memoize site design context so scroll/tab re-renders of ReportSheet do not
+  // hand FloorPlanGeneratorCard a new object reference and retrigger effects.
+  const siteDesignContext = useMemo(
+    () => ({
+      latitude: analysisData.coordinates?.latitude,
+      longitude: analysisData.coordinates?.longitude,
+      formatted_address: analysisData.formatted_address,
+      frontage_edge_index: sharedBoundary?.frontageEdgeIndex ?? undefined,
+      frontage_source: sharedBoundary?.frontageEdgeIndex != null ? 'user_confirmed' : 'assumed_default',
+      road_bearing_deg:
+        analysisData.vastu_advisory?.road_approach && !analysisData.vastu_advisory.road_approach.is_fallback
+          ? (analysisData.vastu_advisory.road_approach.bearing_degrees ?? undefined)
+          : undefined,
+      road_distance_m:
+        analysisData.vastu_advisory?.road_approach && !analysisData.vastu_advisory.road_approach.is_fallback
+          ? (analysisData.vastu_advisory.road_approach.distance_meters ?? undefined)
+          : undefined,
+      top_vastu_entrances: analysisData.vastu_advisory?.ranked_entrances?.map((e) => e.direction) ?? [],
+      environment: {
+        solar_axis_deg: analysisData.orientation?.optimal_axis_degrees,
+        prevailing_wind_deg: analysisData.orientation?.prevailing_wind_direction_degrees,
+        elevation_m: (analysisData.factors || []).find((f) => f.factor_id === 'flood_risk')?.raw_value ?? undefined,
+        slope_pct: (analysisData.factors || []).find((f) => f.factor_id === 'slope')?.raw_value ?? undefined,
+        temperature_max_c: (analysisData.factors || []).find((f) => f.factor_id === 'environmental_comfort')?.raw_value ?? undefined,
+        seismic_zone: analysisData.hazard_profile?.seismic?.zone ?? undefined,
+        flood_pressure: analysisData.hazard_profile?.flood?.pressure_level ?? undefined,
+        climate_confidence: !analysisData.data_sources?.climate
+          ? 'unavailable'
+          : analysisData.data_sources.climate.is_fallback
+            ? 'assumed'
+            : 'measured',
+        terrain_confidence: !analysisData.data_sources?.elevation
+          ? 'unavailable'
+          : analysisData.data_sources.elevation.is_fallback
+            ? 'assumed'
+            : 'measured',
+        hazard_confidence:
+          !analysisData.data_sources?.seismic && !analysisData.data_sources?.flood
+            ? 'unavailable'
+            : analysisData.data_sources?.seismic?.is_fallback ||
+                analysisData.data_sources?.flood?.is_fallback
+              ? 'assumed'
+              : 'measured',
+      },
+    }),
+    [analysisData, sharedBoundary?.frontageEdgeIndex],
+  );
+
   /**
    * The sheet covers ~96 % of the viewport, map included. Holding the render
    * gate for as long as it is open means MapLibre stops drawing behind it —
@@ -1531,48 +1579,7 @@ export const ReportSheet: React.FC<ReportSheetProps> = ({
                         solarAxisDegrees={analysisData.orientation?.optimal_axis_degrees}
                         prevailingWindDirectionDegrees={analysisData.orientation?.prevailing_wind_direction_degrees}
                         topVastuEntrances={analysisData.vastu_advisory?.ranked_entrances?.map((e) => e.direction)}
-                        siteDesignContext={{
-                          latitude: analysisData.coordinates?.latitude,
-                          longitude: analysisData.coordinates?.longitude,
-                          formatted_address: analysisData.formatted_address,
-                          frontage_edge_index: sharedBoundary?.frontageEdgeIndex ?? undefined,
-                          frontage_source: sharedBoundary?.frontageEdgeIndex != null ? 'user_confirmed' : 'assumed_default',
-                          road_bearing_deg:
-                            analysisData.vastu_advisory?.road_approach && !analysisData.vastu_advisory.road_approach.is_fallback
-                              ? (analysisData.vastu_advisory.road_approach.bearing_degrees ?? undefined)
-                              : undefined,
-                          road_distance_m:
-                            analysisData.vastu_advisory?.road_approach && !analysisData.vastu_advisory.road_approach.is_fallback
-                              ? (analysisData.vastu_advisory.road_approach.distance_meters ?? undefined)
-                              : undefined,
-                          top_vastu_entrances: analysisData.vastu_advisory?.ranked_entrances?.map((e) => e.direction) ?? [],
-                          environment: {
-                            solar_axis_deg: analysisData.orientation?.optimal_axis_degrees,
-                            prevailing_wind_deg: analysisData.orientation?.prevailing_wind_direction_degrees,
-                            elevation_m: (analysisData.factors || []).find((f) => f.factor_id === 'flood_risk')?.raw_value ?? undefined,
-                            slope_pct: (analysisData.factors || []).find((f) => f.factor_id === 'slope')?.raw_value ?? undefined,
-                            temperature_max_c: (analysisData.factors || []).find((f) => f.factor_id === 'environmental_comfort')?.raw_value ?? undefined,
-                            seismic_zone: analysisData.hazard_profile?.seismic?.zone ?? undefined,
-                            flood_pressure: analysisData.hazard_profile?.flood?.pressure_level ?? undefined,
-                            climate_confidence: !analysisData.data_sources?.climate
-                              ? 'unavailable'
-                              : analysisData.data_sources.climate.is_fallback
-                                ? 'assumed'
-                                : 'measured',
-                            terrain_confidence: !analysisData.data_sources?.elevation
-                              ? 'unavailable'
-                              : analysisData.data_sources.elevation.is_fallback
-                                ? 'assumed'
-                                : 'measured',
-                            hazard_confidence:
-                              !analysisData.data_sources?.seismic && !analysisData.data_sources?.flood
-                                ? 'unavailable'
-                                : analysisData.data_sources?.seismic?.is_fallback ||
-                                    analysisData.data_sources?.flood?.is_fallback
-                                  ? 'assumed'
-                                  : 'measured',
-                          },
-                        }}
+                        siteDesignContext={siteDesignContext}
                         siteCoordinates={analysisData.coordinates}
                         siteAddress={analysisData.formatted_address}
                       />

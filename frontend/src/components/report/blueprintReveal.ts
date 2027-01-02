@@ -22,6 +22,7 @@
  */
 
 import { MOTION } from '../../design/tokens';
+import type { ValidationHighlightTarget } from '../../services/designValidation';
 
 /** The animated phases, in drawing order. `sheet` is excluded by design. */
 export const BLUEPRINT_REVEAL_PHASES = [
@@ -193,4 +194,180 @@ export function startSheetReveal(
       svg.removeEventListener('animationend', onAnimationEnd);
     },
   };
+}
+
+const VALIDATION_OVERLAY_ATTR = 'data-bw-validation-overlay';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function severityStrokeToken(severity: string): string {
+  if (severity === 'ERROR') return 'var(--semantic-red)';
+  if (severity === 'WARNING') return 'var(--semantic-amber)';
+  if (severity === 'PASS') return 'var(--semantic-green)';
+  return 'var(--accent)';
+}
+
+interface SvgProjection {
+  envD: number;
+  scale: number;
+  marginX: number;
+  marginY: number;
+  yMode: 'up' | 'down';
+}
+
+function readSvgProjection(svg: SVGElement): SvgProjection | null {
+  const envD = Number(svg.getAttribute('data-bw-env-d'));
+  const scale = Number(svg.getAttribute('data-bw-scale'));
+  const marginX = Number(svg.getAttribute('data-bw-margin-x'));
+  const marginY = Number(svg.getAttribute('data-bw-margin-y'));
+  if (
+    !Number.isFinite(envD) ||
+    !Number.isFinite(scale) ||
+    !Number.isFinite(marginX) ||
+    !Number.isFinite(marginY) ||
+    envD <= 0 ||
+    scale <= 0
+  ) {
+    return null;
+  }
+  const rawMode = svg.getAttribute('data-bw-y-mode');
+  return { envD, scale, marginX, marginY, yMode: rawMode === 'up' ? 'up' : 'down' };
+}
+
+function projectX(x: number, p: SvgProjection): number {
+  return p.marginX + x * p.scale;
+}
+
+function projectY(y: number, p: SvgProjection): number {
+  return p.yMode === 'up' ? p.marginY + (p.envD - y) * p.scale : p.marginY + y * p.scale;
+}
+
+/**
+ * Remove any temporary validation highlight overlay and opening-tag markers.
+ */
+export function clearValidationHighlight(root: ParentNode | null): void {
+  const svg = root?.querySelector?.('svg');
+  if (!svg) return;
+  for (const node of Array.from(svg.querySelectorAll(`[${VALIDATION_OVERLAY_ATTR}]`))) {
+    node.remove();
+  }
+  for (const tag of Array.from(svg.querySelectorAll('.bw-opening-highlighted'))) {
+    tag.classList.remove('bw-opening-highlighted');
+    tag.removeAttribute('data-bw-highlighted');
+  }
+}
+
+/**
+ * Apply a geometrically accurate highlight for a validation finding onto an
+ * injected SVG sheet. Draws ONLY real model-space bounds/segments from the
+ * finding using the sheet's own projection metadata — never invents coordinates.
+ */
+export function applyValidationHighlight(
+  root: ParentNode | null,
+  target: ValidationHighlightTarget | null,
+): number {
+  const svg = root?.querySelector?.('svg');
+  if (!svg) return 0;
+  clearValidationHighlight(root);
+  if (!target) return 0;
+
+  let drawn = 0;
+  const stroke = severityStrokeToken(target.severity);
+
+  // 1. Highlight matching room fills via the existing focus class
+  const wantedRooms = new Set(target.roomIds.map((id) => id.trim()));
+  if (wantedRooms.size > 0) {
+    const baseWanted = new Set(Array.from(wantedRooms).map((id) => id.replace(/_F\d+$/, '')));
+    const fills = Array.from(svg.querySelectorAll<SVGElement>('.bw-room-fill[data-room-id]'));
+    for (const fill of fills) {
+      const id = fill.getAttribute('data-room-id') || '';
+      const baseId = id.replace(/_F\d+$/, '');
+      const match = wantedRooms.has(id) || (baseId !== '' && baseWanted.has(baseId));
+      fill.classList.toggle('bw-room-selected', match);
+      if (match) drawn += 1;
+    }
+    if (drawn > 0) {
+      svg.setAttribute('data-room-focus', 'on');
+      svg.setAttribute('data-selected-room', target.roomIds[0]);
+    }
+  }
+
+  // 2. Highlight matching opening tag badges directly when present
+  const wantedOpenings = new Set(target.openingIds.map((id) => id.trim()));
+  if (wantedOpenings.size > 0) {
+    for (const tag of Array.from(svg.querySelectorAll<SVGElement>('.bw-opening-tag[data-opening-id]'))) {
+      const oid = tag.getAttribute('data-opening-id') || '';
+      if (wantedOpenings.has(oid)) {
+        tag.classList.add('bw-opening-highlighted');
+        tag.setAttribute('data-bw-highlighted', target.severity);
+        drawn += 1;
+      }
+    }
+  }
+
+  // 3. Draw transient overlay shapes using the sheet's exact projection transform
+  const proj = readSvgProjection(svg);
+  if (proj && target.elements.length > 0 && typeof document !== 'undefined') {
+    const overlay = document.createElementNS(SVG_NS, 'g');
+    overlay.setAttribute(VALIDATION_OVERLAY_ATTR, 'true');
+    overlay.setAttribute('pointer-events', 'none');
+
+    for (const el of target.elements) {
+      if (el.bounds && el.bounds.length === 4) {
+        const [x, y, w, d] = el.bounds;
+        if (w > 0 && d > 0) {
+          const sx = projectX(x, proj);
+          const sy = proj.yMode === 'up' ? projectY(y + d, proj) : projectY(y, proj);
+          const rect = document.createElementNS(SVG_NS, 'rect');
+          rect.setAttribute('x', sx.toFixed(1));
+          rect.setAttribute('y', sy.toFixed(1));
+          rect.setAttribute('width', (w * proj.scale).toFixed(1));
+          rect.setAttribute('height', (d * proj.scale).toFixed(1));
+          rect.setAttribute('fill', stroke);
+          rect.setAttribute('fill-opacity', el.element_id.startsWith('overlap:') ? '0.28' : '0.10');
+          rect.setAttribute('stroke', stroke);
+          rect.setAttribute('stroke-width', el.element_id.startsWith('overlap:') ? '3.0' : '2.4');
+          rect.setAttribute('stroke-dasharray', el.element_id.startsWith('overlap:') ? 'none' : '6 3');
+          overlay.appendChild(rect);
+          drawn += 1;
+        }
+      } else if (el.segment && el.segment.length === 4) {
+        const [x1, y1, x2, y2] = el.segment;
+        const sx1 = projectX(x1, proj);
+        const sy1 = projectY(y1, proj);
+        const sx2 = projectX(x2, proj);
+        const sy2 = projectY(y2, proj);
+        const line = document.createElementNS(SVG_NS, 'line');
+        line.setAttribute('x1', sx1.toFixed(1));
+        line.setAttribute('y1', sy1.toFixed(1));
+        line.setAttribute('x2', sx2.toFixed(1));
+        line.setAttribute('y2', sy2.toFixed(1));
+        line.setAttribute('stroke', stroke);
+        line.setAttribute('stroke-width', '5.0');
+        line.setAttribute('stroke-linecap', 'round');
+        overlay.appendChild(line);
+
+        const ring = document.createElementNS(SVG_NS, 'circle');
+        ring.setAttribute('cx', ((sx1 + sx2) / 2).toFixed(1));
+        ring.setAttribute('cy', ((sy1 + sy2) / 2).toFixed(1));
+        ring.setAttribute('r', '10');
+        ring.setAttribute('fill', 'none');
+        ring.setAttribute('stroke', stroke);
+        ring.setAttribute('stroke-width', '2.2');
+        overlay.appendChild(ring);
+        drawn += 1;
+      }
+    }
+
+    if (overlay.childNodes.length > 0) {
+      // Insert before the sheet group so the title block / gate stays unobstructed
+      const sheetGroup = svg.querySelector('[data-bw-phase="sheet"]');
+      if (sheetGroup && sheetGroup.parentNode === svg) {
+        svg.insertBefore(overlay, sheetGroup);
+      } else {
+        svg.appendChild(overlay);
+      }
+    }
+  }
+
+  return drawn;
 }

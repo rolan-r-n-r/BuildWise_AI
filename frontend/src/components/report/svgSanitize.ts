@@ -356,6 +356,10 @@ function buildInjectedStyleCss(ghostVisible: boolean): string {
         .bw-room-fill { transition: fill-opacity ${MOTION.duration.popover}ms ${MOTION.ease.out}; }
         svg[data-room-focus="on"] .bw-room-fill { fill-opacity: 0.04 !important; }
         svg[data-room-focus="on"] .bw-room-fill.bw-room-selected { fill-opacity: 0.42 !important; }
+        .bw-opening-tag.bw-opening-highlighted { stroke: var(--accent) !important; stroke-width: 2.2 !important; fill-opacity: 1 !important; }
+        .bw-opening-tag.bw-opening-highlighted[data-bw-highlighted="ERROR"] { stroke: var(--semantic-red) !important; }
+        .bw-opening-tag.bw-opening-highlighted[data-bw-highlighted="WARNING"] { stroke: var(--semantic-amber) !important; }
+        .bw-opening-tag.bw-opening-highlighted[data-bw-highlighted="PASS"] { stroke: var(--semantic-green) !important; }
         [data-bw-reveal="run"] [data-bw-phase]:not([data-bw-phase="sheet"]) {
           opacity: 0;
           animation: bwSheetPhaseIn ${BLUEPRINT_PHASE_DURATION_MS}ms ${MOTION.ease.spatial} both;

@@ -16,10 +16,13 @@ import { frontageChipText, polygonChipText } from '../services/sheetTruth';
 import { isGhostOverlayVisible, patchGhostOverlayDom, sanitizeBlueprintSvg } from './report/svgSanitize';
 import {
   applyRoomFocus,
+  applyValidationHighlight,
+  clearValidationHighlight,
   setSheetRevealState,
   sheetHasRevealPhases,
   startSheetReveal,
 } from './report/blueprintReveal';
+import type { ValidationHighlightTarget } from '../services/designValidation';
 import {
   applyBlueprintViewMode,
   BLUEPRINT_VIEW_MODES,
@@ -168,6 +171,9 @@ interface BlueprintViewerProps {
   exportRequest?: Partial<FloorPlanRequest> | null;
   siteCoordinates?: { latitude: number; longitude: number } | null;
   siteAddress?: string | null;
+  /** Active design validation finding highlight overlaid onto real geometry. */
+  validationHighlight?: ValidationHighlightTarget | null;
+  onClearValidationHighlight?: () => void;
 }
 
 export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
@@ -188,6 +194,8 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
   exportRequest = null,
   siteCoordinates = null,
   siteAddress = null,
+  validationHighlight = null,
+  onClearValidationHighlight,
 }) => {
   const { pushToast } = useDesign();
   const [mode, setMode] = useState<'cad' | 'paper'>('cad');
@@ -248,6 +256,30 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
     setPan({ x: 0, y: 0 });
     setModalZoom(1.0);
     setModalPan({ x: 0, y: 0 });
+  }
+
+  // Follow a selected validation finding to its storey sheet without an effect.
+  const highlightKey = validationHighlight?.findingId ?? '';
+  const [prevHighlightKey, setPrevHighlightKey] = useState<string>(highlightKey);
+  if (highlightKey !== prevHighlightKey) {
+    setPrevHighlightKey(highlightKey);
+    if (validationHighlight) {
+      setViewTab('floor');
+      if (
+        typeof validationHighlight.floorIndex === 'number' &&
+        isMultiStorey &&
+        multiStorey?.floors &&
+        validationHighlight.floorIndex >= 0 &&
+        validationHighlight.floorIndex < multiStorey.floors.length
+      ) {
+        setActiveFloorIndex(validationHighlight.floorIndex);
+      }
+      if (validationHighlight.roomIds.length === 1) {
+        setSelectedRoomId(validationHighlight.roomIds[0]);
+      } else {
+        setSelectedRoomId(null);
+      }
+    }
   }
 
   const activeSvg = useMemo(() => {
@@ -468,14 +500,36 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
    * the solver's geometry at their original coordinates. The card and the
    * modal hold separate copies of the sheet, so both are updated.
    */
+  const highlightMatchesActiveFloor = Boolean(
+    validationHighlight &&
+      viewTab === 'floor' &&
+      (validationHighlight.floorIndex == null ||
+        !isMultiStorey ||
+        validationHighlight.floorIndex === safeFloorIndex),
+  );
+
   useLayoutEffect(() => {
     if (!injectReady) return;
-    applyRoomFocus(cardSheetRef.current, activeRoomId);
-  }, [injectReady, sheetKey, activeRoomId]);
+    const root = cardSheetRef.current;
+    if (highlightMatchesActiveFloor && validationHighlight) {
+      applyRoomFocus(root, null);
+      applyValidationHighlight(root, validationHighlight);
+    } else {
+      clearValidationHighlight(root);
+      applyRoomFocus(root, activeRoomId);
+    }
+  }, [injectReady, sheetKey, activeRoomId, validationHighlight, highlightMatchesActiveFloor]);
   useLayoutEffect(() => {
     if (!isModalOpen) return;
-    applyRoomFocus(modalSheetRef.current, activeRoomId);
-  }, [isModalOpen, activeRoomId, sheetKey]);
+    const root = modalSheetRef.current;
+    if (highlightMatchesActiveFloor && validationHighlight) {
+      applyRoomFocus(root, null);
+      applyValidationHighlight(root, validationHighlight);
+    } else {
+      clearValidationHighlight(root);
+      applyRoomFocus(root, activeRoomId);
+    }
+  }, [isModalOpen, activeRoomId, sheetKey, validationHighlight, highlightMatchesActiveFloor]);
 
   /**
    * FRAMING — a presentation-only viewBox change on the injected sheet.
@@ -1399,6 +1453,31 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
         </span>
       </div>
 
+      {/* Active Validation Highlight Indicator */}
+      {validationHighlight && (
+        <div
+          data-testid="blueprint-validation-highlight-bar"
+          className="flex items-center justify-between gap-2 px-2.5 sm:px-3.5 py-1.5 border-b border-[var(--accent)]/25 bg-[var(--accent-tint)] text-[11px] text-[var(--accent-ink)]"
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Icon name="crosshair" size={12} className="shrink-0" />
+            <span className="font-mono font-semibold shrink-0">{validationHighlight.ruleId}</span>
+            <span className="truncate text-[var(--text-1)]">{validationHighlight.title}</span>
+          </div>
+          {onClearValidationHighlight && (
+            <button
+              type="button"
+              onClick={onClearValidationHighlight}
+              aria-label="Clear validation highlight"
+              className="px-1.5 py-0.5 rounded-[5px] hover:bg-[var(--fill)] text-[10px] font-semibold text-[var(--accent-ink)] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <Icon name="x" size={11} />
+              <span>Clear</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 4. Canvas Preview */}
       <div
         className="relative w-full min-h-[320px] h-[360px] sm:h-[400px] lg:h-[440px] overflow-hidden select-none cursor-pointer group"
@@ -1662,7 +1741,10 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
               key={`${chip.roomId}-${pIdx}`}
               data-testid={`room-chip-${chip.roomId}`}
               aria-pressed={activeRoomId === chip.roomId}
-              onClick={() => setSelectedRoomId((current) => (current === chip.roomId ? null : chip.roomId))}
+              onClick={() => {
+                onClearValidationHighlight?.();
+                setSelectedRoomId((current) => (current === chip.roomId ? null : chip.roomId));
+              }}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-medium whitespace-nowrap select-none border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 ${activeRoomId === chip.roomId
                   ? 'ring-2 ring-[var(--accent)]/60 border-[var(--accent)]/60'
                   : ''
@@ -2132,7 +2214,10 @@ export const BlueprintViewer: React.FC<BlueprintViewerProps> = ({
                       key={`modal-legend-${chip.roomId}-${pIdx}`}
                       data-testid={`modal-room-chip-${chip.roomId}`}
                       aria-pressed={activeRoomId === chip.roomId}
-                      onClick={() => setSelectedRoomId((current) => (current === chip.roomId ? null : chip.roomId))}
+                      onClick={() => {
+                        onClearValidationHighlight?.();
+                        setSelectedRoomId((current) => (current === chip.roomId ? null : chip.roomId));
+                      }}
                       className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-medium whitespace-nowrap select-none border cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 ${activeRoomId === chip.roomId ? 'ring-2 ring-[var(--accent)]/60 border-[var(--accent)]/60' : ''
                         } ${chip.isCore
                           ? 'bg-[var(--accent-tint)] border-[var(--accent)]/30 text-[var(--accent-ink)]'
