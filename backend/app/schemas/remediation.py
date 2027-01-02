@@ -21,6 +21,36 @@ class BaselineFacts(BaseModel):
     plate_area_m2: Optional[float] = None
 
 
+class AttemptedActionRecord(BaseModel):
+    """Compact record of a prior remediation attempt for loop & cycle prevention."""
+
+    strategy_id: str
+    patch: Dict[str, Any] = Field(default_factory=dict)
+    patch_sig: Optional[str] = None
+    config_signature_before: Optional[str] = None
+    config_signature_after: Optional[str] = None
+    outcome: Optional[str] = None
+    progress_made: bool = False
+
+
+class ComparisonMetricRow(BaseModel):
+    """Verified before-vs-after measurement produced by the engine."""
+
+    label: str
+    before: str
+    after: str
+    improved: Optional[bool] = None
+
+
+RemediationOutcome = Literal[
+    "resolved",
+    "partially_resolved",
+    "unresolved",
+    "failed",
+    "superseded",
+]
+
+
 class RemediationIn(BaseModel):
     request: FloorPlanRequest
     warnings: List[str] = Field(default_factory=list)
@@ -36,6 +66,8 @@ class RemediationIn(BaseModel):
     # the baseline request may not name the variant the ladder chose.
     strategy_selected: Optional[str] = None
     baseline: BaselineFacts = Field(default_factory=BaselineFacts)
+    area_reconciliation: Optional[Dict[str, Any]] = None
+    attempted_actions: List[AttemptedActionRecord] = Field(default_factory=list)
     plan_hash: Optional[str] = None
 
 
@@ -82,6 +114,11 @@ class RemediationOption(BaseModel):
     # Evidence for the recommendation: finding codes, affected rooms, or the
     # strategy id the engine already tried.  Never a generated claim.
     basis: Dict[str, Any] = Field(default_factory=dict)
+    target_issue: Optional[str] = None
+    requires_user_confirmation: bool = False
+    success_criteria: Optional[str] = None
+    blocked_by_history: bool = False
+    cycle_detected: bool = False
     effect: Optional[MeasuredEffect] = None
     error: Optional[str] = None
     details: Dict[str, Any] = Field(default_factory=dict)
@@ -156,6 +193,9 @@ class RecommendationExecuteIn(BaseModel):
     request: FloorPlanRequest
     patch: Dict[str, Any] = Field(default_factory=dict)
     baseline: BaselineFacts = Field(default_factory=BaselineFacts)
+    target_issue: Optional[str] = None
+    previous_plan: Optional[Dict[str, Any]] = None
+    attempted_actions: List[AttemptedActionRecord] = Field(default_factory=list)
     project_id: Optional[str] = None
     confirm_dwelling_deficit: bool = False
 
@@ -170,6 +210,21 @@ class ExecutionReceipt(BaseModel):
     status: ExecutionStatus
     state_trail: List[ExecutionStatus] = Field(default_factory=list)
     applied: bool = False
+    config_changed: bool = False
+    progress_made: bool = False
+    outcome: RemediationOutcome = "unresolved"
+    target_issue: Optional[str] = None
+    outcome_explanation: Optional[str] = None
+    ineffective_reason: Optional[str] = None
+    config_signature_before: Optional[str] = None
+    config_signature_after: Optional[str] = None
+    comparison_rows: List[ComparisonMetricRow] = Field(default_factory=list)
+    resolved_issues: List[str] = Field(default_factory=list)
+    partially_resolved_issues: List[str] = Field(default_factory=list)
+    unresolved_issues: List[str] = Field(default_factory=list)
+    new_issues: List[str] = Field(default_factory=list)
+    superseded_issues: List[str] = Field(default_factory=list)
+    cycle_detected: bool = False
     plan_hash_before: Optional[str] = None
     plan_hash_after: Optional[str] = None
     before_summary: Dict[str, Any] = Field(default_factory=dict)

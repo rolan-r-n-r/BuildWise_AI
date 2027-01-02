@@ -37,6 +37,7 @@ from app.schemas.site_vision import (
 )
 from app.schemas.floorplan import FloorPlanRequest
 from app.schemas.blueprint_ai import BlueprintAIAnalysisRequest, BlueprintAIAnalysisResponse
+from app.schemas.design_validation import DesignValidationReport, ValidateFloorPlanRequest
 from app.schemas.multi_floor_plan import ExtractedClientConstraints
 from app.schemas.remediation import AdvisoryIn, RecommendationExecuteIn, RemediationIn
 from app.services.report_service import generate_pdf_report_with_cache
@@ -1757,6 +1758,48 @@ async def create_generative_floorplan(
                         detail="Floor plan generation was cancelled before completion. Please retry.",
                     )
                 )
+
+
+@app.post("/api/floorplan/validate", response_model=DesignValidationReport)
+async def validate_floorplan_endpoint(
+    req: ValidateFloorPlanRequest,
+    request: Request,
+    current_user: Optional[AuthenticatedUser] = Depends(get_optional_current_user),
+):
+    """Run the Intelligent Design Validation Engine on a floor plan without re-solving.
+
+    Accepts either a full generated FloorPlanResponse or a normalized geometry
+    payload with `floors` / `rectangles`, plus optional validated threshold overrides.
+    Never blocks or mutates generation state; returns 422 only on malformed input.
+    """
+    _floorplan_limiter.check(_rate_limit_key(request, current_user))
+
+    if req.project_id:
+        if current_user is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Authentication required to validate against a saved project context.",
+            )
+        owned = await asyncio.to_thread(
+            ProjectRepository.get_by_id, req.project_id, user_id=current_user.id
+        )
+        if not owned:
+            raise HTTPException(status_code=404, detail="Project not found.")
+
+    from app.services.floorplan.validation import validate_floor_plan_payload
+
+    try:
+        return await asyncio.to_thread(
+            validate_floor_plan_payload,
+            req.floor_plan,
+            building_typology=req.building_typology,
+            config_overrides=req.config_overrides,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception:  # noqa: BLE001
+        logger.exception("Design validation endpoint failed")
+        raise HTTPException(status_code=500, detail="Design validation failed unexpectedly.")
 
 
 @app.post("/api/floorplan/remediation")

@@ -26,7 +26,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.schemas.floorplan import FloorPlanRequest, max_storeys_for_typology
 from app.schemas.remediation import (
+    AttemptedActionRecord,
     BaselineFacts,
+    ComparisonMetricRow,
     ExecutionReceipt,
     MeasuredEffect,
     RecommendationExecuteIn,
@@ -69,6 +71,396 @@ COVERAGE_CEILING = 0.70
 MAX_DROPPED_ROOMS = 3
 REMEDIATION_MAX_WORKERS = 2
 REMEDIATION_BUDGET_SECONDS = 28.0
+SQFT_TO_SQM = 0.09290304
+
+# Action categories: engine-internal deterministic adjustments vs brief-changing
+# choices that alter client inputs (require explicit user confirmation).
+_USER_CONFIRM_STRATEGIES = frozenset({
+    "add_storey",
+    "single_unit",
+    "reduce_programme",
+    "enlarge_plate",
+})
+
+_STRATEGY_TARGET_ISSUE: Dict[str, str] = {
+    "service_row": "room_dimensions",
+    "duplex": "room_dimensions",
+    "single_unit": "area_infeasible",
+    "add_storey": "room_missing",
+    "reduce_programme": "area_infeasible",
+    "accept_rotation": "setback_site",
+    "enlarge_plate": "room_dimensions",
+    "switch_scheme": "adjacency_zoning",
+}
+
+_STRATEGY_SUCCESS_CRITERIA: Dict[str, str] = {
+    "service_row": "Affected unit rooms meet dimension/aspect requirements without lowering dwelling count.",
+    "duplex": "Four-unit paired duplex layout resolves room proportion failures while preserving household count.",
+    "single_unit": "Single unit per floor fits within minimum floorplate area and reduces critical failures.",
+    "add_storey": "Additional floor increases feasible layout area without worsening target-area variance.",
+    "reduce_programme": "Removing squeezed optional rooms resolves minimum-dimension failures on remaining rooms.",
+    "accept_rotation": "Footprint rotation reduces waste/setback conflicts on the irregular plot.",
+    "enlarge_plate": "Expanded ground coverage increases actual footprint area and improves minimum-dimension failures.",
+    "switch_scheme": "Alternative layout profile improves validation outcomes or resolves target conflicts.",
+}
+
+
+def config_signature(request: FloorPlanRequest) -> str:
+    """Canonical hash of architectural configuration fields that govern the solver."""
+    poly_verts = None
+    if request.plot_polygon and request.plot_polygon.vertices:
+        poly_verts = [[round(float(x), 2), round(float(y), 2)] for x, y in request.plot_polygon.vertices]
+    sdc = getattr(request, "site_design_context", None)
+    frontage = None
+    if sdc is not None:
+        frontage = {
+            "side": getattr(sdc, "frontage_side", None),
+            "edge_index": getattr(sdc, "frontage_edge_index", None),
+            "source": getattr(sdc, "frontage_source", None),
+        }
+    terrace = getattr(request, "terrace_bands", None)
+    terrace_sig = (
+        {
+            str(k): (v.model_dump(mode="json") if hasattr(v, "model_dump") else v)
+            for k, v in sorted(terrace.items(), key=lambda kv: str(kv[0]))
+        }
+        if isinstance(terrace, dict) and terrace
+        else None
+    )
+    payload = {
+        "building_typology": str(request.building_typology or ""),
+        "floors": int(request.floors or 1),
+        "ground_coverage_ratio": round(float(request.ground_coverage_ratio or 0.6), 4),
+        "built_up_area_sqft": round(float(request.built_up_area_sqft), 1) if request.built_up_area_sqft else None,
+        "units_per_floor": getattr(request, "units_per_floor", None),
+        "partition_variant": getattr(request, "partition_variant", None),
+        "required_rooms": sorted(str(r).lower() for r in (request.required_rooms or [])),
+        "plot_width_m": round(float(request.plot_width_m or 0.0), 2),
+        "plot_depth_m": round(float(request.plot_depth_m or 0.0), 2),
+        "selected_scheme_id": getattr(request, "selected_scheme_id", None),
+        "plot_polygon": poly_verts,
+        "vastu_strictness": str(getattr(request, "vastu_strictness", "") or ""),
+        "top_vastu_entrances": list(getattr(request, "top_vastu_entrances", None) or []),
+        "quality_grade": str(getattr(request, "quality_grade", "") or ""),
+        "program_aware_footprint": bool(getattr(request, "program_aware_footprint", False)),
+        "terrace_bands": terrace_sig,
+        "frontage": frontage,
+    }
+    blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()[:16]
+
+
+def patch_signature(patch: Dict[str, Any]) -> str:
+    """Canonical hash of the effective patch values (ignoring confirmation flags)."""
+    cleaned = {k: v for k, v in (patch or {}).items() if k != "confirm_dwelling_deficit"}
+    blob = json.dumps(cleaned, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()[:12]
+
+
+def _check_history_guard(
+    strategy_id: str,
+    patch: Dict[str, Any],
+    base_req: FloorPlanRequest,
+    history: List[AttemptedActionRecord],
+) -> Tuple[Optional[str], bool, bool]:
+    """Return (block_reason, blocked_by_history, cycle_detected)."""
+    if not history or not patch:
+        return None, False, False
+    cur_sig = config_signature(base_req)
+    p_sig = patch_signature(patch)
+    try:
+        target_sig = config_signature(_apply_patch(base_req, patch))
+    except Exception:
+        return None, False, False
+
+    visited_before = {
+        rec.config_signature_before
+        for rec in history
+        if rec.config_signature_before and rec.config_signature_before != cur_sig
+    }
+    # Block exact ineffective retry on the SAME configuration.
+    for rec in history:
+        rec_psig = rec.patch_sig or patch_signature(rec.patch)
+        if (
+            rec.strategy_id == strategy_id
+            and rec_psig == p_sig
+            and rec.config_signature_before == cur_sig
+            and not rec.progress_made
+        ):
+            return (
+                f"'{strategy_id.replace('_', ' ')}' was already attempted on this exact configuration "
+                "and produced no measurable improvement. Change a project parameter before retrying.",
+                True,
+                False,
+            )
+
+    # Detect A -> B -> A circular oscillation back to an already-visited config.
+    if target_sig in visited_before:
+        return (
+            f"Applying '{strategy_id.replace('_', ' ')}' would return to a configuration already "
+            "evaluated earlier without resolving the conflict (remediation cycle detected).",
+            False,
+            True,
+        )
+    return None, False, False
+
+
+def _issue_signatures(
+    warnings: List[str],
+    cert_failures: List[str],
+    area_rec: Optional[Dict[str, Any]] = None,
+) -> Dict[str, str]:
+    """Map stable root-cause + base-room keys to concise descriptions.
+
+    Normalizing away floor suffixes (`_F0`) prevents falsely marking a persisting
+    room/unit issue as 'resolved' merely because generated IDs shifted.
+    """
+    import re
+
+    out: Dict[str, str] = {}
+    room_re = re.compile(r"\b([A-Za-z][A-Za-z0-9_]*_F\d+)\b")
+
+    if isinstance(area_rec, dict):
+        ar_status = str(area_rec.get("status") or "")
+        if ar_status in ("INFEASIBLE_TARGET", "OVER_TARGET", "UNDER_TARGET"):
+            var_pct = area_rec.get("variance_pct")
+            suffix = f" ({var_pct:+.1f}%)" if isinstance(var_pct, (int, float)) else ""
+            out["area_infeasible::total_area"] = f"Target area {ar_status.lower().replace('_', ' ')}{suffix}"
+
+    def _add_line(raw: str, *, is_cert: bool) -> None:
+        text = str(raw or "").strip()
+        if not text:
+            return
+        code = text.split(":", 1)[0].split(" ", 1)[0].upper()
+        if code in ("SWING", "CIRC-REPAIR", "WET-STACK-ALIGN", "ACOUSTIC", "VENTILATION", "FURNITURE", "LAND-02", "LAND-07", "STACK-SOLVE", "STRATEGY-CHAIN"):
+            return
+        if code == "AREA-MISMATCH":
+            out.setdefault("area_infeasible::total_area", text[:120])
+            return
+        rooms = room_re.findall(text)
+        base = _base_room(rooms[0]) if rooms else "layout"
+        if code in ("PROP-HARD", "PROP-PLATE-CAP", "PROP-ASPECT", "PROP-IDEAL", "PROPORTION-FAIL", "ROOM-MIN", "ROOM-MAX", "PROGRAMME-SQUEEZE", "PLATE-SHORT"):
+            key = f"room_dimensions::{base}"
+        elif code in ("ROOM-OVERLAP", "CONF-ROOM-OVERLAP"):
+            pair = "__".join(sorted(_base_room(r) for r in rooms[:2])) or base
+            key = f"room_overlap::{pair}"
+        elif code in ("PROGRAMME-DEFICIT", "SELECTION-FALLBACK"):
+            key = f"{code.lower()}::{base}"
+        elif is_cert or code in ("GATE-FAIL", "LAND-09", "LAND-10", "SAN-01"):
+            key = f"{code.lower()}::{base}"
+        else:
+            return
+        if key not in out:
+            out[key] = f"{code}: {base.replace('_', ' ')}" if base != "layout" else text[:120]
+
+    for f in cert_failures or []:
+        _add_line(f, is_cert=True)
+    for w in warnings or []:
+        _add_line(w, is_cert=False)
+    return out
+
+
+def _verify_remediation_outcome(
+    *,
+    strategy_id: str,
+    target_issue: Optional[str],
+    base_req: FloorPlanRequest,
+    patched_req: FloorPlanRequest,
+    before_summary: Dict[str, Any],
+    after_summary: Dict[str, Any],
+    before_warnings: List[str],
+    before_failures: List[str],
+    before_area_rec: Optional[Dict[str, Any]],
+    after_warnings: List[str],
+    after_failures: List[str],
+    after_area_rec: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Compare before/after architectural evidence to classify true outcome."""
+    before_sigs = _issue_signatures(before_warnings, before_failures, before_area_rec)
+    after_sigs = _issue_signatures(after_warnings, after_failures, after_area_rec)
+
+    variant_changed = (
+        getattr(base_req, "partition_variant", None) != getattr(patched_req, "partition_variant", None)
+        or getattr(base_req, "units_per_floor", None) != getattr(patched_req, "units_per_floor", None)
+    )
+    floors_changed = int(base_req.floors or 1) != int(patched_req.floors or 1)
+
+    resolved: List[str] = []
+    superseded: List[str] = []
+    partially_resolved: List[str] = []
+    unresolved: List[str] = []
+    new_issues: List[str] = []
+
+    for key, label in before_sigs.items():
+        if key not in after_sigs:
+            if key == "area_infeasible::total_area":
+                resolved.append(label)
+            elif variant_changed and key.startswith(("room_dimensions::", "programme-deficit::")):
+                superseded.append(f"{label} (superseded by layout configuration change)")
+            else:
+                resolved.append(label)
+        else:
+            if key == "area_infeasible::total_area" and isinstance(before_area_rec, dict) and isinstance(after_area_rec, dict):
+                bv = before_area_rec.get("variance_pct")
+                av = after_area_rec.get("variance_pct")
+                if isinstance(bv, (int, float)) and isinstance(av, (int, float)) and abs(av) + 2.0 <= abs(bv):
+                    partially_resolved.append(f"{label} (variance improved {bv:+.1f}% → {av:+.1f}%)")
+                else:
+                    unresolved.append(after_sigs[key])
+            else:
+                unresolved.append(after_sigs[key])
+
+    for key, label in after_sigs.items():
+        if key not in before_sigs:
+            new_issues.append(label)
+
+    # Real before-vs-after comparison rows strictly from engine data.
+    rows: List[ComparisonMetricRow] = []
+    bf = int(before_summary.get("floors") or base_req.floors or 1)
+    af = int(after_summary.get("floors") or patched_req.floors or 1)
+    rows.append(ComparisonMetricRow(label="Storeys", before=str(bf), after=str(af), improved=None))
+
+    bp = before_summary.get("plate_area_m2")
+    if not isinstance(bp, (int, float)) and isinstance(before_area_rec, dict):
+        bp = before_area_rec.get("ground_footprint_sqm")
+    ap = after_summary.get("plate_area_m2")
+    if isinstance(bp, (int, float)) or isinstance(ap, (int, float)):
+        rows.append(
+            ComparisonMetricRow(
+                label="Plate area",
+                before=f"{float(bp):.1f} m²" if isinstance(bp, (int, float)) else "—",
+                after=f"{float(ap):.1f} m²" if isinstance(ap, (int, float)) else "—",
+                improved=(float(ap) > float(bp) + 0.05) if isinstance(bp, (int, float)) and isinstance(ap, (int, float)) else None,
+            )
+        )
+
+    b_total = before_area_rec.get("generated_total_built_up_sqm") if isinstance(before_area_rec, dict) else None
+    a_total = after_area_rec.get("generated_total_built_up_sqm") if isinstance(after_area_rec, dict) else None
+    if isinstance(b_total, (int, float)) or isinstance(a_total, (int, float)):
+        b_var = before_area_rec.get("variance_pct") if isinstance(before_area_rec, dict) else None
+        a_var = after_area_rec.get("variance_pct") if isinstance(after_area_rec, dict) else None
+        rows.append(
+            ComparisonMetricRow(
+                label="Total built-up area",
+                before=f"{float(b_total):.1f} m²" + (f" ({b_var:+.1f}%)" if isinstance(b_var, (int, float)) else "") if isinstance(b_total, (int, float)) else "—",
+                after=f"{float(a_total):.1f} m²" + (f" ({a_var:+.1f}%)" if isinstance(a_var, (int, float)) else "") if isinstance(a_total, (int, float)) else "—",
+                improved=(abs(float(a_var)) + 1.0 < abs(float(b_var))) if isinstance(b_var, (int, float)) and isinstance(a_var, (int, float)) else None,
+            )
+        )
+
+    if isinstance(before_area_rec, dict) or isinstance(after_area_rec, dict):
+        b_st = str((before_area_rec or {}).get("status") or "—").replace("_", " ")
+        a_st = str((after_area_rec or {}).get("status") or "—").replace("_", " ")
+        rows.append(
+            ComparisonMetricRow(
+                label="Area constraint",
+                before=b_st,
+                after=a_st,
+                improved=(a_st == "MATCHED" and b_st != "MATCHED") if a_st != b_st else False,
+            )
+        )
+
+    bfail = int(before_summary.get("failure_count") or 0)
+    afail = int(after_summary.get("failure_count") or 0)
+    rows.append(ComparisonMetricRow(label="Certificate failures", before=str(bfail), after=str(afail), improved=afail < bfail))
+
+    bwarn = int(before_summary.get("warning_count") or 0)
+    awarn = int(after_summary.get("warning_count") or 0)
+    rows.append(ComparisonMetricRow(label="Engine warnings", before=str(bwarn), after=str(awarn), improved=awarn < bwarn))
+
+    bverd = str(before_summary.get("verdict") or "—")
+    averd = str(after_summary.get("verdict") or "—")
+    rows.append(
+        ComparisonMetricRow(
+            label="Plan verdict",
+            before=bverd,
+            after=averd,
+            improved=(averd == "CERTIFIED" and bverd != "CERTIFIED") or (averd == "ADVISORY" and bverd == "NOT-CERTIFIED-FAIL-STAMP"),
+        )
+    )
+
+    # Check whether the targeted constraint specifically improved/resolved.
+    eff_target = target_issue or _STRATEGY_TARGET_ISSUE.get(strategy_id)
+    target_before = [k for k in before_sigs if eff_target and k.startswith(f"{eff_target}::")]
+    target_after = [k for k in after_sigs if eff_target and k.startswith(f"{eff_target}::")]
+    target_resolved = bool(target_before and not target_after)
+    target_improved = bool(partially_resolved) and any(
+        eff_target and eff_target in p.lower() for p in partially_resolved
+    )
+    failure_improved = afail < bfail
+    warning_improved = awarn < bwarn and afail <= bfail
+    area_worsened = False
+    if isinstance(before_area_rec, dict) and isinstance(after_area_rec, dict):
+        bv = before_area_rec.get("variance_pct")
+        av = after_area_rec.get("variance_pct")
+        if isinstance(bv, (int, float)) and isinstance(av, (int, float)) and abs(av) > abs(bv) + 5.0:
+            area_worsened = True
+
+    progress_made = bool(
+        (target_resolved and not area_worsened)
+        or (failure_improved and not area_worsened)
+        or target_improved
+        or (warning_improved and not new_issues and not area_worsened)
+        or (averd == "CERTIFIED" and bverd != "CERTIFIED")
+    )
+
+    ineffective_reason: Optional[str] = None
+    if averd == "CERTIFIED" and afail == 0 and not unresolved and not new_issues:
+        outcome = "resolved"
+        explanation = "All targeted checks and certification requirements now pass on the regenerated blueprint."
+    elif target_resolved and not new_issues and afail <= bfail and not area_worsened:
+        outcome = "resolved" if afail == 0 else "partially_resolved"
+        explanation = (
+            "The targeted issue is resolved on the regenerated blueprint."
+            if afail == 0
+            else f"The targeted issue is resolved, though {afail} other certificate failure(s) still remain."
+        )
+    elif superseded and not target_before and not progress_made and (variant_changed or floors_changed):
+        outcome = "superseded"
+        explanation = "The previous layout issues no longer apply because the building configuration changed."
+    elif progress_made:
+        outcome = "partially_resolved"
+        parts = []
+        if failure_improved:
+            parts.append(f"certificate failures dropped {bfail} → {afail}")
+        if resolved:
+            parts.append(f"{len(resolved)} issue(s) resolved")
+        if partially_resolved:
+            parts.append(f"{len(partially_resolved)} improved")
+        if new_issues:
+            parts.append(f"{len(new_issues)} new issue(s) introduced")
+        explanation = "Partial progress: " + "; ".join(parts) + "."
+    else:
+        outcome = "unresolved"
+        if area_worsened:
+            b_var = before_area_rec.get("variance_pct") if isinstance(before_area_rec, dict) else None
+            a_var = after_area_rec.get("variance_pct") if isinstance(after_area_rec, dict) else None
+            ineffective_reason = (
+                f"No meaningful progress: target area overrun worsened ({b_var:+.1f}% → {a_var:+.1f}%) "
+                f"and {len(unresolved)} issue(s) remained unresolved."
+                if isinstance(b_var, (int, float)) and isinstance(a_var, (int, float))
+                else "No meaningful progress: the change pushed total built-up area further from the requested target."
+            )
+        elif strategy_id == "enlarge_plate" and isinstance(bp, (int, float)) and isinstance(ap, (int, float)) and abs(ap - bp) <= 0.05:
+            ineffective_reason = f"Plate area stayed at {ap:.1f} m² (capped by site setbacks); raising coverage produced no geometric change."
+        elif new_issues and afail >= bfail:
+            ineffective_reason = f"No net progress: {len(unresolved)} original issue(s) remained and {len(new_issues)} new issue(s) appeared."
+        else:
+            ineffective_reason = f"No measurable improvement: {len(unresolved)} issue(s) remained unresolved after regeneration."
+        explanation = ineffective_reason
+
+    return {
+        "outcome": outcome,
+        "progress_made": progress_made,
+        "outcome_explanation": explanation,
+        "ineffective_reason": ineffective_reason,
+        "comparison_rows": rows,
+        "resolved_issues": resolved,
+        "partially_resolved_issues": partially_resolved,
+        "unresolved_issues": unresolved,
+        "new_issues": new_issues,
+        "superseded_issues": superseded,
+    }
 
 
 def _warning_codes(warnings: List[str]) -> List[str]:
@@ -424,7 +816,16 @@ def build_options(
         # guaranteed HTTP 422: the request schema correctly refuses it.  The
         # card is a named constraint here; "add a storey" is the actionable
         # way to make the variant valid.
+        from app.services.floorplan.engine import duplex_core_band_feasibility
+
         duplex_odd_storeys = floors % 2 == 1
+        duplex_feas = duplex_core_band_feasibility(
+            plot_width_m=float(request.plot_width_m or 0.0),
+            plot_depth_m=float(request.plot_depth_m or 0.0),
+            ground_coverage_ratio=coverage,
+            floors=floors,
+            typology=str(request.building_typology or ""),
+        )
         duplex_details = {
             "engine_tried": True,
             "strategy_id": "S2",
@@ -470,6 +871,33 @@ def build_options(
                         "strategy_id": "S2",
                         "current": duplex_current,
                         "requires_input_change": "floors",
+                    },
+                )
+            )
+        elif not duplex_feas["feasible"]:
+            options.append(
+                _constraint(
+                    "duplex",
+                    "Two-storey dwellings (V3) do not fit this floorplate",
+                    str(duplex_feas["reason"]),
+                    str(duplex_feas["reason"]),
+                    _basis(
+                        warnings,
+                        "constraint",
+                        {
+                            "strategy_id": "S2",
+                            "min_width_m": duplex_feas["min_width_m"],
+                            "min_depth_m": duplex_feas["min_depth_m"],
+                            "min_area_sqm": duplex_feas["min_area_sqm"],
+                            "avail_width_m": duplex_feas["avail_width_m"],
+                            "avail_depth_m": duplex_feas["avail_depth_m"],
+                        },
+                    ),
+                    {
+                        "engine_tried": True,
+                        "strategy_id": "S2",
+                        "current": duplex_current,
+                        "floorplate_infeasible": True,
                     },
                 )
             )
@@ -531,19 +959,63 @@ def build_options(
             )
         )
 
-    # AI-008: use centralized typology storey cap; never offer impossible levels
+    # AI-008 + area-conflict feasibility: never offer add_storey when at cap OR
+    # when adding a storey lowers target per-floor area further below the
+    # programme minimum (making INFEASIBLE_TARGET strictly worse).
+    area_rec = payload.area_reconciliation if isinstance(payload.area_reconciliation, dict) else {}
+    ar_status = str(area_rec.get("status") or "")
+    ar_prog_need = float(area_rec.get("program_needed_per_floor_sqm") or 0.0)
+    ar_req_total_sqm = float(area_rec.get("requested_total_area_sqm") or 0.0)
+    if ar_req_total_sqm <= 0 and request.built_up_area_sqft:
+        ar_req_total_sqm = float(request.built_up_area_sqft) * SQFT_TO_SQM
+    ar_req_per_floor = float(area_rec.get("requested_per_floor_sqm") or 0.0)
+    if ar_req_per_floor <= 0 and ar_req_total_sqm > 0:
+        ar_req_per_floor = ar_req_total_sqm / max(floors, 1)
+    ar_buildable_sqm = float(area_rec.get("buildable_area_sqm") or 0.0)
+    ar_footprint_sqm = float(area_rec.get("ground_footprint_sqm") or 0.0)
+    ar_var_pct = area_rec.get("variance_pct")
+
+    add_storey_worsens_area = (
+        ar_status == "INFEASIBLE_TARGET"
+        and ar_prog_need > 0
+        and ar_req_total_sqm > 0
+        and ar_req_per_floor < ar_prog_need
+    )
+
     max_storeys = max_storeys_for_typology(request.building_typology)
-    if floors < max_storeys:
+    if add_storey_worsens_area:
+        proposed_per_floor = ar_req_total_sqm / (floors + 1)
+        options.append(
+            _constraint(
+                "add_storey",
+                "Adding a storey will not resolve the area conflict",
+                (
+                    f"Spreading {ar_req_total_sqm:.1f} m² across {floors + 1} floors lowers the "
+                    f"requested floorplate from {ar_req_per_floor:.1f} m² to {proposed_per_floor:.1f} m²/floor, "
+                    f"which is even further below the {ar_prog_need:.1f} m²/floor minimum required for "
+                    f"{request.building_typology}. Increase the target built-up area, reduce units per floor, "
+                    "or trim the programme instead."
+                ),
+                (
+                    f"Requested area per floor would drop from {ar_req_per_floor:.1f} m² to "
+                    f"{proposed_per_floor:.1f} m² (minimum {ar_prog_need:.1f} m²/floor)."
+                ),
+                _basis(warnings, "constraint", {"current_storeys": floors, "requested_per_floor_sqm": round(ar_req_per_floor, 1), "minimum_per_floor_sqm": round(ar_prog_need, 1)}),
+                {"current_storeys": floors, "proposed_per_floor_sqm": round(proposed_per_floor, 1), "area_conflict": True},
+            )
+        )
+    elif floors < max_storeys:
         options.append(
             RemediationOption(
                 id="add_storey",
                 title=f"Add a storey (G+{floors - 1} → G+{floors})" if floors > 1 else "Add a storey",
                 description=(
                     "Move the squeezed programme onto another level instead of "
-                    "compressing it onto this plate."
+                    "compressing it onto this plate. Changes the requested storey count."
                 ),
                 patch={"floors": floors + 1},
                 basis=_basis(warnings, "finding", {"affected": "storeys", "max_storeys": max_storeys}),
+                details={"changes_client_brief": True, "requires_confirmation": True},
             )
         )
     elif floors >= max_storeys:
@@ -653,19 +1125,53 @@ def build_options(
     )
     if deficit and coverage < COVERAGE_CEILING:
         raised = min(COVERAGE_CEILING, round(coverage + 0.08, 2))
-        options.append(
-            RemediationOption(
-                id="enlarge_plate",
-                title="Enlarge the plate",
-                description=(
-                    f"Raise ground coverage from {coverage * 100:.0f}% to "
-                    f"{raised * 100:.0f}% where setbacks and the site allow it."
-                ),
-                patch={"ground_coverage_ratio": raised},
-                basis=_basis(warnings, "finding", {"affected": "plate area"}),
-                details={"from_coverage": coverage, "to_coverage": raised},
+        setback_capped = ar_buildable_sqm > 0 and ar_footprint_sqm >= ar_buildable_sqm - 1.0
+        over_target_area = ar_status in ("OVER_TARGET", "INFEASIBLE_TARGET") and isinstance(ar_var_pct, (int, float)) and ar_var_pct > 10.0
+        if setback_capped:
+            options.append(
+                _constraint(
+                    "enlarge_plate",
+                    "Footprint capped by site setbacks",
+                    (
+                        f"The generated footprint ({ar_footprint_sqm:.1f} m²) already fills the "
+                        f"permitted buildable envelope ({ar_buildable_sqm:.1f} m²). Increasing ground "
+                        "coverage cannot expand the plate further."
+                    ),
+                    "Site setbacks prevent increasing the building footprint further.",
+                    _basis(warnings, "constraint", {"footprint_sqm": ar_footprint_sqm, "buildable_sqm": ar_buildable_sqm}),
+                    {"setback_capped": True},
+                )
             )
-        )
+        elif over_target_area:
+            options.append(
+                _constraint(
+                    "enlarge_plate",
+                    "Increasing coverage worsens target-area overrun",
+                    (
+                        f"The generated layout already exceeds the requested built-up area by "
+                        f"{ar_var_pct:+.1f}%. Raising ground coverage from {coverage * 100:.0f}% to "
+                        f"{raised * 100:.0f}% would expand the building further past your target."
+                    ),
+                    f"Generated area is already {ar_var_pct:+.1f}% over target; revise the target area or programme first.",
+                    _basis(warnings, "constraint", {"variance_pct": ar_var_pct, "from_coverage": coverage}),
+                    {"over_target_area": True},
+                )
+            )
+        else:
+            options.append(
+                RemediationOption(
+                    id="enlarge_plate",
+                    title="Enlarge the plate",
+                    description=(
+                        f"Raise ground coverage from {coverage * 100:.0f}% to "
+                        f"{raised * 100:.0f}% where setbacks and the site allow it. "
+                        "Increases built-up area and changes your coverage setting."
+                    ),
+                    patch={"ground_coverage_ratio": raised},
+                    basis=_basis(warnings, "finding", {"affected": "plate area"}),
+                    details={"from_coverage": coverage, "to_coverage": raised, "changes_client_brief": True, "requires_confirmation": True},
+                )
+            )
 
     candidates = [
         alt
@@ -703,6 +1209,21 @@ def build_options(
                 },
             )
         )
+
+    # History & cycle guard: block repeating ineffective actions on identical
+    # configurations or cycling back to an earlier visited configuration.
+    history = list(payload.attempted_actions or [])
+    for option in options:
+        if not option.available or not option.patch:
+            continue
+        reason, is_hist_block, is_cycle = _check_history_guard(option.id, option.patch, request, history)
+        if reason:
+            option.available = False
+            option.constraint_reason = reason
+            option.blocked_by_history = is_hist_block
+            option.cycle_detected = is_cycle
+            option.details = {**option.details, "blocked_by_history": is_hist_block, "cycle_detected": is_cycle}
+            option.patch = {}
 
     started = time.perf_counter()
     # Constraints have no patch to solve; submitting one would measure
@@ -777,7 +1298,23 @@ def build_options(
     out_hash = payload.plan_hash or plan_hash(request, warnings, payload.plan_verdict)
     for option in options:
         option.rec_id = f"rec_{out_hash[:8]}_{option.id}"
-        option.execution_mode = "auto_patch" if (option.available and option.patch) else "manual_review"
+        option.target_issue = option.target_issue or _STRATEGY_TARGET_ISSUE.get(option.id)
+        option.success_criteria = option.success_criteria or _STRATEGY_SUCCESS_CRITERIA.get(option.id)
+        needs_confirm = (
+            option.available
+            and bool(option.patch)
+            and (
+                option.id in _USER_CONFIRM_STRATEGIES
+                or bool(option.details.get("requires_confirmation"))
+            )
+        )
+        option.requires_user_confirmation = needs_confirm
+        if not option.available or not option.patch:
+            option.execution_mode = "manual_review"
+        elif needs_confirm:
+            option.execution_mode = "assisted_input"
+        else:
+            option.execution_mode = "auto_patch"
 
     return RemediationOut(
         plan_hash=out_hash,
@@ -843,11 +1380,41 @@ def _validate_execution_preconditions(req: RecommendationExecuteIn) -> Optional[
         if new_floors <= floors:
             return f"add_storey patch ({new_floors}) does not increase current floors ({floors})."
 
+    if req.strategy_id == "add_storey" and isinstance(req.previous_plan, dict):
+        _ar = req.previous_plan.get("area_reconciliation") or {}
+        if isinstance(_ar, dict) and str(_ar.get("status") or "") == "INFEASIBLE_TARGET":
+            _need = float(_ar.get("program_needed_per_floor_sqm") or 0.0)
+            _req_tot = float(_ar.get("requested_total_area_sqm") or 0.0)
+            _req_pf = float(_ar.get("requested_per_floor_sqm") or 0.0)
+            if _need > 0 and _req_tot > 0 and _req_pf < _need:
+                return (
+                    f"Adding a storey lowers target area per floor from {_req_pf:.1f} m² to "
+                    f"{_req_tot / (floors + 1):.1f} m², further below the {_need:.1f} m²/floor minimum."
+                )
+
+    if req.strategy_id == "enlarge_plate" and isinstance(req.previous_plan, dict):
+        _ar = req.previous_plan.get("area_reconciliation") or {}
+        if isinstance(_ar, dict):
+            _buildable = float(_ar.get("buildable_area_sqm") or 0.0)
+            _fp = float(_ar.get("ground_footprint_sqm") or 0.0)
+            if _buildable > 0 and _fp >= _buildable - 1.0:
+                return "Site setbacks prevent enlarging the building footprint further."
+
     if req.strategy_id == "duplex":
         target_floors = _parse_int_patch_floors(req.patch["floors"]) if "floors" in req.patch else floors
         assert target_floors is not None
         if target_floors % 2 == 1:
             return f"Duplex variant requires an even storey count; request has {target_floors}."
+        from app.services.floorplan.engine import duplex_core_band_feasibility
+        _df = duplex_core_band_feasibility(
+            plot_width_m=float(base_req.plot_width_m or 0.0),
+            plot_depth_m=float(base_req.plot_depth_m or 0.0),
+            ground_coverage_ratio=float(base_req.ground_coverage_ratio or 0.60),
+            floors=target_floors,
+            typology=str(base_req.building_typology or ""),
+        )
+        if not _df["feasible"]:
+            return str(_df["reason"])
 
     if req.strategy_id == "reduce_programme":
         is_t1_single = str(base_req.building_typology or "") in ("T1_SINGLE_FAMILY", "residential_single") and floors == 1
@@ -924,7 +1491,7 @@ def execute_recommendation(
                 return
             BlueprintVersionRepository.record_execution(
                 rec_id=payload.rec_id,
-                execution_mode="auto_patch",
+                execution_mode="manual_review" if not payload.patch else exec_mode,
                 status=status,
                 project_id=payload.project_id,
                 user_id=user_id,
@@ -947,9 +1514,37 @@ def execute_recommendation(
         "relaxation_count": payload.baseline.relaxation_count,
         "plate_area_m2": payload.baseline.plate_area_m2,
         "floors": int(payload.request.floors or 1),
+        "verdict": (payload.previous_plan or {}).get("plan_verdict"),
     }
+    cfg_before = config_signature(payload.request)
+    is_user_confirm_mode = payload.strategy_id in _USER_CONFIRM_STRATEGIES
+    exec_mode = "manual_review" if not payload.patch else ("assisted_input" if is_user_confirm_mode else "auto_patch")
 
     pre_err = _validate_execution_preconditions(payload)
+    cfg_after_preview = cfg_before
+    is_cycle_block = False
+    if not pre_err:
+        try:
+            _preview_patched = _apply_patch(payload.request, payload.patch)
+            cfg_after_preview = config_signature(_preview_patched)
+            if cfg_after_preview == cfg_before:
+                pre_err = (
+                    f"Action '{payload.strategy_id}' does not change any architectural generation "
+                    "parameter; skipped to avoid a redundant regeneration."
+                )
+        except Exception as exc:
+            pre_err = f"Invalid patch payload: {str(exc)[:200]}"
+
+    if not pre_err and payload.attempted_actions:
+        hist_err, _hist_block, is_cycle_block = _check_history_guard(
+            payload.strategy_id,
+            payload.patch,
+            payload.request,
+            list(payload.attempted_actions),
+        )
+        if hist_err:
+            pre_err = hist_err
+
     if not pre_err and payload.project_id and payload.expected_plan_hash and user_id:
         try:
             from app.db.project_repository import ProjectRepository
@@ -969,17 +1564,26 @@ def execute_recommendation(
         except Exception:
             pass
     if pre_err:
-        trail.append("REQUIRES_MANUAL_INTERVENTION" if not payload.patch else "FAILED")
+        trail.append("REQUIRES_MANUAL_INTERVENTION" if (not payload.patch or is_cycle_block) else "FAILED")
         status = trail[-1]
         _record_audit(status, before_s=before_summary, after_s={}, error=pre_err)
         return ExecutionReceipt(
             execution_id=exec_id,
             rec_id=payload.rec_id,
             strategy_id=payload.strategy_id,
-            execution_mode="manual_review" if not payload.patch else "auto_patch",
+            execution_mode="manual_review" if not payload.patch else exec_mode,  # type: ignore[arg-type]
             status=status,  # type: ignore[arg-type]
             state_trail=trail,  # type: ignore[arg-type]
             applied=False,
+            config_changed=False,
+            progress_made=False,
+            outcome="failed",
+            target_issue=payload.target_issue or _STRATEGY_TARGET_ISSUE.get(payload.strategy_id),
+            outcome_explanation=pre_err,
+            ineffective_reason=pre_err,
+            config_signature_before=cfg_before,
+            config_signature_after=cfg_before,
+            cycle_detected=is_cycle_block,
             plan_hash_before=payload.expected_plan_hash,
             before_summary=before_summary,
             error=pre_err,
@@ -1000,10 +1604,17 @@ def execute_recommendation(
             execution_id=exec_id,
             rec_id=payload.rec_id,
             strategy_id=payload.strategy_id,
-            execution_mode="auto_patch",
+            execution_mode=exec_mode,  # type: ignore[arg-type]
             status="ROLLED_BACK",
             state_trail=trail,  # type: ignore[arg-type]
             applied=False,
+            config_changed=False,
+            progress_made=False,
+            outcome="failed",
+            target_issue=payload.target_issue or _STRATEGY_TARGET_ISSUE.get(payload.strategy_id),
+            outcome_explanation=err_msg,
+            config_signature_before=cfg_before,
+            config_signature_after=cfg_before,
             plan_hash_before=payload.expected_plan_hash,
             before_summary=before_summary,
             error=err_msg,
@@ -1018,10 +1629,17 @@ def execute_recommendation(
             execution_id=exec_id,
             rec_id=payload.rec_id,
             strategy_id=payload.strategy_id,
-            execution_mode="auto_patch",
+            execution_mode=exec_mode,  # type: ignore[arg-type]
             status="ROLLED_BACK",
             state_trail=trail,  # type: ignore[arg-type]
             applied=False,
+            config_changed=False,
+            progress_made=False,
+            outcome="failed",
+            target_issue=payload.target_issue or _STRATEGY_TARGET_ISSUE.get(payload.strategy_id),
+            outcome_explanation=err_msg,
+            config_signature_before=cfg_before,
+            config_signature_after=cfg_before,
             plan_hash_before=payload.expected_plan_hash,
             before_summary=before_summary,
             error=err_msg,
@@ -1034,6 +1652,22 @@ def execute_recommendation(
     dump["plan_hash"] = hash_after
     trail.append("VALIDATED")
 
+    prev_ctx = payload.previous_plan if isinstance(payload.previous_plan, dict) else {}
+    verification = _verify_remediation_outcome(
+        strategy_id=payload.strategy_id,
+        target_issue=payload.target_issue,
+        base_req=payload.request,
+        patched_req=patched,
+        before_summary=before_summary,
+        after_summary=after_summary,
+        before_warnings=list(prev_ctx.get("warnings") or []),
+        before_failures=list(prev_ctx.get("certificate_failures") or []),
+        before_area_rec=prev_ctx.get("area_reconciliation") if isinstance(prev_ctx.get("area_reconciliation"), dict) else None,
+        after_warnings=list(dump.get("warnings") or []),
+        after_failures=list((dump.get("mathematical_certificate") or {}).get("failures") or []),
+        after_area_rec=dump.get("area_reconciliation") if isinstance(dump.get("area_reconciliation"), dict) else None,
+    )
+
     diff = {
         "delta_warnings": int(after_summary["warning_count"]) - int(before_summary["warning_count"]),
         "delta_failures": int(after_summary["failure_count"]) - int(before_summary["failure_count"]),
@@ -1041,6 +1675,8 @@ def execute_recommendation(
         "delta_floors": int(after_summary["floors"]) - int(before_summary["floors"]),
         "verdict_after": after_summary["verdict"],
         "gate_after": after_summary["gate_status"],
+        "progress_made": verification["progress_made"],
+        "outcome": verification["outcome"],
     }
 
     applied_patch = dict(payload.patch)
@@ -1100,10 +1736,24 @@ def execute_recommendation(
         execution_id=exec_id,
         rec_id=payload.rec_id,
         strategy_id=payload.strategy_id,
-        execution_mode="auto_patch",
+        execution_mode=exec_mode,  # type: ignore[arg-type]
         status="VALIDATED",
         state_trail=trail,  # type: ignore[arg-type]
         applied=True,
+        config_changed=(cfg_after_preview != cfg_before),
+        progress_made=bool(verification["progress_made"]),
+        outcome=verification["outcome"],
+        target_issue=payload.target_issue or _STRATEGY_TARGET_ISSUE.get(payload.strategy_id),
+        outcome_explanation=verification["outcome_explanation"],
+        ineffective_reason=verification["ineffective_reason"],
+        config_signature_before=cfg_before,
+        config_signature_after=cfg_after_preview,
+        comparison_rows=verification["comparison_rows"],
+        resolved_issues=verification["resolved_issues"],
+        partially_resolved_issues=verification["partially_resolved_issues"],
+        unresolved_issues=verification["unresolved_issues"],
+        new_issues=verification["new_issues"],
+        superseded_issues=verification["superseded_issues"],
         plan_hash_before=payload.expected_plan_hash,
         plan_hash_after=hash_after,
         before_summary=before_summary,

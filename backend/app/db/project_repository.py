@@ -29,7 +29,7 @@ def _is_unique_violation(exc: BaseException) -> bool:
 
 
 def strip_redundant_alternative_svgs(floor_plan_data: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """Keep primary floor SVGs and drop duplicated SVGs on unselected scheme alternatives."""
+    """Keep primary floor SVGs and drop duplicated SVGs/arrays on stored plans."""
     if not isinstance(floor_plan_data, dict):
         return floor_plan_data
     import copy
@@ -37,7 +37,14 @@ def strip_redundant_alternative_svgs(floor_plan_data: Optional[Dict[str, Any]]) 
     portfolio = data.get("scheme_portfolio")
     if isinstance(portfolio, dict):
         selected_id = portfolio.get("selected_scheme_id")
-        for alt in (portfolio.get("alternatives") or []):
+        alts = portfolio.get("alternatives") or []
+        # Check mirror equality BEFORE mutating `alts` in-place so deep-copied
+        # `scheme_alternatives` lists are still deduplicated on write.
+        is_mirror = (
+            isinstance(data.get("scheme_alternatives"), list)
+            and data["scheme_alternatives"] == alts
+        )
+        for alt in alts:
             if not isinstance(alt, dict):
                 continue
             if alt.get("scheme_id") == selected_id:
@@ -46,6 +53,19 @@ def strip_redundant_alternative_svgs(floor_plan_data: Optional[Dict[str, Any]]) 
                 if isinstance(fl, dict):
                     fl["svg_blueprint_cad"] = None
                     fl["svg_blueprint_paper"] = None
+        # `scheme_alternatives` mirrors `scheme_portfolio["alternatives"]`;
+        # drop the duplicate copy on write and restore it in `_deserialize_floor_plan`.
+        if is_mirror:
+            data.pop("scheme_alternatives", None)
+    return data
+
+
+def _deserialize_floor_plan(raw: Optional[str]) -> Optional[Dict[str, Any]]:
+    data = _deserialize_json(raw)
+    if isinstance(data, dict) and "scheme_alternatives" not in data:
+        portfolio = data.get("scheme_portfolio")
+        if isinstance(portfolio, dict) and isinstance(portfolio.get("alternatives"), list):
+            data["scheme_alternatives"] = list(portfolio["alternatives"])
     return data
 
 
@@ -107,7 +127,7 @@ def _row_to_detail(row) -> ProjectDetail:
         parameters=_deserialize_json(row["parameters_json"]) or {},
         analysis_summary=_deserialize_json(row["analysis_summary_json"]),
         analysis_data=_deserialize_json(row["analysis_result_json"]),
-        floor_plan_data=_deserialize_json(row["floor_plan_json"]),
+        floor_plan_data=_deserialize_floor_plan(row["floor_plan_json"]),
         site_vision_data=_deserialize_json(row["site_vision_json"]),
     )
 
@@ -543,7 +563,7 @@ def _row_to_version_detail(row) -> BlueprintVersionDetail:
         notes=row["notes"],
         created_at=row["created_at"],
         params_snapshot=_deserialize_json(row["params_snapshot_json"]),
-        floor_plan_data=_deserialize_json(row["floor_plan_json"]) or {},
+        floor_plan_data=_deserialize_floor_plan(row["floor_plan_json"]) or {},
         site_design_context=_deserialize_json(row["site_design_context_json"]),
         constraint_compliance=_deserialize_json(row["constraint_compliance_json"]),
     )
